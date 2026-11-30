@@ -1,7 +1,7 @@
-import { KbModelRole, ResolvedModel } from '../query/kb/model-config.ts';
-import { EmbedFn } from '../query/retrieval/embedding.ts';
-import { KbDeleteAction, KbFileAddResult, KbFileChunkPage, KbFileListSnapshot, KbFileMutationResult, KbListSnapshot, KbMutationResult, KbSearchResult, KbSummaryResult, OperationCategory, OperationStatus } from '../types.ts';
-import { KbExtractResult, KbLinkSuggestResult, KbModelConfigResult, KbModelConfigView, KbVectorBuildWireResult, KbVectorIndexView } from '../types-kb-wire.ts';
+import type { KbModelRole, ResolvedModel } from '../query/kb/model-config.ts';
+import type { EmbedFn } from '../query/retrieval/embedding.ts';
+import type { KbDeleteAction, KbFileAddResult, KbFileChunkPage, KbFileListSnapshot, KbFileMutationResult, KbListSnapshot, KbMutationResult, KbSearchResult, KbSummaryResult, OperationCategory, OperationStatus } from '../types.ts';
+import type { KbExtractResult, KbLinkSuggestResult, KbModelConfigResult, KbModelConfigView, KbVectorBuildWireResult, KbVectorIndexView } from '../types-kb-wire.ts';
 import { Context } from '@deepseek-ai/cordis';
 import type { PrivacyGateFn } from '../gateway-privacy.ts';
 /** 处理器需要的宿主能力（由 `WechatDataGateway` 组装；getter 形式保证读到最新目录）。 */

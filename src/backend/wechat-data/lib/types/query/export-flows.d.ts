@@ -79,8 +79,22 @@ export declare function planSessionExport(decryptedDir: string, username: string
  * 不传就按同步方式收集 —— 两条路共用下面这一份过滤与命名，才不会各导出不同内容。
  */
 preCollected?: WechatMessage[]): SessionExportPlan;
-/** 非 xlsx 格式的文本主体（同步/流式入口共用）。 */
+/** 非 xlsx 格式的文本主体（同步入口用；流式入口走 `textBodyChunks`）。 */
 export declare function formatTextBody(format: string, msgs: WechatMessage[], username: string, now: string, mediaByMessage?: ExportMediaLinks): string;
+/**
+ * `formatTextBody` 的**分块**版：同上那张分派表，只是走 `*ChunksAsync`。
+ *
+ * 难点在「格式 → 分块源」这张表不能两份：下面每一步都直接对应上面一行，
+ * `export-stream-equal.spec.ts` 逐格式断言 `join(chunks) === formatTextBody(...)`。
+ *
+ * @param format - 与 `formatTextBody` 同一个字符串（`txt` 是缺省分支）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param now - 导出时间（仅 HTML 用）。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export declare function textBodyChunks(format: string, msgs: WechatMessage[], username: string, now: string, ctrl?: StreamControl, mediaByMessage?: ExportMediaLinks): AsyncGenerator<string>;
 export declare function exportSessionMessages(decryptedDir: string, username: string, format: string, count?: number, dir?: string, types?: number[], richTypes?: string[], from?: number, to?: number, filename?: string, zip?: boolean, ctrl?: StreamControl): {
     path: string;
     filename: string;
@@ -125,7 +139,7 @@ export declare function exportSessionMessagesStreamed(decryptedDir: string, opti
 /**
  * Export a data category to CSV under the exports dir.
  * @param decryptedDir - decrypted data root.
- * @param kind - contacts | favorites | records | moments | privacy.
+ * @param kind - contacts | favorites | files | records | moments | privacy.
  * @param recordsKind - record category when kind=records.
  * @param dest - 用户在保存对话框里选定的**完整目标路径**。给定时直接写到那里；
  *   未给（例如自动化/旧调用方）则回退到 `<数据根>/exports/<kind>_<时间>.csv`。

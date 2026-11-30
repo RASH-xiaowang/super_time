@@ -7,7 +7,7 @@
  * @module search-build
  */
 import type { SearchHit } from '../types.ts';
-import { EnsureIndexResult } from './search-scaffold.ts';
+import type { EnsureIndexResult } from './search-scaffold.ts';
 /**
  * 保证索引**存在且包含最新的消息**（提问路径的唯一入口）。
  *

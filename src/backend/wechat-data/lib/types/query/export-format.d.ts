@@ -52,6 +52,16 @@ export declare const UTF8_BOM = "\uFEFF";
  * @returns 可直接写盘的完整 CSV 文本（含 BOM）。
  */
 export declare function buildCsv(header: readonly string[], rows: ReadonlyArray<readonly string[]>): string;
+/**
+ * `buildCsv` 的**分块**版：块与块之间补 `'\r\n'`，拼起来与 `buildCsv` 逐字节相同。
+ *
+ * 为什么需要它：`buildCsv` 先把所有行 join 成一个整串（对 `rows` 的二次拷贝），
+ * 几万行的联系人 CSV 会同时存在「所有行数组」+「整份字符串」。这里只留一块。
+ *
+ * @param header - 表头各列。
+ * @param rows - 数据行源。
+ */
+export declare function csvChunks(header: readonly string[], rows: Iterable<readonly string[]>): Generator<string>;
 /** HTML-escape a string. */
 export declare function htmlEscape(v: string): string;
 /** Render one message row to export columns. */
@@ -90,16 +100,92 @@ export declare function formatTxt(msgs: WechatMessage[], username: string, media
  * @returns 文本块序列。
  */
 export declare function formatTxtChunksAsync(msgs: WechatMessage[], username: string, ctrl?: StreamControl, mediaByMessage?: ExportMediaLinks): AsyncGenerator<string>;
+/** 会话消息 → CSV 的分块（同步源；流式版只是给它套上让出与取消）。 */
+export declare function csvMessageChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string>;
 /** csv export body. */
 export declare function formatCsv(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string;
+/**
+ * `formatCsv` 的**流式**版本：逐块产出，拼起来与 `formatCsv(...)` **逐字节相同**。
+ *
+ * 逐字节等价是结构性的：两边都是 `csvMessageChunks` 的消费者，只是这里多了块间让出与
+ * 每块一次的取消检查（原先几万行是一整段同步循环，取消要等它跑完）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表（决定列数与资源列）。
+ */
+export declare function formatCsvChunksAsync(msgs: WechatMessage[], username: string, ctrl?: StreamControl, mediaByMessage?: ExportMediaLinks): AsyncGenerator<string>;
+/** 会话消息 → HTML 的分块（同步源）。 */
+export declare function htmlBodyChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string>;
 /** html chat-log export body (date dividers + bubbles). */
 export declare function formatHtml(msgs: WechatMessage[], username: string, now: string, mediaByMessage?: ExportMediaLinks): string;
+/**
+ * `formatHtml` 的**流式**版本：逐块产出，拼起来与 `formatHtml(...)` **逐字节相同**。
+ *
+ * 为什么需要：`formatHtml` 用 `body += ...` 把整个会话拼成一整份字符串（几万条时十几 MB）
+ * 才交给写盘，峰值内存与消息数线性。这里只留一块。
+ *
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param now - 导出时间（与 `formatHtml` 同一个字符串）。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表（决定资源行与附件块）。
+ */
+export declare function formatHtmlChunksAsync(msgs: WechatMessage[], username: string, now: string, ctrl?: StreamControl, mediaByMessage?: ExportMediaLinks): AsyncGenerator<string>;
 /** markdown chat-log export body (date dividers + bullets). */
 export declare function formatMarkdown(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string;
+/**
+ * Markdown 的行序列（同步/流式两条路共用，逐字节兼容的关键）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export declare function markdownLines(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string>;
+/**
+ * `formatMarkdown` 的**流式**版本：逐块产出，拼起来与 `formatMarkdown(...)` **逐字节相同**。
+ *
+ * ⚠️ 导语里的 `new Date().toLocaleString()`：同步与流式各自取一次，跨秒可能不同
+ * （请求级契约；spec 里用假时钟把两侧钉在同一毫秒）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export declare function formatMarkdownChunksAsync(msgs: WechatMessage[], username: string, ctrl?: StreamControl, mediaByMessage?: ExportMediaLinks): AsyncGenerator<string>;
+/** 会话消息 → SQL 的 INSERT 分块（同步源）。 */
+export declare function sqlInsertChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string>;
 /** SQL export body (CREATE TABLE + INSERTs). */
 export declare function formatSql(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string;
+/**
+ * `formatSql` 的**流式**版本：逐块产出，拼起来与 `formatSql(...)` **逐字节相同**。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export declare function formatSqlChunksAsync(msgs: WechatMessage[], username: string, ctrl?: StreamControl, mediaByMessage?: ExportMediaLinks): AsyncGenerator<string>;
 /** JSON export body. */
 export declare function formatJson(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string;
+/**
+ * 一条消息的 JSON 片段（数组元素，缩进已按 `JSON.stringify(..., null, 2)` 的层级补好）。
+ *
+ * `JSON.stringify(items, null, 2)` 对数组元素的做法是「把对象各自缩进 2 空格、元素间 `,\n`」，
+ * 所以这里可以逐条产出而**不**改变一个字节 —— 这正是流式化能保住逐字节等价的原因。
+ * @param m - 一条消息。
+ * @param username - 会话用户名。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export declare function jsonItemChunk(m: WechatMessage, username: string, mediaByMessage?: ExportMediaLinks): string;
+/** 会话消息 → JSON 的分块（同步源）。 */
+export declare function jsonItemChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string>;
+/**
+ * `formatJson` 的**流式**版本：逐块产出，拼起来与 `formatJson(...)` **逐字节相同**。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export declare function formatJsonChunksAsync(msgs: WechatMessage[], username: string, ctrl?: StreamControl, mediaByMessage?: ExportMediaLinks): AsyncGenerator<string>;
 /** XML-escape a value for OOXML. */
 export declare function xmlEsc(v: string): string;
 /** sheet 的头部（`<sheetData>` 之前）—— 内存/流式两条路径必须拼出完全相同的字符串。 */

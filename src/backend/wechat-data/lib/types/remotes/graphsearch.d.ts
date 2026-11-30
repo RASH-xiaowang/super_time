@@ -1,6 +1,6 @@
-import { KnowledgeSnapshotRead } from '../query/notes.ts';
-import { EditMutationResult, OperationCategory, OperationStatus, SearchBuildResult, SearchSnapshot } from '../types.ts';
-import { RetrievalEvalResult } from '../types-retrieval.ts';
+import type { KnowledgeSnapshotRead } from '../query/notes.ts';
+import type { EditMutationResult, OperationCategory, OperationStatus, SearchBuildResult, SearchSnapshot } from '../types.ts';
+import type { RetrievalEvalResult } from '../types-retrieval.ts';
 export interface createGraphSearchRemotesInputs {
     dirs: () => {
         decrypted: string;

@@ -1,4 +1,4 @@
-import { OperationCategory, OperationStatus, SummaryTaskInput, SummaryTaskMutationResult, SummaryTaskRunResult, SummaryTaskSnapshot } from '../types.ts';
+import type { OperationCategory, OperationStatus, SummaryTaskInput, SummaryTaskMutationResult, SummaryTaskRunResult, SummaryTaskSnapshot } from '../types.ts';
 import type { Context } from '@deepseek-ai/cordis';
 import type { PrivacyGateFn } from '../gateway-privacy.ts';
 export interface createSummaryRemotesInputs {

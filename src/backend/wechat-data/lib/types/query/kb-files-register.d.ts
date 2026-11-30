@@ -6,9 +6,9 @@
  *
  * @module kb-files-register
  */
-import { DatabaseSync } from './db-open.ts';
+import type { DatabaseSync } from './db-open.ts';
 import type { KbFileChunkPage, KbFileListSnapshot, KbFileRecoveryReport, KbFileRegisterInput, KbFileRegisterResult } from '../types.ts';
-import { KbFileDeleteStep } from './kb-files-store.ts';
+import type { KbFileDeleteStep } from './kb-files-store.ts';
 /**
  * 登记一个文件：读原文件字节 → 算指纹 → 查重 → 落 blob 副本 → 解析 → 分块 → 入库。
  *

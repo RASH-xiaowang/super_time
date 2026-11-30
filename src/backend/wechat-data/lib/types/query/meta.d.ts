@@ -116,6 +116,64 @@ export declare function shardCatalog(decryptedDir: string): ShardMeta[];
 export declare function shardCatalogSig(decryptedDir: string, dirs: ReadonlyArray<string>): string;
 /** Signature of one file (mtime+size); '' when absent. */
 export declare function fileSigOf(path: string): string;
+/**
+ * **跨启动稳定**的单文件签名（2026-11-30 性能专项 W1）。
+ *
+ * ## 为什么不能用 {@link fileSigOf} 给磁盘缓存做键
+ *
+ * `fileSigOf` = `mtimeNs : size` + SQLite change counter + WAL 尾巴。它对**进程内**
+ * 缓存是对的：`mtimeNs` 是 NTFS 的 100ns 精度，写入必然改它，所以「文件一变就失效」
+ * 这条在 30 秒窗口内成立。
+ *
+ * 但把它当**磁盘缓存**（跨启动）的键就过头了 —— 它有两个必然漂移源：
+ *
+ *  1. **mtime 会在内容没变时变**。实时同步是「重解密 + 原子 rename」，即使解出来的
+ *     字节与上次一模一样，新 inode 的 mtime 也是新的。实测本机 `contact.db`
+ *     与 `sns.db` 就是这种：`size` 与 change counter **完全相同**，只有 `mtimeNs` 变了。
+ *  2. **change counter 会被 WAL checkpoint 自增**。一次干净的 checkpoint 不改变任何
+ *     表的内容，却会让偏移 24 的计数器 +1（`file-sig.ts:20-21` 的注释记的同一件事）。
+ *
+ * 于是「同一份数据、第二次启动」签名必然不等 ⇒ 磁盘缓存**结构性 100% miss**。
+ * 实测：本机连续两次冷启动，`overview` 与 `overview-extras` 各白付 98ms + 120ms。
+ *
+ * ## 这里去掉什么、为什么安全
+ *
+ *  - **去掉 `mtimeNs`**：`size` + change counter 已经覆盖「内容变了」的全部情形 ——
+ *    而 mtime 只多覆盖一种「内容没变但被重写」，那种情形**不该**让缓存失效。
+ *  - **保留 `size`**：能抓住「原地改大小」（change counter 在非 SQLite 文件上拿不到）。
+ *  - **保留 change counter**：这是唯一能看穿 NTFS 懒刷新的信号（`file-sig.ts:17-19`
+ *    实测插入一行后 mtime 一个数字都没变）。**去掉它才是真的会返回旧数据。**
+ *  - **`-wal` 只取 size，不取 mtime**：WAL 里有没有待 checkppoint 的写入，`size` 已经
+ *    表达了；mtime 又会被每次追加改写。
+ *
+ * ## 陈旧窗口（诚实说明）
+ *
+ * 如果一份数据「内容变了、`size` 恰好没变、且 change counter 也没变」，这个签名会
+ * 漏检。对 SQLite 文件不可能（任何修改都自增计数器）。对**非** SQLite 文件（本函数
+ * 也给 `sns.db` 之类的旁路文件用过）理论上可能，所以调用方应只把它用在
+ * 「重算代价落在百毫秒量级、且输出是只读聚合」的磁盘缓存上 —— 也就是
+ * `overview` / `overview-extras` 这两处。**不要**把它当作写路径的一致性依据。
+ *
+ * @param path - 文件路径。
+ * @returns 形如 `size:counter:walsize`；文件不存在时为空串。
+ */
+export declare function stableFileSigOf(path: string): string;
+/**
+ * **跨启动稳定**的目录树签名：目录里 `*.db` 的清单 + 每个文件的 {@link stableFileSigOf}。
+ *
+ * 与 {@link shardCatalogSig} 的区别只有一处：文件用稳定签名而不是 `mtimeNs` 签名。
+ * 目录本身的签名也只取 `size`（不取 mtime）—— 新建/删除分片仍然会改变目录大小，
+ * 而「重写已有分片」不会。
+ *
+ * 过滤规则与 {@link shardCatalogSig} **逐字一致**（同样排除 `_shm` / `_wal` /
+ * `monitor_cache` / `fts` / `resource` / `media`），这样两处对「哪些文件算分片」
+ * 的口径不会漂移。
+ *
+ * @param decryptedDir - 解密数据根。
+ * @param dirs - 要扫描的子目录名（如 `['message']`）。
+ * @returns 拼好的签名串。
+ */
+export declare function stableShardCatalogSig(decryptedDir: string, dirs: ReadonlyArray<string>): string;
 /** Generic mtime/fingerprint-bounded process cache (see {@link get}). */
 export declare function cachedBySig<T>(key: string, sig: string, loader: () => T, maxAgeMs?: number): T;
 /**

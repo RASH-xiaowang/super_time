@@ -6,9 +6,9 @@
  *
  * @module kb-files-mutate
  */
-import { DatabaseSync } from './db-open.ts';
+import type { DatabaseSync } from './db-open.ts';
 import type { KbFileMeta, KbFileMutationResult, KbFilesDeleteReport } from '../types.ts';
-import { CascadeContext } from './kb-files-register.ts';
+import type { CascadeContext } from './kb-files-register.ts';
 /** 按 `KB_FILE_DELETE_ORDER` 逐条执行级联。 */
 export declare function cascadeDeleteFile(ctx: CascadeContext): void;
 /** 读出一行的 sha256 / blob_name，造一个级联上下文。 */

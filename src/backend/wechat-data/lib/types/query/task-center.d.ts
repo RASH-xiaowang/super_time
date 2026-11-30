@@ -1,5 +1,6 @@
 import type { DatabaseSync } from './db-open.ts';
 import { storeExists, taskDbPath } from './task-db.ts';
+import { type ChatRefMemo } from './task-center-trigger-parse.ts';
 import type { TaskBatchMutationResult, TaskInfo, TaskInfoInput, TaskInfoMutationResult, TaskInfoSnapshot, TaskInfoStatus, TaskTriggerQuery, TaskTriggerRecord, TaskTriggerSnapshot } from '../types.ts';
 export { cleanTaskBatchIds, clampTaskInt, taskCellNum, taskCellStr, taskErrorText, TASK_BATCH_DELETE_MAX, } from './task-center-utils.ts';
 export { scanTaskTriggers } from './task-center-scan.ts';
@@ -10,10 +11,12 @@ export { storeExists, taskDbPath };
 export { parseTriggerImages, parseTriggerTexts } from './task-center-trigger-parse.ts';
 /** 建表语句（两张表一次建齐；`IF NOT EXISTS` ⇒ 可在每个写连接里重复执行）。 */
 export declare function ensureTaskSchema(db: DatabaseSync): void;
-/** `task_triggers` 行 → 契约里的 `TaskTriggerRecord`。 */
-export declare function rowToTrigger(r: Record<string, unknown>, decryptedDir?: string): TaskTriggerRecord;
-/** `task_info` 行 → 契约里的 `TaskInfo`（`last_scan_seq` 是扫描内部状态，不进契约）。 */
-export declare function rowToTask(r: Record<string, unknown>, decryptedDir?: string): TaskInfo;
+/** `task_triggers` 行 → 契约里的 `TaskTriggerRecord`。列见 {@link TRIGGER_LIST_COLUMNS}；
+ * `memo` 是本页身份缓存（缺省 = 逐次解析），见 {@link ChatRefMemo}。 */
+export declare function rowToTrigger(r: Record<string, unknown>, decryptedDir?: string, memo?: ChatRefMemo): TaskTriggerRecord;
+/** `task_info` 行 → 契约里的 `TaskInfo`（`last_scan_seq` 是扫描内部状态，不进契约）。
+ * 列表场景的取列见 {@link TASK_INFO_LIST_COLUMNS}；`memo` 是本页身份缓存。 */
+export declare function rowToTask(r: Record<string, unknown>, decryptedDir?: string, memo?: ChatRefMemo): TaskInfo;
 /**
  * 任务列表（id DESC，最新在前）。
  *

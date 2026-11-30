@@ -1,6 +1,6 @@
-import { FeedbackRecord, IntentKind, RerankWeights } from '../query/retrieval/types.ts';
-import { AskHistoryQuery, AskHistorySnapshot, OperationCategory, OperationStatus } from '../types.ts';
-import { RetrievalConfig, RetrievalConfigPatch, RetrievalStatus } from '../types-retrieval.ts';
+import type { FeedbackRecord, IntentKind, RerankWeights } from '../query/retrieval/types.ts';
+import type { AskHistoryQuery, AskHistorySnapshot, OperationCategory, OperationStatus } from '../types.ts';
+import type { RetrievalConfig, RetrievalConfigPatch, RetrievalStatus } from '../types-retrieval.ts';
 export interface createAskRemotesInputs {
     dirs: () => {
         decrypted: string;
