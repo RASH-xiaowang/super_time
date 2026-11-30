@@ -37,6 +37,11 @@
 - 修复朋友圈图片在滚动时反复重排：媒体提交合批 + 观察器差量化（30 张图 commit 30 → 8 次、rect 测量约 6,480 → 1,728 次）。
 - 修复任务中心列表读路径在老库上因显式列清单而报 `no such column`（改为先 `ensureTaskSchema`）。
 
+### 移除
+
+- 卸载 `onnxruntime-node`（**287.3 MB**）与 `onnxruntime-common`，以及 `@huggingface/tokenizers`。三者只服务**已在 2026-11-18 移除的本地 ONNX 决策模型**（消息分析早已改走对话模型），源码零引用、无任何包依赖它们。它们此前已被本仓库的 `FORBIDDEN_IN_DEPS` 列为「不许进包」，却仍留在 `dependencies` 与 `build.files` 里 —— 一边禁用一边打包。同步删除 `build.files` 中 10 条指向它们的条目。
+- 安装包体积随之下降；`npm install` 少装约 288 MB。
+
 ### 文档
 
 - `docs/ARCHITECTURE.md` 数据目录表纠正了 4 处路径前缀（`src/query/*.ts` → `src/backend/wechat-data/src/query/*.ts`），并把缓存文件名更新为当前实际值。
@@ -1394,6 +1399,11 @@ CSS 真的没有 left/top 过渡、开发期告警真的存在）。
   「已发送·未确认」，不必空等 5 分钟；每轮扫描顺带收口（30 秒节流）。
 - **扫描可观测**：每轮扫描最多写一条操作日志（原因码计数，10 分钟去重，
   不含聊天正文），排障能看到「被租约挡下 / 连发合并 / 已过期收口」等事实。
+
+### 移除
+
+- 卸载 `onnxruntime-node`（**287.3 MB**）与 `onnxruntime-common`，以及 `@huggingface/tokenizers`。三者只服务**已在 2026-11-18 移除的本地 ONNX 决策模型**（消息分析早已改走对话模型），源码零引用、无任何包依赖它们。它们此前已被本仓库的 `FORBIDDEN_IN_DEPS` 列为「不许进包」，却仍留在 `dependencies` 与 `build.files` 里 —— 一边禁用一边打包。同步删除 `build.files` 中 10 条指向它们的条目。
+- 安装包体积随之下降；`npm install` 少装约 288 MB。
 
 ### 文档
 
