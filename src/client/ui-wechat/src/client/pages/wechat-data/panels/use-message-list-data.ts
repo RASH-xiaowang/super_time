@@ -39,8 +39,8 @@ import {
  * 5 秒一次会反复读取最多 500 条完整记录（含附件 JSON），与事件通道重复。
  */
 export const MESSAGE_LIST_POLL_MS = 30_000
-/** 带 jobId 的 queued/running 记录自动查询；单拍最多 10 条，避免长列表出网风暴。 */
-export const MESSAGE_LIST_JOB_POLL_MS = 12_000
+/** 排队或执行中的发送任务回源间隔。只在有在途任务时才开表，单拍最多 10 条。 */
+export const MESSAGE_LIST_JOB_POLL_MS = 2_000
 const MESSAGE_LIST_JOB_POLL_LIMIT = 10
 
 function refreshableRecordIds(records: readonly MessageListRecord[]): number[] {

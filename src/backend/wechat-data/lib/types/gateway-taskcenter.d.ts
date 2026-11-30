@@ -1,6 +1,7 @@
 import type { RpaVendorCatalog, TaskCallbackDispatchResult, TaskBatchMutationResult, TaskInfoInput, TaskInfoMutationResult, TaskInfoSnapshot, TaskInfoStatus, TaskTriggerQuery, TaskTriggerScanResult, TaskTriggerSecretRevealResult, TaskTriggerSnapshot } from './types.ts';
 import { createTaskCenterRemotes } from './remotes/task-center.ts';
 import { GatewayChatAiReply } from './gateway-chat-ai-reply.ts';
+import type { ScheduledJobInput, ScheduledJobMutation, ScheduledJobRunResult, ScheduledJobSnapshot } from './types-schedule.ts';
 import type { RpaMediaLinkFactory } from './query/rpa/media-links.ts';
 /** 投递一拍的结果形状（与 `query/task-center-callback.ts` 的 `PendingDispatchResult` 相容）。 */
 interface TaskDispatchOutcome {
@@ -123,6 +124,55 @@ export declare abstract class GatewayTaskCenter extends GatewayChatAiReply {
     dispatchTaskCallback(options: {
         triggerId: number;
     }): Promise<TaskCallbackDispatchResult>;
+    /**
+     * 列出本机保存的定时任务（含已暂停的），按「启用优先 + 时间升序」排。
+     *
+     * 表在 `wechat_task_center.db` 的 `scheduled_jobs`，与「任务信息」同库不同表。
+     * 读失败不抛：返回 `items: []` 并带上 `readError`，让面板能显示原因而不是空白页。
+     * @returns `items` 全量列表；库打不开时附带 `readError`。
+     */
+    listScheduledJobs(): ScheduledJobSnapshot;
+    /**
+     * 新建或更新一条定时任务（`id` 为空是新建成，否则按 id 覆盖）。
+     *
+     * 校验全在 `query/scheduled-jobs.ts#validate`：时间必须 24 小时制 `HH:mm`；
+     * 群消息必须指定收件成员（否则不知道该 @ 谁）；`api` 源必须是 https；
+     * `task` 源必须指向一条存在的「任务信息」。
+     * @param options.id - 要更新的任务 id；省略即新建。
+     * @returns `ok` 与写入后的 `id`；校验失败带可读中文 `error`。
+     */
+    saveScheduledJob(options: ScheduledJobInput): ScheduledJobMutation;
+    /**
+     * 删除一条定时任务。
+     *
+     * 只删这张表里的行：已经写进消息列表的记录、已经产生的任务触发记录都不动。
+     * @param options.id - 任务 id；非正整数直接判不存在的。
+     * @returns `ok`；id 不存在时 `ok: false`。
+     */
+    deleteScheduledJob(options: {
+        id: number;
+    }): ScheduledJobMutation;
+    /**
+     * 立刻执行一次，不等它自己的时间（面板上的「立即运行」）。
+     *
+     * 与到点执行走**同一条** `runScheduledJob`：成功会写消息列表或派任务触发并广播
+     * `message-list/updated`；失败的 `lastStatus` / `lastError` 也会落库，供面板显示。
+     * `repeat: 'once'` 执行成功后会把自己停用，和后台到点执行一致。
+     * @param options.id - 任务 id。
+     * @returns 执行结果；任务不存在返回 `ok: false`。
+     */
+    runScheduledJobNow(options: {
+        id: number;
+    }): Promise<ScheduledJobRunResult>;
+    /**
+     * 后台到点执行（由 `GatewayCore` 的 10s tick 驱动，不对外暴露）。
+     *
+     * 每一次跑完都补推一次消息列表投递：定时任务只负责把内容**写进**消息列表，
+     * 真正的出网由已配置的 Webhook / 托管应用完成。不在这里推，用户就得等到
+     * 下一次有人手动重发才看得到消息发出去。
+     */
+    protected runScheduledJobsBackground(): Promise<void>;
+    private scheduleRunDeps;
     /**
      * 启动钩子：**同步节拍到达时立即扫**（2026-10-19 提速），10s 定时器只作兜底。
      *

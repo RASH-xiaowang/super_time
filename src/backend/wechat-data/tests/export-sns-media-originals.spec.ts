@@ -29,6 +29,7 @@ import { exportMoments } from '../src/query/export.ts'
 import { saveArchivedOriginal } from '../src/query/sns-media-store.ts'
 import { createMediaRemotes } from '../src/remotes/media.ts'
 import type { MomentItem } from '../src/types.ts'
+import { readModuleSources } from './helpers/module-source.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const scratch: string[] = []
@@ -1181,7 +1182,8 @@ describe('single-resource original export RPCs', () => {
   })
 
   it('registers every single-resource original export on the media factory and gateway', () => {
-    const media = readFileSync(join(HERE, '..', 'src', 'remotes', 'media.ts'), 'utf8')
+    // 媒体域已按 M21 拆成 media-*.ts 一族（导出实现搬进 media-sns-cover / media-sns-image）。
+  const media = readModuleSources(join(HERE, '..', 'src', 'remotes'), 'media.ts')
     const gateway = readFileSync(join(HERE, '..', 'src', 'gateway-media-ops.ts'), 'utf8')
     expect(media).toContain('createOriginalMediaExportRemotes(rc)')
     expect(media).toContain('createFavoriteMediaRemotes(rc)')

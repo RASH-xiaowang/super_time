@@ -4,13 +4,13 @@
  * ## 它解决什么
  *
  * 天气查询与网页搜索这两张卡长期写着「待配置」，而它们的四个配置项此前**没有界面入口** ——
- * 只能手改 `config.json` / `secrets.json`。这个抽屉把入口补上：选数据源、选使用方式、填 Key。
+ * 只能手改 `config.json` / `secrets.json`。这个抽屉把入口补上：选天气数据源，搜索再填 Key。
  *
  * ## 两条刻意的设计
  *
  *   · **密钥不回显**：已保存的 Key 只显示「已保存」，输入框恒为空。想换就填新的；
  *     这与任务中心的凭据同一口径（一旦能读回，它就会出现在截图与日志里）。
- *   · **下拉选项来自后端**：`open-meteo` / `brave` 这些字面量只在后端判据里写一次，
+ *   · **下拉选项来自后端**：`uapis` / `brave` 这些字面量只在后端判据里写一次，
  *     前端不复制一份 —— 否则加一个数据源要改两处，漏一处就是「保存成功但工具仍未配置」。
  *
  * @module panels/local-tool-config
@@ -25,14 +25,12 @@ import css from './local-tools.module.css'
 /** 表单态（密钥恒从空串开始：不回显）。 */
 interface FormState {
   weatherProvider: string
-  weatherAccess: string
-  weatherApiKey: string
   searchProvider: string
   searchApiKey: string
 }
 
 const EMPTY: FormState = {
-  weatherProvider: '', weatherAccess: '', weatherApiKey: '', searchProvider: '', searchApiKey: '',
+  weatherProvider: '', searchProvider: '', searchApiKey: '',
 }
 
 /**
@@ -66,8 +64,6 @@ export function LocalToolConfigDrawer({ open, focus, onClose, onSaved }: {
         setConfig(snapshot)
         setForm({
           weatherProvider: snapshot.weather.provider,
-          weatherAccess: snapshot.weather.access,
-          weatherApiKey: '',
           searchProvider: snapshot.search.provider,
           searchApiKey: '',
         })
@@ -83,9 +79,7 @@ export function LocalToolConfigDrawer({ open, focus, onClose, onSaved }: {
     try {
       const result = await apiSaveLocalToolConfig({
         weatherProvider: form.weatherProvider,
-        weatherAccess: form.weatherAccess,
         searchProvider: form.searchProvider,
-        ...(form.weatherApiKey.trim() === '' ? {} : { weatherApiKey: form.weatherApiKey.trim() }),
         ...(form.searchApiKey.trim() === '' ? {} : { searchApiKey: form.searchApiKey.trim() }),
       })
       if (!result.ok || result.config === undefined) {
@@ -114,7 +108,7 @@ export function LocalToolConfigDrawer({ open, focus, onClose, onSaved }: {
 
         {showWeather && (
           <div className={css.configBlock}>
-            <span className={css.fieldLabel}>天气查询</span>
+            <span className={css.fieldLabel}>UAPI 公开查询</span>
             <label className={css.field}>
               <span className={css.subLabel}>数据源</span>
               <select
@@ -127,34 +121,6 @@ export function LocalToolConfigDrawer({ open, focus, onClose, onSaved }: {
                   <option key={option.value} value={option.value}>{option.label}{option.hint === undefined ? '' : ` — ${option.hint}`}</option>
                 ))}
               </select>
-            </label>
-            <label className={css.field}>
-              <span className={css.subLabel}>使用方式</span>
-              <select
-                className={css.input}
-                value={form.weatherAccess}
-                aria-label="天气使用方式"
-                onChange={(e) => { setForm((prev) => ({ ...prev, weatherAccess: e.target.value })) }}
-              >
-                {(config?.weatherAccessModes ?? [{ value: '', label: '（未选择）' }]).map((option) => (
-                  <option key={option.value} value={option.value}>{option.label}{option.hint === undefined ? '' : ` — ${option.hint}`}</option>
-                ))}
-              </select>
-            </label>
-            <label className={css.field}>
-              <span className={css.subLabel}>
-                Open-Meteo API Key
-                {config?.weather.apiKeySaved === true && <span className={css.savedTag}>已保存</span>}
-              </span>
-              <input
-                className={css.input}
-                type="password"
-                value={form.weatherApiKey}
-                placeholder={config?.weather.apiKeySaved === true ? '已保存；留空表示不修改' : '商用模式才需要，非商用可留空'}
-                aria-label="Open-Meteo API Key"
-                autoComplete="off"
-                onChange={(e) => { setForm((prev) => ({ ...prev, weatherApiKey: e.target.value })) }}
-              />
             </label>
           </div>
         )}

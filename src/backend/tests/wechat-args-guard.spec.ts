@@ -45,6 +45,12 @@ interface HostBackend {
       largest: Array<{ method: string, maxBytes: number }>
     }
   }
+  /**
+   * ST-5 之后 schema 表是**延迟载入**的（`setImmediate` 排在首帧之后）。
+   * 断言「表真的接上了」「影子账本真的记账」必须在表落定之后做，否则量到的是
+   * 「还没载入」这一事实（`covered = 0`），那与「表加载失败」在读数上无法区分。
+   */
+  whenArgSchemasReady: () => Promise<void>
   gateway: Record<string, unknown>
 }
 
@@ -269,10 +275,18 @@ describe('② 形状：生成的 zod schema 必须真的接上（默认影子，
       .toMatch(/const callArgs = injectFallbackJobId\(method, guard\.value, callHandle\)/)
     expect(host).toContain('ENFORCED_SCHEMA_METHODS = new Set([')
     expect(host).toContain("  'deleteTask',")
-    expect(host).toContain('checkSchema(argSchemas, implName, callArgs, ENFORCED_SCHEMA_METHODS)')
+    /**
+     * ST-5：② 档的判定入口改成 `checkSchemaDeferred`（它负责「强制名单先等表落定」）。
+     * 判据仍钉「判定真的有把实现名、参数与强制名单一起交给守卫」——只是表从
+     * `argSchemas`（旧：直接一张表或 null）变成 `argSchemas.get()`（延迟载入把手）。
+     */
+    expect(host).toContain('checkSchemaDeferred(argSchemas, implName, callArgs)')
+    expect(host).toContain('argsGuard.checkSchema(argSchemas.get(), implName, callArgs, ENFORCED_SCHEMA_METHODS)')
+    expect(host, '强制名单里的方法必须在校验前等表落定，否则 deleteTask 会静默失去校验')
+      .toMatch(/ENFORCED_SCHEMA_METHODS\.has\(implName\)\)\s*await\s+argSchemas\.ready\(\)/)
     expect(host, '生成表缺口必须由源码覆盖层合并，不能手改生成物').toContain('REMOTE_ARG_SCHEMA_OVERLAY')
     expect(host, '生成表必须最后合并，未来补齐同名方法时以生成物为准').toContain('[...overlay, ...generated]')
-    expect(host).toContain('argsGuard.snapshot(argSchemas ? argSchemas.size : 0, methodMap.size, ENFORCED_SCHEMA_METHODS)')
+    expect(host).toContain('argsGuard.snapshot(argSchemas.size(), methodMap.size, ENFORCED_SCHEMA_METHODS)')
     expect(host, '守卫自己不得再保留自动升级状态').not.toContain('schemaPasses')
     expect(host, '宿主层不得调用守卫内部的自动升级接口').not.toContain('argsGuard.enforcedSchemas()')
     expect(host, '影子账本没进 info() 的话，②档的诊断依据就会丢失').toContain('argsGuard.snapshot(')
@@ -280,6 +294,13 @@ describe('② 形状：生成的 zod schema 必须真的接上（默认影子，
 
   it('真后端里白名单外的 addTask 仍只做影子记账，坏形状仍会到达 gateway', async () => {
     const { backend, calls } = await hostWithProbe('addTask')
+    /**
+     * ST-5：表改成延迟载入（`setImmediate` 排在首帧之后），所以「影子记账」这件事
+     * 必须先等表落定才观察得到 —— 在表落定之前调用，② 档回 `unloaded`，连账都不记。
+     * 这是**有意的**：影子档从不拒人，少记几条形状账不影响任何调用；这里等一次
+     * 只是把「表接上之后影子账本真的在工作」这条判据留在原地。
+     */
+    await backend.whenArgSchemasReady()
     const valid = [{ title: 'task' }]
     for (let i = 0; i < 5; i += 1) {
       const result = await backend.call('addTask', valid)
@@ -319,6 +340,13 @@ describe('② 形状：生成的 zod schema 必须真的接上（默认影子，
     scratch.push(ud)
     mkdirSync(join(ud, 'wechat-data'), { recursive: true })
     const backend = await createWechatBackend({ userDataPath: ud })
+    /**
+     * ST-5：schema 表在 `setImmediate` 里延迟载入，`info()` 是**同步**快照
+     * （`wechat:info` 那条 IPC 也是同步返回的，不能为一个诊断字段把整条路径改成 async）。
+     * 因此这里显式等表落定再读账本 —— 量的是「表接上了没有」，不是「排到了没有」。
+     * 表没接上时 `covered` 依旧是 0（与旧实现里加载失败时的读数一致），判据没有放宽。
+     */
+    await backend.whenArgSchemasReady()
     const info = await backend.info()
     const ag = info.argGuard
     expect(ag, 'info() 里没有 argGuard ⇒ 影子账本拿不到').toBeTruthy()

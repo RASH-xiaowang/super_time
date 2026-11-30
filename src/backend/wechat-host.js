@@ -300,6 +300,57 @@ function configureBackendEnvironment(options) {
 }
 
 /**
+ * ② 档（生成的 zod schema）的**延迟载入**把手。
+ *
+ * 为什么不再在 init 的 `await` 链上载入它：`wechat-data/lib/typert.host.js` 是 187KB 的生成物，
+ * 冷启动实测单次 `import` **27ms**，而它只服务一张**影子**校验表 —— 真正强制校验的
+ * `ENFORCED_SCHEMA_METHODS` 目前只有 `deleteTask` 一个方法。冷启动的每一毫秒都记在
+ * 「后端 ready」上（`docs/perf/02-BASELINE.md`），为一张几乎用不到的影子表付 27ms 不划算。
+ *
+ * 所以：init 结束时把它排到首帧之后（`setImmediate`）。载入完成前 `get()` 仍是 null ⇒
+ * `checkSchema` 回 `unloaded` 降级，与既有的 try/catch 降级路径**同一口径**（表压根没
+ * 加载到时走的也是这一条），不会新造第二种「校验结果」。
+ *
+ * 代价说清楚：① 启动瞬间（首帧之后、载入完成之前）的调用不记账形状，不影响任何一次
+ * 调用的成败；② 强制名单里的方法**不会**因此漏校验 —— `call()` 在校验前会 `ready()`
+ * 等它落定，否则 `deleteTask` 就永远读不到表、试点闸门静默失效。
+ *
+ * @param {object} mod - 后端 bundle（提供源码侧覆盖层）。
+ * @returns {{get: () => Map<string, unknown[]> | null, ready: () => Promise<void>, size: () => number}}
+ */
+function createDeferredArgSchemas(mod) {
+  /** 已落定的表；null = 还没载入完（或载入失败），此时 ② 档降级为 `unloaded`。 */
+  let map = null;
+  /** 载入中的 Promise：`ready()` 幂等，强制方法不会一次调用就 import 一遍。 */
+  let loading = null;
+  const ready = () => {
+    if (loading !== null) return loading;
+    loading = (async () => {
+      try {
+        const typert = await import('./wechat-data/lib/typert.host.js');
+        const generated = typert?.TYPERT?.invocations ?? [];
+        // 生成器不在本仓：覆盖层只补缺口；生成表最后合并，同名时以生成物为准。
+        const overlay = Array.isArray(mod.REMOTE_ARG_SCHEMA_OVERLAY) ? mod.REMOTE_ARG_SCHEMA_OVERLAY : [];
+        map = argsGuard.buildSchemaMap([...overlay, ...generated]);
+        if (map.size === 0) console.warn('[wechat] typert schema 表是空的，入参形状校验无覆盖');
+      } catch (e) {
+        console.warn('[wechat] typert schema 表没加载到（形状校验关闭）:', e?.message ?? e);
+      }
+      /**
+       * 载入失败也算「落定」：否则 `ready()` 每次强制调用都会重试一遍 import，
+       * 把一次降级变成每条 `deleteTask` 都付 27ms。
+       *
+       * 这个分段打点现在标的是「延迟载入**完成**」的时刻（排在 `gateway-ctor` 之后），
+       * 不再是「init 在这里被挡住」—— 正是这次优化要给人看的位移。
+       */
+      bootTrace('typert-schema');
+    })();
+    return loading;
+  };
+  return { get: () => map, ready, size: () => (map ? map.size : 0) };
+}
+
+/**
  * 加载后端 bundle、类型协议与影子 schema，再创建 gateway。
  *
  * 各观察设施加载失败只降级不阻断业务；typert schema 只负责 ② 档影子校验。
@@ -330,22 +381,11 @@ async function loadBackendRuntime(options) {
   const SLOW_LOG_MS = Number.isFinite(slowLogOverride) && slowLogOverride > 0 ? slowLogOverride : 1000;
 
   /**
-   * 生成的 zod schema 表（② 档的影子校验）。
-   * 加载失败不许把后端拖到起不来；`argSchemas` 为 null 时 `checkSchema` 回 `unloaded`。
+   * 生成的 zod schema 表（② 档的影子校验）—— **不在 init 链上**，见 `createDeferredArgSchemas`。
+   * 加载失败不许把后端拖到起不来；载入完成前 `get()` 为 null，`checkSchema` 回 `unloaded`。
    */
-  let argSchemas = null;
-  try {
-    const typert = await import('./wechat-data/lib/typert.host.js');
-    const generated = typert?.TYPERT?.invocations ?? [];
-    // 生成器不在本仓：覆盖层只补缺口；生成表最后合并，同名时以生成物为准。
-    const overlay = Array.isArray(mod.REMOTE_ARG_SCHEMA_OVERLAY) ? mod.REMOTE_ARG_SCHEMA_OVERLAY : [];
-    argSchemas = argsGuard.buildSchemaMap([...overlay, ...generated]);
-    if (argSchemas.size === 0) console.warn('[wechat] typert schema 表是空的，入参形状校验无覆盖');
-  } catch (e) {
-    console.warn('[wechat] typert schema 表没加载到（形状校验关闭）:', e?.message ?? e);
-  }
+  const argSchemas = createDeferredArgSchemas(mod);
 
-  bootTrace('typert-schema');
   const context = createMiniContext(options);
   bootTrace('mini-context');
   const gateway = new mod.WechatDataGateway(context);
@@ -386,7 +426,13 @@ function buildMethodMap(protocol, gateway) {
   return methodMap;
 }
 
-/** 生成后端实例的 info()：路径、方法与入参守卫影子账本。 */
+/**
+ * 生成后端实例的 info()：路径、方法与入参守卫影子账本。
+ *
+ * `argSchemas` 是 `createDeferredArgSchemas` 的把手（不是表本身）：schema 还没落定时
+ * `size()` 回 0，`snapshot` 照旧把它报成「未覆盖」。这是**原有口径**——旧实现里加载失败
+ * 时 `argSchemas` 也是 null，`covered` 同样是 0，没有新造一个「未知」状态。
+ */
 function createBackendInfo(gateway, context, methodMap, argSchemas) {
   return () => {
     const root = path.dirname(gateway._dirs.decrypted);
@@ -403,9 +449,28 @@ function createBackendInfo(gateway, context, methodMap, argSchemas) {
        * `covered/total` 是 schema 覆盖数，`mismatched` 是真实调用中的形状失配，
        * `largest` 是每条方法的历史最大参数体积。
        */
-      argGuard: argsGuard.snapshot(argSchemas ? argSchemas.size : 0, methodMap.size, ENFORCED_SCHEMA_METHODS),
+      argGuard: argsGuard.snapshot(argSchemas.size(), methodMap.size, ENFORCED_SCHEMA_METHODS),
     };
   };
+}
+
+/**
+ * ② 档的判定：先按需等 schema 落定，再交给守卫。
+ *
+ * 为什么只让**强制名单**等：懒加载之后表在首帧之后才落定，启动瞬间的绝大多数调用读到的
+ * 都是 null（`unloaded` 降级，与既有的「表没加载到」同一口径）。影子档本来就不拒人，
+ * 少记几条形状账不影响任何调用；但 `deleteTask` 这类**已经在硬拒**的方法不行 ——
+ * 一旦它也读到 null，坏形状会直接进 gateway，试点闸门静默失效。
+ * 所以这里只给它们付一次 `ready()`（幂等，只有第一次真的 import）。
+ *
+ * @param {{get: () => Map<string, unknown[]> | null, ready: () => Promise<void>}} argSchemas - 延迟载入把手。
+ * @param {string} implName - 已解析的实现名。
+ * @param {unknown[]} callArgs - 归一化后的参数数组。
+ * @returns {Promise<{verdict: string, code?: string, message?: string}>} 守卫的判定。
+ */
+async function checkSchemaDeferred(argSchemas, implName, callArgs) {
+  if (ENFORCED_SCHEMA_METHODS.has(implName)) await argSchemas.ready();
+  return argsGuard.checkSchema(argSchemas.get(), implName, callArgs, ENFORCED_SCHEMA_METHODS);
 }
 
 /** 生成后端实例的 call()：入参双档校验、结果缓存、慢调用审计与配置镜像。 */
@@ -432,7 +497,8 @@ function createBackendCall({
     const callArgs = injectFallbackJobId(method, guard.value, callHandle);
     argsGuard.observe(method, guard.bytes);
     // ② 形状（生成的 zod schema）：默认只记账；只有显式白名单里的方法才硬拒。
-    const verdict = argsGuard.checkSchema(argSchemas, implName, callArgs, ENFORCED_SCHEMA_METHODS);
+    // 表是**延迟载入**的（见 createDeferredArgSchemas），强制名单在这里先等它落定。
+    const verdict = await checkSchemaDeferred(argSchemas, implName, callArgs);
     if (verdict.verdict === 'mismatch') {
       argsGuard.noteSchema(implName, verdict.message ?? 'schema 判定不通过');
       if (verdict.code) {
@@ -597,6 +663,19 @@ async function createWechatBackend(options = {}) {
     }
   })();
   bootTrace('backend:assembled');
+  /**
+   * 把 27ms 的 typert schema 载入挪到**首帧之后**。
+   *
+   * 为什么是 `setImmediate` 而不是 `queueMicrotask`：微任务仍会在同一个宏任务里跑完，
+   * 而 `require('wechat-host')` → init 的这条链就是宏任务 —— 用微任务等于没挪。
+   * `setImmediate` 排在本轮 I/O 之后的下一拍，worker 这时已经回了 init 的响应，
+   * 主进程可以开始建窗口，27ms 与首屏争的是两段互不相干的时间。
+   *
+   * 不复用 `argSchemas.ready()` 返回的 Promise 是有意的：没人 await 它，
+   * 载入失败已经在 `ready()` 内部降级成控制台一条 warn，这里再挂 catch 只是
+   * 防止未处理的 rejection 把 worker 打成 unhandledRejection。
+   */
+  setImmediate(() => { void argSchemas.ready().catch(() => { /* ready() 内部已降级 */ }); });
 
   return {
     gateway,
@@ -605,6 +684,15 @@ async function createWechatBackend(options = {}) {
       return [...methodMap.keys()].sort();
     },
     info: createBackendInfo(gateway, context, methodMap, argSchemas),
+    /**
+     * 等 ② 档 schema 表落定（供**诊断**与单测用，业务路径不需要等）。
+     *
+     * 为什么必须导出：表改成延迟载入后，`info().argGuard.covered` 在载入完成前是 0 ——
+     * 那是事实（表确实还没进来），不是「校验关闭」。想让「生成表真的接上了」这条守卫
+     * 继续有力，就得有一个可以等的把手，而不是把断言放宽成 `>= 0`。
+     * @returns {Promise<void>} 载入成功或降级都会 resolve。
+     */
+    whenArgSchemasReady: () => argSchemas.ready(),
     call: createBackendCall({
       gateway,
       methodMap,

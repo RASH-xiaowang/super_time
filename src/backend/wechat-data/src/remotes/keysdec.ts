@@ -31,7 +31,7 @@ import { decryptAllImageDats } from '../query/decrypt-images.ts'
 import { upgradeDecodedImageCache } from '../query/image-upgrade.ts'
 import { resolveImageKeyPair } from '../query/image-key.ts'
 import { invalidateWechatMeta } from '../query/meta.ts'
-import { AutoImageKeyResult, DecryptAllResult, DecryptImagesResult, DecryptStatus, DbRepairResult, ImageUpgradeResult, OperationCategory, OperationStatus, VerifyImageKeyResult } from '../types.ts'
+import type { AutoImageKeyResult, DecryptAllResult, DecryptImagesResult, DecryptStatus, DbRepairResult, ImageUpgradeResult, OperationCategory, OperationStatus, VerifyImageKeyResult } from '../types.ts'
 import { existsSync } from 'node:fs'
 
 export interface createKeysDecryptRemotesInputs {

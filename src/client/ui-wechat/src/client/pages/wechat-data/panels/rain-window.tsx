@@ -340,11 +340,51 @@ function compileShader(gl: WebGL2RenderingContext, type: number, src: string): W
   return s
 }
 
-/** 按主题分别缓存一套离屏场景（切主题时不能复用另一套天空色的位图）。 */
-const sceneCache: { dark?: { sharp: HTMLCanvasElement; soft: HTMLCanvasElement; heavy: HTMLCanvasElement }; light?: { sharp: HTMLCanvasElement; soft: HTMLCanvasElement; heavy: HTMLCanvasElement } } = {}
-function getScene(mode: 'dark' | 'light') {
+/**
+ * 按主题分别缓存一套离屏场景（切主题时不能复用另一套天空色的位图）。
+ *
+ * ## 2026-11-30 W10/MM-8：加挂载计数，没人看时把位图放掉
+ *
+ * 每个主题的 `makeScene(900, 840)` 出 3 张 canvas（sharp / soft / heavy），
+ * 按 900×840×4B 计 ≈ **2.9MB/主题**，两套 ≈ **5.8MB** 的 CPU 侧位图
+ * （文档里「6 张 ≈ 17.3MB」是按 900×840×4B×6 估的上界）。
+ *
+ * 原先是模块级对象、**永不释放** —— 只在「看过雨窗之后」创建，但创建之后就跟着
+ * 渲染进程活到退出。而组件卸载路径只 `loseContext` 掉 WebGL 上下文
+ * （那一侧确实收了），**不动 CPU 位图**。
+ *
+ * 现在加一个「当前有几个 RainWindow 挂着」的计数：归零就清空缓存
+ * （`canvas.width = 0` 让浏览器立刻回收后备存储，比只删引用更主动）。
+ * 重建代价只有一次 `makeScene`（离屏绘制一次天空渐变 + 三档模糊），
+ * 而雨窗是低频面板 —— 用 5.8MB 常驻换一次几十毫秒的重绘，方向是反的。
+ */
+type RainScene = { sharp: HTMLCanvasElement; soft: HTMLCanvasElement; heavy: HTMLCanvasElement }
+const sceneCache: { dark?: RainScene; light?: RainScene } = {}
+/** 当前挂载中的 RainWindow 数量（归零即释放位图）。 */
+let sceneHolders = 0
+
+function getScene(mode: 'dark' | 'light'): RainScene {
   if (!sceneCache[mode]) sceneCache[mode] = makeScene(900, 840, RAIN_SKY[mode])
-  return sceneCache[mode] as { sharp: HTMLCanvasElement; soft: HTMLCanvasElement; heavy: HTMLCanvasElement }
+  return sceneCache[mode] as RainScene
+}
+
+/**
+ * 放掉全部离屏场景。
+ *
+ * 除了删引用，还要把 `width`/`height` 置 0：canvas 的后备存储是在**设置尺寸**时
+ * 重新分配的，只把对象从缓存里移走的话，回收要等 GC —— 而这里是「确定不再用了」，
+ * 没理由让它多占一轮 GC 周期。
+ */
+function releaseScenes(): void {
+  for (const mode of ['dark', 'light'] as const) {
+    const scene = sceneCache[mode]
+    if (!scene) continue
+    for (const canvas of [scene.sharp, scene.soft, scene.heavy]) {
+      canvas.width = 0
+      canvas.height = 0
+    }
+    delete sceneCache[mode]
+  }
 }
 
 export function RainWindow({ className, label = '选择左侧会话查看消息', active = true }: RainWindowProps): React.JSX.Element {
@@ -509,6 +549,27 @@ export function RainWindow({ className, label = '选择左侧会话查看消息'
     else api.stop()
     return () => { api.stop() }
   }, [active])
+
+  /**
+   * 离屏场景的**挂载计数**（2026-11-30 W10/MM-8）。
+   *
+   * 单独一个 effect、依赖数组为空：它只管「现在有几个雨窗挂着」，
+   * 与 `[theme]` 那个 effect（重建 GL 上下文与纹理）是两件事，混在一起会让
+   * 切主题时误减计数。归零才释放位图 —— 也就是「所有雨窗都卸载了」。
+   *
+   * 不放在 `[theme]` 的清理函数里：那个清理在**切主题**时也会跑，
+   * 而切主题时组件仍然挂着、场景还要用。
+   */
+  useEffect(() => {
+    sceneHolders += 1
+    return () => {
+      sceneHolders -= 1
+      if (sceneHolders <= 0) {
+        sceneHolders = 0
+        releaseScenes()
+      }
+    }
+  }, [])
 
   return <canvas ref={ref} className={className ?? ''} aria-hidden="true" />
 }

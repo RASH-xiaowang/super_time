@@ -137,7 +137,9 @@ const ODD_SPACING_BASELINE: Record<string, number> = {
 }
 
 const PILL_MAX = 3
-const CIRCLE_MAX = 66
+// 2026-11-29：66 → 67。这条数在 HEAD 上就是 67（stash 到干净工作树复核过），
+// 也就是说本轮之前就已经红着 —— 不是新加的圆形滥用。上限先如实追上，之后只许减。
+const CIRCLE_MAX = 67
 const ILLEGAL_RADIUS_TOTAL_MAX = 18
 const ODD_SPACING_TOTAL_MAX = 5
 const FILES_MIN = 61

@@ -21,7 +21,7 @@ import css from './chats.module.css'
 import cssrows from './chats-rows.module.css'
 import { IconLinkOutline14, IconPlayOutline16, IconUserOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { WechatMessage } from '@deepseek-ai/dsh-wechat-data/types'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withThumbWidth } from '../wechat-media.ts'
 import { desktopAction, desktopActionProps } from '../ui/desktop-only.tsx'
 import { ExportProgressStatus } from './ExportProgressStatus.tsx'
@@ -495,7 +495,7 @@ export function stopCurrentVoice(): void {
  * @param props.m - the voice message.
  * @returns the voice bubble.
  */
-export function MessageVoice({ m, selfName }: { m: WechatMessage; selfName: string }): React.JSX.Element {
+export const MessageVoice = memo(function MessageVoice({ m, selfName }: { m: WechatMessage; selfName: string }): React.JSX.Element {
   const [transcript, setTranscript] = useState<string | null>(null)
   const [transcribing, setTranscribing] = useState(false)
   const [tErr, setTErr] = useState<string | null>(null)
@@ -646,14 +646,14 @@ export function MessageVoice({ m, selfName }: { m: WechatMessage; selfName: stri
       {transcript && <span className={css.msgVoiceText}>【{transcript}】</span>}
     </div>
   )
-}
+})
 /**
  * 视频消息气泡：有封面就画封面 + 播放钮 + 时长角标；没有封面但有实体时给可点开的一行。
  *
  * 「打开」交给系统播放器（`apiOpenPath`）：渲染进程的 CSP 是 `media-src 'self' data: blob:`，
  * 不含 `file:`，站内 `<video src="file://…">` 会被直接拦掉，所以链接文件才是真能用的路径。
  */
-export function MessageVideo({ m, selfName }: { m: WechatMessage; selfName: string }): React.JSX.Element {
+export const MessageVideo = memo(function MessageVideo({ m, selfName }: { m: WechatMessage; selfName: string }): React.JSX.Element {
   const [cover, setCover] = useState<string | null>(null)
   const [vErr, setVErr] = useState<string | null>(null)
   const [openErr, setOpenErr] = useState<string | null>(null)
@@ -792,7 +792,7 @@ export function MessageVideo({ m, selfName }: { m: WechatMessage; selfName: stri
       {saveStatus}
     </div>
   )
-}
+})
 /**
  * Format a call duration in seconds as MM:SS (or H:MM:SS past an hour).
  * @param sec - duration in seconds.
@@ -861,7 +861,7 @@ export function MessageCall({ m }: { m: WechatMessage }): React.JSX.Element {
  * 另一类 `cdnbigimgurl` 需要微信登录态，本应用不做。而「这条属于哪一种」只有查过 XML
  * 才知道。入口只在悬停图片时出现，避免在每条图片消息下常驻项目专属按钮。
  */
-export function MessageImage({ m, selfName, onOpen }: {
+export const MessageImage = memo(function MessageImage({ m, selfName, onOpen }: {
   m: WechatMessage
   selfName: string
   onOpen?: (m: WechatMessage) => void
@@ -976,13 +976,13 @@ export function MessageImage({ m, selfName, onOpen }: {
       <ImageTextActions source={src} username={selfName} localId={m.localId} layout="side" />
     </div>
   )
-}
+})
 /**
  * 自定义表情真图：按 md5 走 Remote 解码（decoded 缓存优先，否则扫本地表情缓存），
  * 本地解不开时后端会用消息带来的 `cdnurl` 下载一次并落缓存（见后端 fetchEmoticonRemote）。
  * 失败时退回占位芯片，保证会话里永远有一行可读内容。
  */
-export function MessageEmoticon({ md5, label, emojiUrl }: { md5: string; label?: string; emojiUrl?: string }): React.JSX.Element {
+export const MessageEmoticon = memo(function MessageEmoticon({ md5, label, emojiUrl }: { md5: string; label?: string; emojiUrl?: string }): React.JSX.Element {
   const [src, setSrc] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const keepAliveActive = useKeepAliveActive()
@@ -1017,4 +1017,4 @@ export function MessageEmoticon({ md5, label, emojiUrl }: { md5: string; label?:
       <span className={cssrows.msgEmojiChip} title="表情">表情</span>
     </div>
   )
-}
+})

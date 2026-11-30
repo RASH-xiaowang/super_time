@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readModuleSources } from '../../../test-helpers/module-source.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const detail = readFileSync(join(HERE, 'kb-files-detail.tsx'), 'utf8')
@@ -47,7 +48,9 @@ describe('文件详情：提取实体按钮', () => {
 
 describe('知识图谱：实体连线双向可查', () => {
   it('mention / suggest 边带 bidirectional 标记', () => {
-    const model = readFileSync(join(HERE, 'graph-model.ts'), 'utf8')
+    // 2026-11-29：`graph-model.ts` 已按 M21 拆成四份 —— 读整个模块，
+  // 不再假设「bidirectional 那段一定住在主文件里」。
+  const model = readModuleSources(HERE, 'graph-model.ts')
     expect(model).toMatch(/e\.kind === 'mention' \|\| e\.kind === 'suggest' \? \{ bidirectional: true \}/)
   })
 })

@@ -6,11 +6,11 @@
  * 记录落库时会保存地址快照，重发不会被后来改规则悄悄改道。
  *
  * 内部枚举保持英文（稳定存储），界面负责映射中文：
- *  · source: `first_trigger` / `webhook` / `manual` / `ai_reply`
+ *  · source: `first_trigger` / `webhook` / `manual` / `ai_reply` / `schedule`
  *  · status: `success` / `failed` / `pending` / `queued` / `running` / ...
  */
 /** 一条消息记录的来源。 */
-export type MessageListSource = 'first_trigger' | 'webhook' | 'manual' | 'ai_reply';
+export type MessageListSource = 'first_trigger' | 'webhook' | 'manual' | 'ai_reply' | 'schedule';
 /**
  * 一次回复投递的状态。
  *

@@ -43,3 +43,25 @@ working/
 # 根目录临时调查切片与本地验收产物（正式文档放 docs/，历史材料放 docs/archive/）。
 /*.txt
 reports/
+# 本机临时产物与运行期残留
+#
+# 为什么要单列 `.tmp/` 而不是靠 `.tmp-*`：`.tmp-*` 只覆盖带连字符的旧命名，
+# 而 2026-11 的验收探针改用 `.tmp/<场景>-<工单>-<时间戳>/` 建目录 —— 一个也没被忽略，
+# 实测一次 `git status` 就多出 855.8 MB 未跟踪内容（Chromium profile、evidence.zip）。
+# 不能靠「记得别 add」：`git add -A` 是默认动作，而忽略规则是唯一不依赖记忆的兜底。
+.tmp/
+.tmp-*/
+
+# WPS / Office 的临时落盘文件（`~` 前缀与 `~xxx.tmp` 后缀两种都出现过）。
+# `.wpp_backup/` 是 WPS 演示的自动备份目录，里面是 .wppsnapshot 快照。
+*.tmp
+~$*
+.wpp_backup/
+
+# 打包前置产物：`npm run pack` 之前由 scripts/stage-superlanguage.mjs 生成，
+# 内容是从 apps/superlanguage 拷来的 exe 与 manifest，属于构建中间物。
+build/staged-apps/
+
+# 文档交付物的中间版本：`scripts/build-usage-guide-pptx.py` 的产物与源稿并存时，
+# 只提交最终 .md / .pptx 即可；备份与临时副本不入库。
+docs/_wps_*

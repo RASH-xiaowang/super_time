@@ -7,7 +7,7 @@
  * @module kb-files-mutate
  */
 
-import { DatabaseSync } from './db-open.ts'
+import type { DatabaseSync } from './db-open.ts'
 import type {
   KbFileChunkPage,
   KbFileListSnapshot,
@@ -21,7 +21,8 @@ import type {
 } from '../types.ts'
 import { deleteKbVectorsForFile, reassignKbVectors } from './kb-vectors.ts'
 import { KB_FILE_DELETE_ORDER, cellStr, errorText, inTransaction, normalizePositive, openStore, rowToFileMeta, warn } from './kb-files-store.ts'
-import { CASCADE_STEPS, CascadeContext, listKbFiles } from './kb-files-register.ts'
+import { CASCADE_STEPS, listKbFiles } from './kb-files-register.ts'
+import type { CascadeContext } from './kb-files-register.ts'
 import { KB_ENTITIES_TABLE } from './kb/extract.ts'
 
 /** 按 `KB_FILE_DELETE_ORDER` 逐条执行级联。 */

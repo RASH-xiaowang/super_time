@@ -53,19 +53,41 @@ describe('W2-8.2 exportCsv 的检查点位置', () => {
   const body = bodyOf(flows, 'export async function exportCsv(')
   const checks = body.match(/throwIfCancelled\(ctrl\?\.signal\)/g) ?? []
 
+  /**
+   * 2026-11-30（W6 分块化）：拼行循环搬到了 `export-csv-rows.ts`（`export-flows.ts`
+   * 撞 1000 行棘轮），所以「循环长什么样」要在那份里看。判据的本意没变：
+   * **每个拼行分支都能停**。函数体里数 8 处检查仍然是这一条的主判据。
+   */
+  const rowsSrc = readFileSync(fileURLToPath(new URL('../src/query/export-csv-rows.ts', import.meta.url)), 'utf8')
+
   it('每个拼行分支都有一处取消检查（七种导出类型一个都不能少）', () => {
     // contacts / favorites / files / records / moments / privacy 六个分支 + 函数开头 + 写盘前 = 8。
     expect(checks.length, '取消检查点比预期少 ⇒ 有某条导出路径停不下来').toBe(8)
-    const loops = ['for (const c of env.contacts) {', 'for (const f of env.favorites) {', 'for (const it of env.items) {', 'for (const m of env.moments) {', 'for (const c of env.categories) {']
-    for (const l of loops) {
-      const i = body.indexOf(l)
-      expect(i, '导出分支不见了：' + l).toBeGreaterThan(-1)
-      const seg = body.slice(i, i + 260)
-      expect(seg, '这个分支里没有取消检查 ⇒ 几万行的那几种 CSV 停不下来：' + l).toContain('throwIfCancelled(ctrl?.signal)')
+    // 六个分支逐个确认：分支里有取消检查，且它套着该分支的行源。
+    // privacy 是最后的 `else` 兜底（`isExportCsvKind` 已在前面把未知值挡掉），标记与其余五条不同。
+    const branches: ReadonlyArray<[string, string]> = [
+      ["if (kind === 'contacts') {", 'contactCsvRows'],
+      ["} else if (kind === 'favorites') {", 'favoriteCsvRows'],
+      ["} else if (kind === 'files') {", 'fileCsvRows'],
+      ["} else if (kind === 'records') {", 'recordCsvRows'],
+      ["} else if (kind === 'moments') {", 'momentCsvRows'],
+      ['CSV_PRIVACY_HEADER', 'privacyCsvRows'],
+    ]
+    for (const [marker, source] of branches) {
+      const i = body.indexOf(marker)
+      expect(i, '导出分支不见了：' + marker).toBeGreaterThan(-1)
+      const seg = body.slice(i, i + 420)
+      expect(seg, '这个分支里没有取消检查 ⇒ 几万行的那几种 CSV 停不下来：' + marker).toContain('throwIfCancelled(ctrl?.signal)')
+      expect(seg, '这个分支没有接上自己的行源：' + marker).toContain(source)
     }
-    const files = body.indexOf("} else if (kind === 'files') {")
-    expect(files, '文件清单导出分支不见了').toBeGreaterThan(-1)
-    expect(body.slice(files, files + 320), '文件清单分页没有取消检查').toContain('throwIfCancelled(ctrl?.signal)')
+    // 行源本身在 `export-csv-rows.ts` 里，逐条确认六个生成器都还在。
+    for (const fn of ['contactCsvRows', 'favoriteCsvRows', 'fileCsvRows', 'recordCsvRows', 'momentCsvRows', 'privacyCsvRows']) {
+      expect(rowsSrc, '行源生成器不见了：' + fn).toContain('export function* ' + fn + '(')
+    }
+    // `files` 是唯一要翻页的一条：翻页循环必须还在（少翻一页就是静默丢数据）。
+    const files = rowsSrc.indexOf('export function* fileCsvRows(')
+    expect(files, '文件清单行源不见了').toBeGreaterThan(-1)
+    expect(rowsSrc.slice(files, files + 900), '文件清单分页没有翻页').toContain('offset += env.files.length')
   })
 
   it('写盘前那一道必须在（取消 ⇒ 一个字节都不落盘）', () => {
@@ -77,9 +99,13 @@ describe('W2-8.2 exportCsv 的检查点位置', () => {
 
   it('进度两段都有：collect 的收尾是「行数 = 总行数」，write 是 0/1 → 1/1', () => {
     expect(body).toContain("ctrl?.onProgress?.({ phase: 'collect', done: 0, total: 0 })")
-    expect(body).toMatch(/phase: 'collect', done: rows\.length, total: rows\.length/)
+    // 分块化之后行数不再是 `rows.length`（数组没了），而是消费时累计的 `rows` 计数。
+    // 判据本意不变：collect 的收尾必须「done === total === 实际行数」。
+    expect(body).toMatch(/phase: 'collect', done: rows, total: rows/)
     expect(body).toContain("ctrl?.onProgress?.({ phase: 'write', done: 0, total: 1 })")
     expect(body).toContain("ctrl?.onProgress?.({ phase: 'write', done: 1, total: 1 })")
+    // 防空转：那个 `rows` 必须是**写盘后**的累计值，不能是 0。
+    expect(body, 'collect 收尾上报了 0 行').not.toMatch(/phase: 'collect', done: 0, total: 0 \}\)\r?\n  reportProgress/)
   })
 })
 

@@ -81,7 +81,8 @@ export function ImageAiAction({ source, username, localId, layout }: {
   localId: number
   layout: 'side' | 'overlay'
 }): React.JSX.Element | null {
-  const desktop = runtimeCapabilities().isDesktop
+  const caps = runtimeCapabilities()
+  const desktop = caps.isDesktop || caps.desktopEquivalent === true
   const [open, setOpen] = useState(false)
   const [phase, setPhase] = useState<AiPhase>({ kind: 'loading' })
   const [copyNotice, setCopyNotice] = useState<string | null>(null)

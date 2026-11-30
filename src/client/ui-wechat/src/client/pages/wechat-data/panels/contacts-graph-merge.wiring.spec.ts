@@ -99,8 +99,8 @@ describe('导航项：通讯录是唯一入口，社交图谱转为可路由的�
     // 2026-10-31：退役一个可见入口（17 → 16）。
     // 2026-11-24：新增「本地工具」（16 → 17）。
     // 2026-11-24：新增「应用托管」（17 → 18）。
-    expect([...inGroups].sort()).toEqual(['overview', 'ask', 'dailysummary', 'kb', 'chats', 'groupinsights', 'contacts', 'portraits', 'moments', 'favorites', 'files', 'ledger', 'tasks', 'taskinfo', 'messagelist', 'oplog', 'localtools', 'apps'].sort())
-    expect(inGroups.length, '侧栏分组内可见条目数变了 —— 请同步 README 与 OnboardingShell 的 MODULES').toBe(18)
+    expect([...inGroups].sort()).toEqual(['overview', 'ask', 'dailysummary', 'kb', 'chats', 'groupinsights', 'contacts', 'portraits', 'moments', 'favorites', 'files', 'ledger', 'tasks', 'taskinfo', 'schedule', 'messagelist', 'oplog', 'localtools', 'apps'].sort())
+    expect(inGroups.length, '侧栏分组内可见条目数变了 —— 请同步 README 与 OnboardingShell 的 MODULES').toBe(19)
     expect(visible, '「设置」仍应作为底部入口留在 NAV_GROUPS 里（图标来源）').toContain('settings')
   })
 
@@ -309,7 +309,7 @@ describe('用户可见的计数声明不再静默漂移（这次迁移会改到�
     ).toBe(String(renderedInGroups.length))
   })
 
-  it('历次导航变更的净效果是 17（钉住这个数字，不用范围）', () => {
+  it('历次导航变更的净效果是 19（钉住这个数字，不用范围）', () => {
     // 口径沿革：并入社交图谱前 17（含独立可见的 graph）
     // → 2026-09-17 并入后 16 → 新增「知识库」(kb) 后 17
     // → 2026-09-18 知识图谱并入知识库（knowledge 转 hidden）后 16
@@ -319,8 +319,9 @@ describe('用户可见的计数声明不再静默漂移（这次迁移会改到�
     // → 2026-10-31 退役一个可见入口后 16。
     // → 2026-11-24 新增「本地工具」后 **17**。
     // → 2026-11-24 新增「应用托管」后 **18**。
+    // → 2026-11-27 新增「定时任务」后 **19**。
     // 写成精确值而不是范围 —— 范围断言正是这个数字上次能长期漂着的原因。
-    expect(renderedInGroups.length).toBe(18)
+    expect(renderedInGroups.length).toBe(19)
     for (const t of ['graph', 'knowledge'] as const) {
       expect(renderedInGroups, `${t} 不该再出现在侧栏分组里`).not.toContain(t)
       // 但两者必须仍是**合法 tab** —— 这是深链与段条第二段的前提

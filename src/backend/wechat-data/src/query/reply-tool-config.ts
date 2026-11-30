@@ -29,14 +29,14 @@ import type {
 /** 天气数据源可选项。加新厂商时同步 `reply-tools/weather.ts` 的判据。 */
 const WEATHER_PROVIDERS: readonly LocalToolConfigOption[] = [
   { value: '', label: '（未选择）' },
-  { value: 'open-meteo', label: 'Open-Meteo', hint: '非商用免费；商用需要 API Key' },
+  { value: 'uapis', label: 'UAPI', hint: '天气、热榜、节假日，无需 Key' },
 ]
 
 /** 天气使用方式。 */
 const WEATHER_ACCESS_MODES: readonly LocalToolConfigOption[] = [
   { value: '', label: '（未选择）' },
-  { value: 'noncommercial', label: '非商用', hint: '免费额度，无需 Key' },
-  { value: 'commercial', label: '商用', hint: '需要填写 Open-Meteo API Key' },
+  { value: 'noncommercial', label: '非商用', hint: '当前天气接口不使用这项' },
+  { value: 'commercial', label: '商用', hint: '当前天气接口不使用这项' },
 ]
 
 /** 网页搜索服务。 */
@@ -45,7 +45,7 @@ const SEARCH_PROVIDERS: readonly LocalToolConfigOption[] = [
   { value: 'brave', label: 'Brave Search', hint: '需要 API Key（免费档够用）' },
 ]
 
-/** API Key 的最大长度（Brave / Open-Meteo 都远小于这个数，超出基本是粘错了）。 */
+/** API Key 的最大长度（Brave 远小于这个数，超出基本是粘错了）。 */
 const API_KEY_MAX = 200
 
 /** 允许的取值（空串 = 未选择）。 */
@@ -97,8 +97,7 @@ export function saveLocalToolConfig(
   if (provider.error !== undefined) return { ok: false, error: provider.error }
   if (provider.value !== undefined) {
     patch['reply_weather_provider'] = provider.value
-    // 切到「未选择」时把使用方式一起清掉：留着 commercial 而 provider 为空，
-    // 下次选回 open-meteo 会立刻要求 Key，用户会以为是新配的东西在报错。
+    // 切到「未选择」时把使用方式一起清掉，避免残留选项让人以为还要再配一次。
     if (provider.value === '') patch['reply_weather_access'] = ''
   }
 
@@ -110,7 +109,7 @@ export function saveLocalToolConfig(
   if (search.error !== undefined) return { ok: false, error: search.error }
   if (search.value !== undefined) patch['reply_search_provider'] = search.value
 
-  const weatherKey = cleanKey(input.weatherApiKey, 'Open-Meteo API Key')
+  const weatherKey = cleanKey(input.weatherApiKey, '天气 API Key')
   if (weatherKey.error !== undefined) return { ok: false, error: weatherKey.error }
   if (weatherKey.value !== undefined) patch['reply_weather_api_key'] = weatherKey.value
 

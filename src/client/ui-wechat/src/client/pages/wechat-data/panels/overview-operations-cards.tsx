@@ -18,7 +18,8 @@ export const OVERVIEW_MESSAGE_REFRESH_DEBOUNCE_MS = 300
 
 /** One pair of existing read IPCs per overview refresh trigger, not per card. lastUpdated is only a refresh key, never the cards' freshness. */
 export function useOverviewOperations(refreshKey: number | null) {
-  const desktop = runtimeCapabilities().isDesktop
+  const caps = runtimeCapabilities()
+  const desktop = caps.isDesktop || caps.desktopEquivalent === true
   const [runtime, setRuntime] = useState<Snapshot<RuntimeOverview>>(loading)
   const [replies, setReplies] = useState<Snapshot<ReplyOverview>>(loading)
   const [retryKey, setRetryKey] = useState(0)

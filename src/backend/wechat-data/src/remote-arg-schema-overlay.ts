@@ -40,7 +40,7 @@ const CHAT_AI_REPLY_PROVIDERS = ['dsh-wechat-bridge', 'custom-webhook'] as const
 const MESSAGE_LIST_STATUSES = [
   'success', 'failed', 'pending', 'dispatching', 'queued', 'running', 'sent_unconfirmed', '',
 ] as const
-const MESSAGE_LIST_SOURCES = ['first_trigger', 'webhook', 'manual', 'ai_reply', ''] as const
+const MESSAGE_LIST_SOURCES = ['first_trigger', 'webhook', 'manual', 'ai_reply', 'schedule', ''] as const
 
 const messageListImageSchema = z.object({
   localId: z.number().optional(),
@@ -313,4 +313,25 @@ export const REMOTE_ARG_SCHEMA_OVERLAY: readonly RemoteArgSchemaOverlayEntry[] =
     recordId: z.number(),
     jobId: z.string().optional(),
   })),
+  remote('listScheduledJobs'),
+  remote('saveScheduledJob', z.object({
+    id: z.number().optional(),
+    name: z.string().optional(),
+    enabled: z.boolean().optional(),
+    kind: z.enum(['message', 'task']).optional(),
+    repeat: z.enum(['once', 'daily', 'weekly']).optional(),
+    timeHm: z.string().optional(),
+    onceDate: z.string().optional(),
+    weekdays: z.array(z.number()).optional(),
+    chatUsername: z.string().optional(),
+    chatName: z.string().optional(),
+    targetUsername: z.string().optional(),
+    targetName: z.string().optional(),
+    contentSource: z.enum(['custom', 'llm', 'api', 'todos']).optional(),
+    body: z.string().optional(),
+    apiUrl: z.string().optional(),
+    taskId: z.number().optional(),
+  })),
+  remote('deleteScheduledJob', z.object({ id: z.number() })),
+  remote('runScheduledJobNow', z.object({ id: z.number() })),
 ]

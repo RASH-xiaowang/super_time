@@ -7,7 +7,7 @@
  * @module kb-files-register
  */
 
-import { DatabaseSync } from './db-open.ts'
+import type { DatabaseSync } from './db-open.ts'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -30,7 +30,8 @@ import { parseFileByExt } from './kb/parse-plain.ts'
 import { extOf, isAcceptedExt } from './kb/types.ts'
 import { kbBlobsDir, kbFilesDbPath } from './kb-paths.ts'
 import { deleteKbVectorsForFile, reassignKbVectors } from './kb-vectors.ts'
-import { BUSY_TEXT, DEFAULT_FILE_PAGE, INTERRUPTED_STATES, KB_FILE_DELETE_ORDER, KbFileDeleteStep, MAX_FILES_PER_KB, MAX_FILE_BYTES, blobFileName, cellStr, composeParseNote, errorText, formatBytes, inTransaction, insertChunks, isBusyError, migrate, normalizePositive, openStore, removeBlobIfUnreferenced, rowToFileMeta, warn, writeBlob } from './kb-files-store.ts'
+import { BUSY_TEXT, DEFAULT_FILE_PAGE, INTERRUPTED_STATES, KB_FILE_DELETE_ORDER, MAX_FILES_PER_KB, MAX_FILE_BYTES, blobFileName, cellStr, composeParseNote, errorText, formatBytes, inTransaction, insertChunks, isBusyError, migrate, normalizePositive, openStore, removeBlobIfUnreferenced, rowToFileMeta, warn, writeBlob } from './kb-files-store.ts'
+import type { KbFileDeleteStep } from './kb-files-store.ts'
 
 /**
  * 登记一个文件：读原文件字节 → 算指纹 → 查重 → 落 blob 副本 → 解析 → 分块 → 入库。

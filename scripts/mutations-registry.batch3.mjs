@@ -79,33 +79,9 @@ export const MUTATIONS_BATCH3 = [
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-scope.spec.ts",
   },
   {
-    id: "M126-media-drain-stops-after-one-batch",
-    why: "把排空队列的 while 改成 if：一批只有 8 个，第 9 个之后的图片永远停在缩略图（滚动越深越明显）",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
-    from: "      while (mediaQueue.current.length > 0) {",
-    to: "      if (mediaQueue.current.length > 0) {",
-    spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.spec.ts",
-  },
-  {
-    id: "M127-media-ignores-idb-hit",
-    why: "命中 IndexedDB 之后仍然去调解密 RPC：进面板本来是为了不打后端，这一改把它打回去",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
-    from: "            if (cached) {\n              // 逐条上屏，不能等 `Promise.all` 全部结束：同一批里只要有一张 RPC 卡住，",
-    to: "            if (false && cached) {\n              // 逐条上屏，不能等 `Promise.all` 全部结束：同一批里只要有一张 RPC 卡住，",
-    spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.spec.ts",
-  },
-  {
-    id: "M128-media-routes-video-cover-to-image-rpc",
-    why: "视频封面走错 RPC（kind 判据写死成 img）：请求参数形状不同，取回来的是图片口径的空值",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
-    from: "            const rpc = () => (it.kind === 'video'",
-    to: "            const rpc = () => (false",
-    spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.spec.ts",
-  },
-  {
     id: "M129-video-key-drops-md5-precedence",
     why: "视频键不再优先用 md5：卡片挂在 DOM 上的键与这张 spec 表对不上，观察器查不到 spec ⇒ 懒解密整条链静默断掉",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-spec.ts",
     from: "  return v.md5 ? 'v:' + v.md5 : (v.timelineId && v.id ? 'v:' + v.timelineId + ':' + v.id : '')",
     to: "  return v.timelineId && v.id ? 'v:' + v.timelineId + ':' + v.id : (v.md5 ? 'v:' + v.md5 : '')",
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.spec.ts",
@@ -113,7 +89,7 @@ export const MUTATIONS_BATCH3 = [
   {
     id: "M130-cover-retry-cap-raised",
     why: "封面兜底的重试上界从 3 抬到 4：看起来无害，实际是「永久失败的链接一直打网络」那条约定被改掉（次数与 3 都是判据）",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-spec.ts",
     from: "    if (attempt >= 3) continue",
     to: "    if (attempt >= 4) continue",
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.spec.ts",
@@ -316,8 +292,10 @@ export const MUTATIONS_BATCH3 = [
     id: "M155-invalidate-contract-keeps-snapshot",
     why: "第②件事被拿掉：通知照发，但内存快照还留着 ⇒ 面板被叫醒后读到的仍是旧值，等于白通知一次",
     file: "src/client/ui-wechat/src/client/pages/wechat-data/cache.ts",
-    from: "    if (inScope(k, prefixes)) _snapshotCache.delete(k)",
-    to: "    if (false) _snapshotCache.delete(k)",
+    // 2026-11-30 W10/MM-7：`_snapshotCache.delete(k)` 换成了 `_snapshotDrop(k)`（要同步扣字节记账）。
+    // 被保护的东西没变：仍然是「命中前缀的条目必须真的从内存里丢掉」。
+    from: "    if (inScope(k, prefixes)) _snapshotDrop(k)",
+    to: "    if (false) _snapshotDrop(k)",
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/cache-invalidate-contract.spec.ts",
   },
   {

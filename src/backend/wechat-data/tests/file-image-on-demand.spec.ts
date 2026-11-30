@@ -22,6 +22,7 @@ import {
   MAX_BATCH_KEYS,
   resetAttachIndexForTest,
 } from '../src/query/file-image-on-demand.ts'
+import { readModuleSources } from './helpers/module-source.ts'
 
 const KEYS = {
   h: '0123456789abcdef0123456789abcdef',
@@ -192,7 +193,8 @@ describe('接线守卫：别让优化只活在测试里', () => {
     const { readFileSync } = await import('node:fs')
     const { fileURLToPath } = await import('node:url')
     const base = join(fileURLToPath(import.meta.url), '..', '..')
-    const media = readFileSync(join(base, 'src', 'remotes', 'media.ts'), 'utf8')
+    // 媒体域已按 M21 拆成 media-*.ts 一族；按需取图的实现散在 file-images / chat-image 两处。
+  const media = readModuleSources(join(base, 'src', 'remotes'), 'media.ts')
     expect(media, '两个方法由工厂提供').toContain('createFileImageRemotes(rc)')
     const fileRemotes = readFileSync(join(base, 'src', 'remotes', 'media-file-images.ts'), 'utf8')
     expect(fileRemotes).toContain('ensureFileImageDecoded')

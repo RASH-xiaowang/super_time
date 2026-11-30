@@ -143,7 +143,7 @@ const KNOWN_BIG: ReadonlyArray<string> = [
   // 2026-10-27：图谱输入类型移出函数签名 ⇒ 307 → 293。
   // 2026-11-25：和我的连线改回按消息量写依据，调用压回同一行 ⇒ 660 → 656。
   // 同日小组两两相连的调用收到函数外 ⇒ 656 → 655。
-  'src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model.ts  buildGraph  655',
+  'src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model-build.ts  buildGraph  655',
   // 2026-09-30：给年报加「资金 / 撤回 / 群聊」三个字段时，先把 noteEmoji 与页脚首尾两条
   // 抽成模块级函数腾预算，assemble 308 → 306。棘轮只许变小，拆小了要回来改数字。
   // 2026-10-27：按当前工作树实测重新记账 ⇒ 306 → 274。
@@ -171,7 +171,7 @@ const KNOWN_BIG: ReadonlyArray<string> = [
   // 功能线里越过 250 行的；本轮修复没有拆分它们（改动风险大于收益），先如实入账「只许变小」，
   // 不把 LIMIT 从 250 抬高。下一次改到这里应先拆分再回头改数字。
   'src/backend/wechat-data/src/query/ledger.ts  computeLedger  347',
-  'src/backend/wechat-data/src/query/unified-search.ts  searchRecords  288',
+  'src/backend/wechat-data/src/query/unified-search-assets.ts  searchRecords  288',
   'src/backend/wechat-data/src/query/ai-reply/runner-pipeline.ts  dispatchChatAiReply  255',
   // 2026-10-15：宿主 CommonJS 的七个巨型函数已全部拆成组合根/小型工厂，
   // 因此从本棘轮移除原七条登记；若后续再次逼近 250 行，要重新登记并继续拆小。

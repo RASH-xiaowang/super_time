@@ -57,7 +57,11 @@ const SRC_ROOT = join(HERE, '..', 'src')
 
 /** 审查报告点名的文件（已改造完，回到清单里就是回退）。 */
 const AUDIT_FIXED = [
-  'query/unified-search.ts',
+  // 2026-11-29：`unified-search.ts` 按域拆成四份（M21 单文件上限），连接所有权
+  // 随实现一起搬到了两个资源域文件；主文件只剩总控，本身不开连接。
+  // 这里逐个登记**新家**，判据口径不变（每个开连接的文件都必须经 withDb）。
+  'query/unified-search-social.ts',
+  'query/unified-search-assets.ts',
   'query/voice.ts',
   'query/search-scaffold.ts',
   'query/graph.ts',

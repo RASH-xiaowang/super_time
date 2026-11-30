@@ -305,6 +305,7 @@ export function PrivacyPanel({ onOpenChat, embedded = false }: {
               <EmptyState
                 icon="✅"
                 title="没有命中"
+                desc="这次扫描没有发现手机号、身份证一类的敏感字段。换了新数据之后可以再扫一次。"
               />
             </div>
           )}

@@ -19,8 +19,8 @@ import { MESSAGE_LIST_UPDATED_EVENT } from '../message-list-events.ts'
 import type { ChatAiReplyIdentity } from './chat-ai-reply-identity.ts'
 import type { ChatAiReplyPersonaLatest } from './chat-ai-reply-persona-action.ts'
 
-/** 消息列表事件触发的尾随去抖：合并一次投递产生的多条状态变化。 */
-export const CHAT_AI_REPLY_REFRESH_DEBOUNCE_MS = 2_000
+/** 消息列表事件触发的尾随去抖：合并同一次投递的连续回写，但不让回复状态晚两秒才变。 */
+export const CHAT_AI_REPLY_REFRESH_DEBOUNCE_MS = 400
 /** 页面可见且已有状态时的轻量兜底轮询；仍走静默刷新，不翻 loading。 */
 export const CHAT_AI_REPLY_POLL_MS = 15_000
 
@@ -123,7 +123,7 @@ export function useChatAiReplyRefresh(input: ChatAiReplyRefreshInput): ChatAiRep
     return promise
   }, [latestRef, requestIdRef, savingLockRef, setError, setLoading, setState, stateIdentityRef])
 
-  // 消息列表事件先做 2s 尾随去抖：一次投递往往连续回写多条记录，没必要逐条回源。
+  // 消息列表事件先做短尾随去抖：一次投递往往连续回写多条记录，没必要逐条回源。
   useEffect(() => {
     if (chatUsername === '' || selfWxid === '') return undefined
     const hidden = (): boolean => typeof document !== 'undefined' && document.hidden === true

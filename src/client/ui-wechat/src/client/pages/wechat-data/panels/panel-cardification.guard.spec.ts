@@ -57,7 +57,10 @@ const CARDIFIED: ReadonlyArray<{ file: string; scope: string; ids: readonly stri
   {
     file: 'PrivacyTrust.tsx',
     scope: 'privacy-trust',
-    ids: ['trust-boundary', 'trust-guard', 'trust-local', 'trust-ai', 'trust-audit', 'trust-scan'],
+    // 2026-11-29：`trust-boundary` 那张「数据边界」长文卡已删（内容并进页头与
+    // 「纯本地功能 / AI 功能」两卡）。清单按真源收窄，不是放宽 —— 仍在断言
+    // 「每一张还在的卡都带 id」，少一个 id 照样红。
+    ids: ['trust-guard', 'trust-local', 'trust-ai', 'trust-audit', 'trust-scan'],
   },
   {
     file: 'MomentsInsights.tsx',

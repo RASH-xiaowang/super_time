@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { readModuleSources } from '../../../test-helpers/module-source.ts'
 import { clampIndex, imageExtOf, useMomentsViewer, zoomFor } from './moments-viewer.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -199,7 +200,8 @@ describe('useMomentsViewer 的效果', () => {
 describe('接线：面板只从这一层拿灯箱状态', () => {
   const panel = readFileSync(join(HERE, 'moments-panel.tsx'), 'utf8')
   const portals = readFileSync(join(HERE, 'moments-portals.tsx'), 'utf8')
-  const mediaLayer = readFileSync(join(HERE, 'moments-media.ts'), 'utf8')
+  // 媒体层已按 M21 拆成 moments-media-*.ts 一族（本文件只查形状，与顺序无关）。
+  const mediaLayer = readModuleSources(HERE, 'moments-media.ts')
 
   it('面板走钩子，且不再自己持有那四个变换量', () => {
     expect(panel).toContain('useMomentsViewer')

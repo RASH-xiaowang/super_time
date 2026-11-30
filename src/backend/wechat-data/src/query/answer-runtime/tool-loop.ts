@@ -2,14 +2,12 @@
  * 真实工具调用循环。
  *
  * `runTurn` 可注入，因此这里可以完全脱离模型与数据库做纯测试。生产接线传入
- * `createAskRunChatTurn()` 即可。
+ * `createAskRunChatTurn()` 即可。三条硬约束写在代码处：assistant 回放只留 text/tool-call
+ * （reasoning 块在部分供应商上不可回放）、每个 tool-call 必须有 callId 对得上的 tool-result、
+ * 参数先修复再交给 `runProfileTool` 做白名单与范围守卫。
  *
- * 关键约束：
- *   · assistant 回放只保留 text/tool-call —— reasoning 块在部分供应商上不可回放；
- *   · 每个 tool-call 都必须有一条 callId 对应得上的 tool-result，否则下一轮会失联；
- *   · 参数先修复、再交给 `runProfileTool` 做白名单与范围守卫；
- *   · 只对 timeout/transient/rate_limited 做有界重试；
- *   · 工具结果压缩后再回放，避免整段正文撑爆上下文。
+ * 2026-11-29 拆出：`tool-loop-schemas`（schema 整形）、`tool-loop-summary`（trace 摘要）、
+ * `tool-loop-util`（isRecord）、`tool-loop-execute-types`（执行块的入参与结果）。
  *
  * @module query/answer-runtime/tool-loop
  */
@@ -65,129 +63,31 @@ import {
   resultHasEvidence,
   retryAfterOption,
 } from './tool-loop-failure.ts'
+import {
+  DEFAULT_MAX_CALLS_PER_ROUND,
+  DEFAULT_MAX_FALLBACK_CALLS,
+  DEFAULT_MAX_ROUNDS,
+  DEFAULT_MODEL_DEADLINE_MS,
+  DEFAULT_TOOL_DEADLINE_MS,
+} from './tool-loop-cache.ts'
+import {
+  buildToolLoopSchemas,
+  replayBlocks,
+  schemaForProfile,
+  schemaWithLockedUsername,
+  toolCallsOf,
+} from './tool-loop-schemas.ts'
+import { resultTraceFields, traceFailureDetail, traceFailureMessage } from './tool-loop-summary.ts'
+import { isRecord } from './tool-loop-util.ts'
+import {
+  forcedScopeForArguments,
+  forcedScopeOf,
+  repairArguments,
+  scopeNormalizedArgs,
+  withRuntimeArgumentDefaults,
+} from './tool-loop-args.ts'
 
-const DEFAULT_MAX_ROUNDS = 4
-const DEFAULT_MAX_CALLS_PER_ROUND = 6
-const DEFAULT_TOOL_DEADLINE_MS = 20_000
-const DEFAULT_MODEL_DEADLINE_MS = 120_000
-const DEFAULT_MAX_FALLBACK_CALLS = 3
-
-/** profile 白名单内的 schema；即使调用方误传全量 schema，也会在这里收口。 */
-export function buildToolLoopSchemas(
-  input: Pick<ToolLoopInput, 'profile' | 'profileTools' | 'tools' | 'toolContext'>,
-): ToolSchema[] {
-  const profile = getAnswerProfile(
-    typeof input.profile === 'string' ? input.profile : input.profile.id,
-  )
-  const allowed = new Set<string>(
-    filterToolsForScope(profile, input.profileTools, input.toolContext).map(t => String(t.name)),
-  )
-  const schemas = input.tools ?? toToolSchemas(input.profileTools)
-  const lockedUsername = input.toolContext.scope?.username?.trim() ?? ''
-  return schemas
-    .filter(schema => allowed.has(schema.name))
-    .map(schema => schemaForProfile(
-      schemaWithLockedUsername(schema, lockedUsername),
-      profile,
-    ))
-}
-
-/**
- * 按 profile 的允许模式收窄 schema。
- *
- * 会话内问答只允许 `mode=messages`，但 schema 仍暴露 auto/kb：模型一旦显式
- * 选 kb，就会在执行守卫被判 scope_violation，整轮证据被 blocked。让模型根本
- * 看不到越界选项，比事后报错更可靠。
- */
-function schemaForProfile(schema: ToolSchema, profile: AnswerProfile): ToolSchema {
-  if (schema.name !== 'search_hybrid' || profile.hybridModes === undefined
-    || profile.hybridModes.length === 0) {
-    return schema
-  }
-  const properties = isRecord(schema.parameters['properties'])
-    ? schema.parameters['properties']
-    : undefined
-  const mode = properties && isRecord(properties['mode']) ? properties['mode'] : undefined
-  if (!properties || !mode) return schema
-  return {
-    ...schema,
-    parameters: {
-      ...schema.parameters,
-      properties: {
-        ...properties,
-        mode: {
-          ...mode,
-          enum: [...profile.hybridModes],
-          ...(profile.hybridModes.length === 1 ? { default: profile.hybridModes[0] } : {}),
-        },
-      },
-    },
-  }
-}
-
-/**
- * 会话已锁定时，模型不需要先查联系人再拿到 username。
- *
- * 执行守卫会注入锁定会话，因此把 schema 里的 username 从 required 移除；
- * 否则模型看到必填项后容易先调用 search_contacts/list_sessions，白白多一轮。
- */
-function schemaWithLockedUsername(schema: ToolSchema, lockedUsername: string): ToolSchema {
-  if (lockedUsername === '') return schema
-  const properties = isRecord(schema.parameters['properties'])
-    ? schema.parameters['properties']
-    : undefined
-  if (!properties || !Object.prototype.hasOwnProperty.call(properties, 'username')) return schema
-  const required = Array.isArray(schema.parameters['required'])
-    ? schema.parameters['required'].filter(
-      (field): field is string => typeof field === 'string' && field !== 'username',
-    )
-    : []
-  const usernameSchema = isRecord(properties['username']) ? properties['username'] : {}
-  return {
-    ...schema,
-    parameters: {
-      ...schema.parameters,
-      properties: {
-        ...properties,
-        username: {
-          ...usernameSchema,
-          description: '会话标识；当前已锁定会话，可不填，由服务端自动注入',
-        },
-      },
-      required,
-    },
-  }
-}
-
-function replayBlocks(blocks: readonly ContentBlock[]): ContentBlock[] {
-  return blocks.filter(
-    (block): block is Extract<ContentBlock, { type: 'text' | 'tool-call' }> =>
-      block.type === 'text' || block.type === 'tool-call',
-  )
-}
-
-function toolCallsOf(blocks: readonly ContentBlock[]): ToolCallBlock[] {
-  return blocks.filter((block): block is ToolCallBlock => block.type === 'tool-call')
-}
-
-interface ExecuteInput {
-  name: string
-  args: Record<string, unknown>
-  callId: string
-  traceIndex: number
-  round: number
-  loop: ToolLoopInput
-  deadlineMs: number
-}
-
-interface ExecuteOutcome {
-  result: ToolResult
-  trace: ToolCallTrace
-  /** 本次调用实际允许的最大尝试次数（预检失败时为 1）。 */
-  maxAttempts: number
-  /** 实际执行/缓存命中的规范化参数键；参数无效或未执行时为空。 */
-  cacheKey?: string
-}
+import type { ExecuteInput, ExecuteOutcome } from './tool-loop-execute-types.ts'
 
 async function executeTool(input: ExecuteInput): Promise<ExecuteOutcome> {
   const { loop } = input
@@ -585,185 +485,6 @@ async function executeCall(input: {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** 过程展示与操作日志只使用已脱敏的失败摘要。 */
-function traceFailureMessage(trace: ToolCallTrace): string {
-  return trace.errorMessage ?? trace.note ?? '失败'
-}
-
-/** 运行轨迹只保留稳定错误分类，错误正文仍只进入本机操作日志。 */
-function traceFailureDetail(trace: ToolCallTrace): string {
-  if (trace.deadlineExceeded === true) return '工具调用超时'
-  return trace.errorClass === undefined
-    ? '工具调用失败'
-    : `工具调用失败（${trace.errorClass}）`
-}
-
-/** 成功工具的可展示结果快照；沿用回放层的脱敏、条数与长度上限。 */
-function resultTraceFields(result: ToolResult): Pick<
-  ToolCallTrace,
-  'resultSummary' | 'resultDetail' | 'resultTruncated'
-> {
-  if (!result.ok) return {}
-  const hits = Array.isArray(result.hits) ? result.hits.length : 0
-  const facts = Array.isArray(result.facts) ? result.facts.length : 0
-  const detail = serializeResult(result)
-  const summary = [
-    hits > 0 ? `${String(hits)} 条命中` : '未命中原文',
-    facts > 0 ? `${String(facts)} 条事实` : '',
-    result.note?.trim() ?? '',
-  ].filter(Boolean).join(' · ')
-  return {
-    resultSummary: summary,
-    resultDetail: detail,
-    ...(hits > 12 || facts > 4 || detail.endsWith('…') ? { resultTruncated: true } : {}),
-  }
-}
-
-/**
- * 自定义工具集不在 `allTools` 时，`repairToolArguments` 找不到 schema；
- * 此时直接用它自己的 schema 走同一套归一化，避免把「工具存在」误判成未知工具。
- */
-function repairArguments(
-  name: string,
-  raw: unknown,
-  loop: ToolLoopInput,
-): ToolArgumentRepair {
-  const registered = findTool(allTools, name)
-  if (registered) {
-    const seeded = withForcedScope(
-      name,
-      registered.parameters,
-      raw,
-      forcedScopeOf(loop).forcedScope?.username,
-    )
-    const repaired = repairToolArguments(name, seeded, {
-      ...(loop.now ? { now: loop.now } : {}),
-      ...(loop.knownSessions ? { knownSessions: loop.knownSessions } : {}),
-      ...(loop.knownSessionCatalog ? { knownSessionCatalog: loop.knownSessionCatalog } : {}),
-      ...(loop.knownContacts ?? loop.toolContext.knownEntities
-        ? { knownContacts: loop.knownContacts ?? loop.toolContext.knownEntities }
-        : {}),
-      ...forcedScopeForArguments(seeded, loop),
-    })
-    return repaired.ok
-      ? {
-        ...repaired,
-        args: withRuntimeArgumentDefaults(name, repaired.args, loop),
-      }
-      : repaired
-  }
-  const tool = findTool(loop.profileTools, name)
-  if (!tool) {
-    return { ok: false, args: {}, repairs: [], error: `没有这个工具：${name}` }
-  }
-  const normalized = normalizeToolArguments(
-    { name: tool.name, parameters: tool.parameters },
-    withForcedScope(name, tool.parameters, raw, forcedScopeOf(loop).forcedScope?.username),
-    {
-      decryptedDir: loop.toolContext.decryptedDir,
-      ...(loop.now ? { now: loop.now } : {}),
-      ...(loop.toolContext.scope ? { scope: loop.toolContext.scope } : {}),
-    },
-    {
-      ...(loop.now ? { now: loop.now } : {}),
-    },
-  )
-  const forced = forcedScopeForArguments(raw, loop).forcedScope?.username
-  const repairs = [
-    ...(forced === undefined ? [] : [
-      `username: 已应用强制会话范围 ${forced}`,
-    ]),
-    ...normalized.fixes.map(fix => fix.message),
-  ]
-  if (normalized.ok) {
-    return {
-      ok: true,
-      args: withRuntimeArgumentDefaults(name, normalized.args, loop),
-      repairs,
-    }
-  }
-  const first = normalized.errors[0]
-  return {
-    ok: false,
-    args: normalized.args,
-    repairs,
-    ...(first ? { error: first.message, field: first.field } : { error: '参数校验失败' }),
-  }
-}
-
-/**
- * 只在模型没给 username 时注入锁定会话。
- *
- * 显式填写了**别的**会话时必须保留原值，让执行守卫返回 `scope_violation`；
- * 静默改成当前会话会让用户以为查了目标会话，实际上查的是另一个。
- */
-function forcedScopeForArguments(
-  raw: unknown,
-  loop: ToolLoopInput,
-): { forcedScope?: { username?: string } } {
-  const forced = forcedScopeOf(loop)
-  const username = forced.forcedScope?.username
-  if (username === undefined) return {}
-  if (isRecord(raw) && raw['username'] !== undefined && raw['username'] !== null && raw['username'] !== '') {
-    return String(raw['username']).trim() === username ? forced : {}
-  }
-  return forced
-}
-
-/**
- * 会话内问答的锁定范围要在 schema 必填校验之前注入。
- *
- * 否则模型漏填 `get_session_messages.username` 时会先报「缺少必填参数」，
- * 根本走不到 `enforceProfileScope` 的自动补齐逻辑。
- */
-function forcedScopeOf(loop: ToolLoopInput): { forcedScope?: { username?: string } } {
-  const username = loop.toolContext.scope?.username?.trim()
-  return username ? { forcedScope: { username } } : {}
-}
-
-/**
- * 缓存键使用「范围归一后」的参数。
- *
- * 固定会话与固定日期都必须先收敛再算键：模型围绕同一个锁定范围写出不同
- * 日期参数时，实际执行的是同一次查询，不能因为原始参数不同而重复跑工具。
- * 真正的越权参数不会被这里静默改写；`enforceProfileScope` 失败时保留原参数，
- * 继续交给执行守卫返回明确错误。
- */
-function scopeNormalizedArgs(
-  name: string,
-  args: Record<string, unknown>,
-  loop: ToolLoopInput,
-): Record<string, unknown> {
-  const decision = enforceProfileScope(loop.profile, name, args, loop.toolContext)
-  if (!decision.ok) return args
-  return withRuntimeArgumentDefaults(name, decision.args, loop)
-}
-
-/** 把问题里的确定性排序语义落到工具参数，不依赖模型是否记得传 order。 */
-function withRuntimeArgumentDefaults(
-  name: string,
-  args: Record<string, unknown>,
-  loop: ToolLoopInput,
-): Record<string, unknown> {
-  const next = { ...args }
-  /*
-   * 统计工具需要原问题才能识别方向词（收到/付出）与「哪个群最多」这类自动维度。
-   * schema 里虽然声明了 `question`，但模型经常不填；运行时在这里统一注入，
-   * 保证「收到多少笔转账」不会退化成「包含转账的全部条数」。
-   */
-  if (name === 'aggregate_messages') {
-    const supplied = typeof next['question'] === 'string' ? next['question'].trim() : ''
-    if (supplied === '' && loop.question.trim() !== '') next['question'] = loop.question.trim()
-  }
-  if (name === 'get_session_messages' && loop.recency === true && next['order'] === undefined) {
-    next['order'] = 'desc'
-  }
-  return next
-}
 
 function assistantMessage(
   turnBlocks: ContentBlock[],

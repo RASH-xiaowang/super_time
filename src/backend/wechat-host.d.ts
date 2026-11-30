@@ -53,6 +53,15 @@ export interface WechatBackend {
   context: any;
   methodNames(): string[];
   info(): WechatBackendInfo;
+  /**
+   * 等 ② 档（生成的 zod schema）落定。
+   *
+   * 为什么需要：那张表已从 init 的 `await` 链挪到首帧之后（`setImmediate`），
+   * 于是 `info().argGuard.covered` 在载入完成前是 0。要判「生成表真的接上了」就必须
+   * 有一个可以等的把手；业务路径不需要它（强制名单的方法自己会等）。
+   * 载入失败也会 resolve（降级已在宿主内部记账）。
+   */
+  whenArgSchemasReady(): Promise<void>;
   call(method: string, args?: unknown[], callHandle?: string): Promise<WechatCallResult>;
   cancelCall(
     method: string,

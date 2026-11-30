@@ -281,7 +281,13 @@ const FEATURE_METHODS = {
     'getVideoInfo', 'getVoiceDataUrl', 'getVoiceInfo', 'listEditedMessages',
     'resetEditedMessage', 'resolveChatHistory', 'searchMessages',
   ],
-  contacts: ['getContact360', 'getContacts', 'getGraph', 'searchMembers'],
+  contacts: [
+    'getContact360', 'getContacts', 'getGraph', 'searchMembers',
+    // 2026-11-29：客户画像的批量音量与性格分析是 1.4.x 加的，一直漏登记
+    // —— `license-feature-catalog.spec.ts` 的「@Remote 集合 == METHOD_FEATURE 键集合」
+    // 从加进来那天起就是红的。两者都只读联系人维度数据，归通讯录。
+    'getPortraitVolumes', 'analyzePortraitPersonality',
+  ],
   moments: [
     'getMoments', 'getMomentsAuthors', 'getMomentsInsights', 'getMomentsMonthly',
     'getSnsImageDataUrl', 'getSnsVideoCoverDataUrl', 'getSnsVideoCoversBatch',
@@ -317,6 +323,10 @@ const FEATURE_METHODS = {
     'dispatchTaskCallback', 'listChatCollectTasks', 'listRpaVendors', 'listTaskInfos',
     'listTaskTriggers', 'revealTaskTriggerSecret', 'saveTaskInfo', 'scanTaskTriggers',
     'setTaskInfoStatus',
+    // 2026-11-29：定时任务与「任务信息」共用 `wechat_task_center.db` 与同一套投递链路，
+    // 所以归在同一个功能位 —— 单独开一品会让已签发的 task-center 证书突然少一个页签。
+    // 只读列举放进这里而不是 wechat-data：它读的是任务库，跟基础数据引擎无关。
+    'listScheduledJobs', 'saveScheduledJob', 'deleteScheduledJob', 'runScheduledJobNow',
   ],
   'message-list': [
     'batchDeleteMessageListRecords', 'batchResendMessageListRecords',

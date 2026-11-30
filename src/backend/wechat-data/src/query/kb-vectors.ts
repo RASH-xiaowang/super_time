@@ -304,6 +304,17 @@ export function kbVectorIndexStatus(decryptedDir: string, kbId: number, current 
 }
 
 // ── 粗筛表缓存：(向量库路径, kbId) + 指纹 → HashRow[] ──
+/**
+ * 常驻条目上限（2026-11-30 W10/MM-5）。
+ *
+ * 键是 `路径#kbId`，**每个知识库一条** —— 比消息域的 `HASH_CACHE` 更需要上界：
+ * 用户可以建任意多个库，而每条都是一个 `HashRow[]`（与行数成正比）。
+ * 给 4 条覆盖「最近用过的几个库」，超出的按插入序淘汰；代价只是下次重载
+ * （这个缓存本来就有「首次 / 重建后各付一次」的兜底，见 `loadKbHashRows` 注释）。
+ *
+ * 与 `HASH_CACHE` 同款：保留 `Map` 接口是为了 `__internals.hashCache` 那几处测试读法不变。
+ */
+const KB_HASH_CACHE_MAX = 4
 const KB_HASH_CACHE = new Map<string, { sig: string; rows: HashRow[] }>()
 
 /**
@@ -340,6 +351,12 @@ function loadKbHashRows(decryptedDir: string, kbId: number): HashRow[] {
     db.close()
   }
   KB_HASH_CACHE.set(key, { sig, rows })
+  // 超出条数上限时按插入序淘汰最旧的知识库（见 `KB_HASH_CACHE_MAX`）。
+  while (KB_HASH_CACHE.size > KB_HASH_CACHE_MAX) {
+    const oldest = KB_HASH_CACHE.keys().next()
+    if (oldest.done === true) break
+    KB_HASH_CACHE.delete(oldest.value)
+  }
   return rows
 }
 

@@ -400,12 +400,14 @@ export function TaskPane({
           <EmptyState
             icon="🗂️"
             title="还没有任务信息"
+            desc="在聊天会话或聊天信息里点「新建任务」：选一个会话、填几个关键词，命中后就会在这里记一笔并按配置回调。"
           />
         )}
         {noMatch && (
           <EmptyState
             icon="🔍"
             title="没有匹配的任务"
+            desc="换个关键词，或把筛选切回「全部」再试。"
           />
         )}
         {visibleTasks.map((task) => (
@@ -521,11 +523,13 @@ export function TriggerPane({
           <EmptyState
             icon="🔍"
             title="没有匹配的触发记录"
+            desc={`当前搜索「${search}」没有命中。可换个词或清除搜索。`}
           />
         ) : empty && (selectedTask !== null ? (
           <EmptyState
             icon="⚡"
             title="该任务还没有触发记录"
+            desc="这条任务的关键词还没在聊天里出现过。它只在收到新消息时判断，历史消息不会回溯扫描。"
           />
         ) : (
           <EmptyState

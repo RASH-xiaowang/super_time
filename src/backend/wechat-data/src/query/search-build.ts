@@ -11,7 +11,13 @@ import { DatabaseSync } from './db-open.ts'
 import { withDb } from './db-open.ts'
 import { dirname, join, basename } from 'node:path'
 import type { SearchHit } from '../types.ts'
-import { EnsureIndexResult, INDEX_EPOCH_KEY, INDEX_SCHEMA_VERSION, REFRESHED_KEY, SHARD_WM_PREFIX, bigramTokens, decodeCell, ensureMetaIndexes, getSearchIndexFreshness, getSearchIndexStatus, indexReady, loadDisplayNames, loadSessionUsernames, messageShardFiles, msgTableName, nextIndexEpoch, readWatermarks, searchIndexBatch, searchIndexPath } from './search-scaffold.ts'
+// 2026-11-30：`EnsureIndexResult` 是 **interface**，必须走 `import type`。
+// 原先混在值导入里能过 `tsc`（类型被擦除），但 Node 原生 ESM 会真的去模块命名空间里
+// 找它 —— 一找就抛 `does not provide an export named 'EnsureIndexResult'`，
+// 于是任何「直接 import 后端 .ts 模块」的脚本/工具（含本仓 `.tmp/perf/` 探针、
+// 以及 `node --experimental-strip-types` 下的诊断脚本）都会在加载期直接失败。
+import type { EnsureIndexResult } from './search-scaffold.ts'
+import { INDEX_EPOCH_KEY, INDEX_SCHEMA_VERSION, REFRESHED_KEY, SHARD_WM_PREFIX, bigramTokens, decodeCell, ensureMetaIndexes, getSearchIndexFreshness, getSearchIndexStatus, indexReady, loadDisplayNames, loadSessionUsernames, messageShardFiles, msgTableName, nextIndexEpoch, readWatermarks, searchIndexBatch, searchIndexPath } from './search-scaffold.ts'
 import { resetMessageVectorIndex } from './retrieval/vector-reset.ts'
 import { searchIndexMessages } from './search-query.ts'
 import { readableMessageText, senderLabel, splitGroupPrefix } from './search-display.ts'

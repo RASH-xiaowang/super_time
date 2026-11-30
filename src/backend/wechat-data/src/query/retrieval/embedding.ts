@@ -579,6 +579,22 @@ async function runBuildVectorIndex(
 }
 
 // ── 内存粗筛表缓存：(dbPath, mtime) → {rowid, lo, hi}[] ──
+/**
+ * 常驻条目上限（2026-11-30 W10/MM-5）。
+ *
+ * 键是 `vectorDbPath(decryptedDir)`，**每个数据根一条**，原先永不删除。
+ * 实测单条 40k 行 4.2MB / 135k 行 15.6MB（`docs/perf/04-MEMORY-AUDIT.md` §9），
+ * 多账号 / 切换数据根时按「根数 × 单根」叠加。
+ *
+ * 为什么用条数而不是字节：条目的 `rows` 是扁平的定长对象数组，字节量与行数成正比；
+ * 而数据根的数量本来就是个位数。给 2 条足够覆盖「当前账号 + 偶尔切一次」，
+ * 超出的按插入序淘汰 —— 代价只是下次重新加载 ≈250ms（这个缓存本来就有这条兜底，
+ * 见 `loadHashRows` 注释里的「只在进程内首次/重建后付一次」）。
+ *
+ * 不改成 `createBoundedCache` 的原因：`__internals` 把这个 Map 导出给测试读，
+ * 换成另一套接口会牵动测试与 `KB_HASH_CACHE` 的同款结构；条数上限已达目的。
+ */
+const HASH_CACHE_MAX_ROOTS = 2
 const HASH_CACHE = new Map<string, { sig: string; rows: HashRow[] }>()
 
 function loadHashRows(decryptedDir: string): HashRow[] {
@@ -603,6 +619,12 @@ function loadHashRows(decryptedDir: string): HashRow[] {
       }))
   })
   HASH_CACHE.set(p, { sig, rows })
+  // 超出条数上限时按插入序淘汰最旧的数据根（见 `HASH_CACHE_MAX_ROOTS`）。
+  while (HASH_CACHE.size > HASH_CACHE_MAX_ROOTS) {
+    const oldest = HASH_CACHE.keys().next()
+    if (oldest.done === true) break
+    HASH_CACHE.delete(oldest.value)
+  }
   return rows
 }
 

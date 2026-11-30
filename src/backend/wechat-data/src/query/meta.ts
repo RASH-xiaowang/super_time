@@ -85,6 +85,25 @@ export const METADATA_KEY_FAMILY_LIMITS: ReadonlyArray<{ prefix: string; cap: nu
   // 足以让「来回切类目 / 上下滚动」都命中，同时给内存一个明确上界。
   // 条目是纯数据，淘汰后重算即安全。
   { prefix: 'contacts:', cap: 96 },
+  // ── 2026-11-30 W10/MM-1：这三族的键里**带用户输入**，键空间随使用量无界增长 ──────
+  //
+  // 上面两族的键空间由「数据目录」或「页偏移 × 类目」决定，有天然上界。但下面这三族的
+  // 键把**查询参数**直接拼了进去：
+  //   · `sessions:${dir}:${keyword}:${limit}:${offset}`（`sessions.ts`:142）
+  //   · `calls:` 里含 `peerKey`（`calls.ts`:524-526，`JSON.stringify([...peers].sort())`）
+  //   · `privacy-scan:` 里含 `rowBudget`（`privacy.ts`:83）
+  // 于是**每搜一个新词就多一个永不回收的键**。本机实测一次 `keyword` 搜索（`limit: 500`）
+  // 产生约 500 会话的快照，单份 0.3–0.6MB；一天搜 100 个词就是 30–60MB 常驻。
+  //
+  // `enforceKeyFamilyLimit` 对不在表里的前缀**直接 return**（`:98-115`），所以这三族
+  // 原先完全没有上界。下面给出的是「够用到不会明显掉命中率」的额度：
+  //   · sessions 32 ≈ 常见搜索词 + 各分页组合；超出后最久没用的先走。
+  //   · calls 16 ≈ 通话面板的筛选组合远少于这个量。
+  //   · privacy-scan 4 ≈ rowBudget 只有几档。
+  // 淘汰后重算即安全（都是纯数据），只是多一次查询。
+  { prefix: 'sessions:', cap: 32 },
+  { prefix: 'calls:', cap: 16 },
+  { prefix: 'privacy-scan:', cap: 4 },
 ]
 
 /**
@@ -407,6 +426,99 @@ export function shardCatalogSig(decryptedDir: string, dirs: ReadonlyArray<string
 /** Signature of one file (mtime+size); '' when absent. */
 export function fileSigOf(path: string): string {
   return fileSig(path)
+}
+
+/**
+ * **跨启动稳定**的单文件签名（2026-11-30 性能专项 W1）。
+ *
+ * ## 为什么不能用 {@link fileSigOf} 给磁盘缓存做键
+ *
+ * `fileSigOf` = `mtimeNs : size` + SQLite change counter + WAL 尾巴。它对**进程内**
+ * 缓存是对的：`mtimeNs` 是 NTFS 的 100ns 精度，写入必然改它，所以「文件一变就失效」
+ * 这条在 30 秒窗口内成立。
+ *
+ * 但把它当**磁盘缓存**（跨启动）的键就过头了 —— 它有两个必然漂移源：
+ *
+ *  1. **mtime 会在内容没变时变**。实时同步是「重解密 + 原子 rename」，即使解出来的
+ *     字节与上次一模一样，新 inode 的 mtime 也是新的。实测本机 `contact.db`
+ *     与 `sns.db` 就是这种：`size` 与 change counter **完全相同**，只有 `mtimeNs` 变了。
+ *  2. **change counter 会被 WAL checkpoint 自增**。一次干净的 checkpoint 不改变任何
+ *     表的内容，却会让偏移 24 的计数器 +1（`file-sig.ts:20-21` 的注释记的同一件事）。
+ *
+ * 于是「同一份数据、第二次启动」签名必然不等 ⇒ 磁盘缓存**结构性 100% miss**。
+ * 实测：本机连续两次冷启动，`overview` 与 `overview-extras` 各白付 98ms + 120ms。
+ *
+ * ## 这里去掉什么、为什么安全
+ *
+ *  - **去掉 `mtimeNs`**：`size` + change counter 已经覆盖「内容变了」的全部情形 ——
+ *    而 mtime 只多覆盖一种「内容没变但被重写」，那种情形**不该**让缓存失效。
+ *  - **保留 `size`**：能抓住「原地改大小」（change counter 在非 SQLite 文件上拿不到）。
+ *  - **保留 change counter**：这是唯一能看穿 NTFS 懒刷新的信号（`file-sig.ts:17-19`
+ *    实测插入一行后 mtime 一个数字都没变）。**去掉它才是真的会返回旧数据。**
+ *  - **`-wal` 只取 size，不取 mtime**：WAL 里有没有待 checkppoint 的写入，`size` 已经
+ *    表达了；mtime 又会被每次追加改写。
+ *
+ * ## 陈旧窗口（诚实说明）
+ *
+ * 如果一份数据「内容变了、`size` 恰好没变、且 change counter 也没变」，这个签名会
+ * 漏检。对 SQLite 文件不可能（任何修改都自增计数器）。对**非** SQLite 文件（本函数
+ * 也给 `sns.db` 之类的旁路文件用过）理论上可能，所以调用方应只把它用在
+ * 「重算代价落在百毫秒量级、且输出是只读聚合」的磁盘缓存上 —— 也就是
+ * `overview` / `overview-extras` 这两处。**不要**把它当作写路径的一致性依据。
+ *
+ * @param path - 文件路径。
+ * @returns 形如 `size:counter:walsize`；文件不存在时为空串。
+ */
+export function stableFileSigOf(path: string): string {
+  try {
+    const st = statSync(path)
+    let walSize = '0'
+    try { walSize = String(statSync(path + '-wal').size) } catch { /* 没有 WAL 就是 0 */ }
+    return `${st.size}:${sqliteChangeCounter(path)}:${walSize}`
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * **跨启动稳定**的目录树签名：目录里 `*.db` 的清单 + 每个文件的 {@link stableFileSigOf}。
+ *
+ * 与 {@link shardCatalogSig} 的区别只有一处：文件用稳定签名而不是 `mtimeNs` 签名。
+ * 目录本身的签名也只取 `size`（不取 mtime）—— 新建/删除分片仍然会改变目录大小，
+ * 而「重写已有分片」不会。
+ *
+ * 过滤规则与 {@link shardCatalogSig} **逐字一致**（同样排除 `_shm` / `_wal` /
+ * `monitor_cache` / `fts` / `resource` / `media`），这样两处对「哪些文件算分片」
+ * 的口径不会漂移。
+ *
+ * @param decryptedDir - 解密数据根。
+ * @param dirs - 要扫描的子目录名（如 `['message']`）。
+ * @returns 拼好的签名串。
+ */
+export function stableShardCatalogSig(decryptedDir: string, dirs: ReadonlyArray<string>): string {
+  const parts: string[] = []
+  for (const dirName of dirs) {
+    const dir = join(decryptedDir, dirName)
+    parts.push(`${dirName}:${stableDirSig(dir)}`)
+    let files: string[] = []
+    try {
+      files = readdirSync(dir).filter(f => f.endsWith('.db') && !f.includes('_shm') && !f.includes('_wal') && !f.includes('monitor_cache') && !f.includes('fts') && !f.includes('resource') && !f.includes('media')).sort()
+    } catch {
+      continue
+    }
+    for (const f of files) parts.push(`${f}:${stableFileSigOf(join(dir, f))}`)
+  }
+  return parts.join('|')
+}
+
+/** 目录签名（只取 size，不取 mtime）—— 见 {@link stableShardCatalogSig}。 */
+function stableDirSig(dir: string): string {
+  try {
+    const st = statSync(dir)
+    return `s${st.size}`
+  } catch {
+    return ''
+  }
 }
 
 /** Generic mtime/fingerprint-bounded process cache (see {@link get}). */

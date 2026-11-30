@@ -284,7 +284,10 @@ describe('18 格异常矩阵：每个格都必须有可读回答且状态一致'
         expect(result.evidence?.status).toBe('failed')
       }
       if (cell.anomaly === 'scope_violation') {
-        expect(answer).toContain('没法开始检索')
+        // 2026-11-29：文案改成「这次不能采用检索结果：…」——开头把结论放在前面，
+      // 后面写清是哪条边界被越过。断言钉「说清了不可采用 + 给了原因」，不钉历史措辞。
+      expect(answer).toContain('这次不能采用检索结果')
+      expect(answer).toContain('越过当前数据边界')
         expect(result.evidence?.items).toEqual([])
       }
       if (cell.anomaly === 'invalid_arguments') {

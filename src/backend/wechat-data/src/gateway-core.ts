@@ -2,7 +2,7 @@
  * GatewayCore —— `WechatDataGateway` 的「核」：运行时状态、构造与实时同步接线、跨域共享的
  * 私有辅助（隐私闸 / 操作日志 / 流控槽 / 模型选择…），以及 16 个域处理器的 ctx 装配。
  *
- * 为什么拆成继承链（M21 结构刀）：`gateway.ts` 里 238 个 `@Remote` 方法**必须留在同一个类**
+ * 为什么拆成继承链（M21 结构刀）：`gateway.ts` 里 242 个 `@Remote` 方法**必须留在同一个类**
  * ——协议层按「最派生原型的自有描述子」枚举方法面（见 `tests/remote-inheritance.spec.ts`），
  * 所以方法壳可以放在任何一层的基类里、而对外接口一字不变；把「核」先分出去，
  * 方法面才能继续按域往下拆。
@@ -315,9 +315,8 @@ export abstract class GatewayCore extends TypertRemoteService {
       } catch (e) { console.warn('[sns-prewarm] 预热失败:', (e as Error).message) }
     })
     ctx.effect(() => stopSync, 'wechat-data: realtime sync')
-    // Daily-summary scheduler: every 30s, run any enabled task whose schedule
-    // time (HH:MM) matches the current minute and has not run in the last minute.
-    const schedTimer = setInterval(() => { void this.maybeRunDueTasks() }, 30_000)
+    // 到点任务每 10 秒看一次当前分钟。30 秒一拍会让定时消息最坏晚半分钟。
+    const schedTimer = setInterval(() => { void this.maybeRunDueTasks() }, 10_000)
     ctx.effect(() => () => { clearInterval(schedTimer) }, 'wechat-data: summary scheduler')
     // 任务触发扫描（2026-10-19）：正常由上面的同步回调**事件驱动**（分片一变就扫），
     // 这颗 10s 定时器只是兜底：WAL 监听没挂上（网络盘 / fs.watch 报错）时仍有新鲜度，
@@ -962,9 +961,19 @@ export abstract class GatewayCore extends TypertRemoteService {
     }
   }
 
+  /** 定时任务的到点执行。默认空；任务层覆盖。 */
+  protected runScheduledJobsBackground(): Promise<void> {
+    return Promise.resolve()
+  }
+
   /** Run any enabled daily-summary task whose schedule time matches the current minute. */
   protected async maybeRunDueTasks(): Promise<void> {
     await this.summaryScheduler().runDue()
+    try {
+      await this.runScheduledJobsBackground()
+    } catch (e) {
+      this.op('task', 'schedule_run', 'fail', '', (e as Error).message)
+    }
   }
 
 }

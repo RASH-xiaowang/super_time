@@ -62,10 +62,119 @@ import { useMenuDismiss } from './use-menu-dismiss.ts'
 import { DATA_IDENTITY_CHANGED_EVENT } from '../cache.ts'
 import { AiPendingSection, AiReplyOutcomeSection, AiReplyRuntimeSection, useOverviewOperations } from './overview-operations-cards.tsx'
 
-/** 总览的统计查询单次约 1–2 秒；WAL 高频推送只做合并限频，避免每几秒重复全量重算。 */
-export const OVERVIEW_AUTO_REFRESH_MIN_MS = 30_000
-/** 核心总览上屏后，再把资金/存储让给 worker，避免紧接着堵住切页。 */
+/** 总览统计一次大约 1–2 秒。WAL 推送合并到 8 秒内补一次，避免 30 秒才看到新数字。 */
+export const OVERVIEW_AUTO_REFRESH_MIN_MS = 8_000
+/**
+ * extras（资金 / 存储）那一拍的**兜底上限**，不再是「固定等待多久」。
+ *
+ * 2026-11-30（ST-6）：原先这里是 `setTimeout(…, OVERVIEW_EXTRAS_DELAY_MS)` —— 核心两查询
+ * （`apiGetOverview` + `apiGetOverviewInsights`）回来之后**无条件**干等 400ms 才发
+ * `apiGetLedger` / `apiGetStorageStats`。那 400ms 没有任何依据：它既不是「后端还在忙」
+ * 的实测值，也不随机器快慢变化，只是把两张卡的空窗期一律拉长 400ms。
+ *
+ * 现在改成「首帧真的画完之后立刻发」（两次 `requestAnimationFrame`），正常路径根本走不到
+ * 这个数字；它只在 rAF 被节流时兜底（窗口切到后台 / 最小化时浏览器会暂停 rAF，
+ * 没有兜底的话 `load()` 会永久停在那个 await 上，资金卡再也不补数）。
+ * 保留导出是因为既有 spec 与面板按名字引用它 —— 语义从「等多久」变成「最多等多久」。
+ */
 export const OVERVIEW_EXTRAS_DELAY_MS = 400
+
+/**
+ * 等「首帧真的画完」再执行 `run`：两次 `requestAnimationFrame` + 一条兜底定时器。
+ *
+ * 为什么是 rAF 而不是固定延时：核心两查询回来时，React 刚把 standby 的骨架换成真数据，
+ * 这一帧还没绘制。此时立刻发 extras 会和**同一帧**的渲染抢同一根线程（worker 也是单线程，
+ * 面板这边抢的是主线程的提交与绘制），而下一帧之后主线程就空了。两次 rAF 正好落在
+ * 「提交完成 → 已经绘制」之后，是 extras 真正不需要再让路的时刻。
+ *
+ * 为什么还要留一条 `setTimeout`：窗口不在前台时 Chromium 会暂停 rAF。只排 rAF 的话，
+ * `load()` 会永久挂在那次 await 上 —— 切回窗口资金卡还是不补数，而且
+ * `loadInFlightRef` 永远不会被清空（下一次刷新会复用一个死掉的任务）。
+ * 所以 `OVERVIEW_EXTRAS_DELAY_MS` 从「固定等多久」降级成「最多等多久」的兜底上限。
+ *
+ * @param run - 到点后要执行的回调（唤醒 `load()` 里那次 await）。
+ * @returns 撤销这一拍的函数：两个 rAF 与兜底定时器一起撤，且此后**不会**再执行 `run`。
+ *
+ * 导出是为了让 `overview-extras-first-paint.spec.ts` 能在受控的 rAF 队列上直接验
+ * 「两次帧之后才发」「撤了就不再发」—— 那两条是本文件唯一没法靠读代码证明的行为。
+ * 面板自身是它唯一的业务调用方。
+ */
+export function scheduleAfterFirstPaint(run: () => void): () => void {
+  /** 已排上的 rAF id：第二个是在第一个的回调里补进来的，所以撤销时不能只撤一个。 */
+  const frames: number[] = []
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let settled = false
+  const clear = (): boolean => {
+    if (settled) return false
+    settled = true
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    // 两个 id 都要撤：只撤外层的话，内层回调仍会在下一帧把 extras 发出去。
+    for (const id of frames) cancelAnimationFrame(id)
+    frames.length = 0
+    return true
+  }
+  const fire = (): void => {
+    if (!clear()) return
+    run()
+  }
+  frames.push(requestAnimationFrame(() => {
+    // 第一次 rAF 的回调里 `settled` 仍为 false；被撤销时这里不该再排第二个。
+    if (settled) return
+    frames.push(requestAnimationFrame(fire))
+  }))
+  timer = setTimeout(fire, OVERVIEW_EXTRAS_DELAY_MS)
+  return clear
+}
+
+/** extras 那一拍的闸门（面板用 `useRef` 持一份，跨渲染保持同一对象）。 */
+export interface ExtrasGate {
+  cancel: (() => void) | null
+  resolve: (() => void) | null
+}
+
+/**
+ * 排下一拍，并返回「到点或被唤醒时会 resolve」的 Promise。
+ *
+ * 为什么抽成模块级：它有一处重新排期（重入）与两处撤销者（身份切换、卸载），
+ * 三处必须做**同一件事**（撤 rAF + 撤兜底 + 唤醒 await）。分开写就是三份会各自漂移的
+ * 实现 —— 这次改动最容易漏的恰好是「只撤了定时器、忘了 rAF」。
+ *
+ * 重入时先**关掉**旧的那一拍（撤 rAF + 撤兜底 + 唤醒它的等待者）。
+ * 只撤不唤醒的话，上一次 `load()` 会永远停在那个 await 上 —— 它虽然会被 `current()`
+ * 判成过期、不会再发请求，但那次 Promise 不返回，`runLoad` 的 `finally` 就不会清空
+ * `loadInFlightRef`，之后每次刷新都会复用一个已经死掉的任务。
+ * @param gate - 面板持有的闸门。
+ * @returns 两次 rAF 之后（或闸门被关掉时）resolve。
+ */
+export function openExtrasGate(gate: ExtrasGate): Promise<void> {
+  return new Promise<void>((resolve) => {
+    closeExtrasGate(gate)
+    gate.resolve = resolve
+    gate.cancel = scheduleAfterFirstPaint(() => {
+      gate.cancel = null
+      gate.resolve = null
+      resolve()
+    })
+  })
+}
+
+/**
+ * 关掉当前这一拍：rAF 与兜底定时器都撤，并唤醒等待者。
+ *
+ * 为什么还要唤醒：`load()` 正停在那次 await 上。只撤不唤醒，那次 `load()` 会永不返回，
+ * `loadInFlightRef` 也就永远不清空 —— 之后每次刷新都复用一个死任务
+ * （这正是原实现里 `extrasResolveRef.current?.()` 存在的理由，语义原样保留）。
+ * @param gate - 面板持有的闸门。
+ */
+export function closeExtrasGate(gate: ExtrasGate): void {
+  gate.cancel?.()
+  gate.cancel = null
+  gate.resolve?.()
+  gate.resolve = null
+}
 
 async function fetchOverviewExtras(
   alive: () => boolean,
@@ -223,8 +332,13 @@ export function OverviewPanel({ onNavigate, onOpenChat, onOpenMoments }: {
   const { rootRef: moreRootRef, triggerRef: moreTriggerRef } = useMenuDismiss(moreOpen, closeMore)
   const aliveRef = useRef(true)
   const identityGenerationRef = useRef(0)
-  const extrasTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const extrasResolveRef = useRef<(() => void) | null>(null)
+  /**
+   * extras 那一拍的闸门（原来是 `extrasTimerRef` + `extrasResolveRef` 两个 ref）。
+   *
+   * 换成一个对象是因为它现在要撤两样东西（两个 `requestAnimationFrame` 与那条兜底定时器），
+   * 而「撤」这件事有三位调用者（重入 / 身份切换 / 卸载）。语义没变：关掉之后那一拍不会再发。
+   */
+  const extrasGateRef = useRef<ExtrasGate>({ cancel: null, resolve: null })
 
   const load = async (): Promise<void> => {
     const generation = identityGenerationRef.current
@@ -255,16 +369,8 @@ export function OverviewPanel({ onNavigate, onOpenChat, onOpenMoments }: {
         setRefreshing(false)
       }
     }
-    // 资金/存储排在核心总览之后，并让出一拍：worker 单线程，紧接着打这两路会堵住切页。
-    await new Promise<void>((resolve) => {
-      extrasResolveRef.current = resolve
-      if (extrasTimerRef.current !== null) clearTimeout(extrasTimerRef.current)
-      extrasTimerRef.current = setTimeout(() => {
-        extrasTimerRef.current = null
-        extrasResolveRef.current = null
-        resolve()
-      }, OVERVIEW_EXTRAS_DELAY_MS)
-    })
+    // 资金/存储排在核心总览之后，并等**首帧画完**：worker 单线程，紧接着打这两路会堵住切页。
+    await openExtrasGate(extrasGateRef.current)
     if (!current()) return
     await fetchOverviewExtras(current, (lg, st) => {
       setLedger(lg)
@@ -324,10 +430,8 @@ export function OverviewPanel({ onNavigate, onOpenChat, onOpenMoments }: {
       setRefreshing(false)
       if (autoRefreshTimerRef.current !== null) clearTimeout(autoRefreshTimerRef.current)
       autoRefreshTimerRef.current = null
-      if (extrasTimerRef.current !== null) clearTimeout(extrasTimerRef.current)
-      extrasTimerRef.current = null
-      extrasResolveRef.current?.()
-      extrasResolveRef.current = null
+      // 撤掉这一拍（两个 rAF + 兜底定时器）再唤醒 await：让旧 load 走完并靠 generation 退出。
+      closeExtrasGate(extrasGateRef.current)
       loadInFlightRef.current = null
       void runLoad()
     }
@@ -337,9 +441,8 @@ export function OverviewPanel({ onNavigate, onOpenChat, onOpenMoments }: {
       identityGenerationRef.current += 1
       window.removeEventListener(DATA_IDENTITY_CHANGED_EVENT, identityChanged)
       if (autoRefreshTimerRef.current !== null) clearTimeout(autoRefreshTimerRef.current)
-      if (extrasTimerRef.current !== null) clearTimeout(extrasTimerRef.current)
-      extrasResolveRef.current?.()
-      extrasResolveRef.current = null
+      // 卸载：rAF 与兜底定时器都要撤（只撤定时器的话，下一帧仍会把 extras 发出去）。
+      closeExtrasGate(extrasGateRef.current)
     }
   }, [])
   useWechatDataUpdated(scheduleAutoRefresh)

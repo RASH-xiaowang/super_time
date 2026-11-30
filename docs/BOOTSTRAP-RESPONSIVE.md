@@ -3,7 +3,7 @@
 > 目标：在项目所有界面中**引入 Bootstrap 的响应式栅格与实用类**，保证任意分辨率下内容正常显示，
 > 不被隐藏、遮挡或溢出；同时不破坏现有 NEON MATRIX 设计体系、主题判据与面板高度预算。
 >
-> 范围：渲染层（`src/client/ui-app` + `src/client/ui-wechat`），覆盖 38 个页签 / 144 个面板视图。
+> 范围：渲染层（`src/client/ui-app` + `src/client/ui-wechat`），覆盖 43 个页签（其中侧栏可见 19 个，其余为可路由的隐藏页签）。
 > 状态：Wave 0（基建 + 基线审计）进行中；修复分 Wave 1–4 逐步推进。
 > 工具：`npm run ui:responsive-audit`（真实 Electron + Playwright 多分辨率扫描）。
 

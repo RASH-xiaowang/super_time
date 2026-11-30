@@ -50,6 +50,17 @@ export declare function insertRecordAt(decryptedDir: string, db: DatabaseSync, f
  */
 export declare function insertMessageListRecord(decryptedDir: string, input: MessageListRecordInput): MessageListRecordResult;
 /**
+ * 插入一条**定时任务**产生的消息（来源固定 `schedule`）。
+ *
+ * 为什么不复用 `insertMessageListRecord`：那个入口是 Remote 面，来源被服务端
+ * 强制成 `manual` —— 允许调用方自带来源，远程会话就能把记录伪装成 `ai_reply`。
+ * 定时任务是本机内部调用，所以另开一个入口、来源在代码里写死，不经过入参。
+ * @param decryptedDir - 解密数据根。
+ * @param input - 正文与目标（与手动插入同形）。
+ * @returns 新记录；无匹配规则时仍成功落库，状态 pending。
+ */
+export declare function insertScheduledMessageListRecord(decryptedDir: string, input: MessageListRecordInput): MessageListRecordResult;
+/**
  * 清洗并插入局域网 Webhook 入站记录；来源由服务端强制为 `webhook`。
  * @param decryptedDir - 解密数据根。
  * @param payload - 入站 JSON（兼容 target/message/attachments 别名）。

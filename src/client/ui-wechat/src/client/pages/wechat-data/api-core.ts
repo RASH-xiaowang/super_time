@@ -351,6 +351,10 @@ export interface WechatRemote {
   listChatCollectTasks(): Promise<RemoteResult<ChatCollectTaskSnapshot>>
   /** 任务信息列表（最新在前；readError 与「确实没有任务」区分）。 */
   listTaskInfos(): Promise<RemoteResult<TaskInfoSnapshot>>
+  listScheduledJobs(): Promise<RemoteResult<import('@deepseek-ai/dsh-wechat-data/types').ScheduledJobSnapshot>>
+  saveScheduledJob(options: import('@deepseek-ai/dsh-wechat-data/types').ScheduledJobInput): Promise<RemoteResult<import('@deepseek-ai/dsh-wechat-data/types').ScheduledJobMutation>>
+  deleteScheduledJob(options: { id: number }): Promise<RemoteResult<import('@deepseek-ai/dsh-wechat-data/types').ScheduledJobMutation>>
+  runScheduledJobNow(options: { id: number }): Promise<RemoteResult<import('@deepseek-ai/dsh-wechat-data/types').ScheduledJobRunResult>>
   /** 触发方式目录（内置 webhook + 已注册 RPA 厂商描述符；编辑抽屉据此渲染选择器与动态表单）。 */
   listRpaVendors(): Promise<RemoteResult<RpaVendorCatalog>>
   /**
@@ -419,6 +423,8 @@ export interface WechatRemote {
     chatUsername: string
     chatName?: string
     webhookUrl: string
+    /** 地址来自哪个托管实例（内部透传，界面不填）；用于实例换端口后同步规则。 */
+    appInstanceId?: string
   }): Promise<RemoteResult<ChatAiReplyDefaultWebhookMutationResult>>
   /** 当前账号已开启 AI 回复的会话摘要（单聊与群聊，用于会话列表徽标与筛选）。 */
   listEnabledChatAiReplyStates(): Promise<RemoteResult<ChatAiReplyEnabledChatsResult>>

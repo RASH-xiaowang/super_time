@@ -120,10 +120,23 @@ export function useChatsPolling(inputs: ChatsPollingInputs): { pollNew: () => Pr
   const [newMsgCount, setNewMsgCount] = useState(0)
   /** 是否贴着底部（用户滚进历史即 false）：布局继续长高时只有贴底才继续钉。 */
   const stickRef = useRef(true)
+  /**
+   * 上一次真正写进状态栏的文案。
+   *
+   * 为什么要有它：定时器是 1s 一拍，而绝大多数拍子 `fresh.length === 0` —— 文案里的
+   * 时间戳却每拍都不同。只要「先写状态栏再判空」，聊天面板就会**每秒 commit 一次**，
+   * 而全仓客户端一个 `React.memo` 都没有：`renderMsgItem` 是普通函数，消息行在 map 里
+   * 现造，于是常驻的几十行子树每秒跟着重建一遍（纯白烧）。文案没变就不写，
+   * 0 条新消息的那一拍就彻底不碰 React 状态。
+   */
+  const lastPollStatusRef = useRef('')
 
   // 换会话 = 从最新消息重新开始；上一个会话的浮标不能带过来。
   useEffect(() => {
     stickRef.current = true
+    // 状态栏由外层在切会话时清空，去重用的 ref 必须跟着归零 —— 否则「新会话第一拍
+    // 恰好与上一会话最后一条文案一字不差」时会被判成重复，状态栏一直空着。
+    lastPollStatusRef.current = ''
     setNewMsgCount(0)
   }, [curSession?.username])
 
@@ -217,9 +230,17 @@ export function useChatsPolling(inputs: ChatsPollingInputs): { pollNew: () => Pr
         cursorLocalId = nextLocalId
       }
       if (!sessionAlive(epoch, talker)) return 0
-      const cacheTalker = canonicalChatId(talker, canonicalUsername)
-      setPollStatus(`✓ ${new Date().toLocaleTimeString()} · ${fresh.length} 条新消息`)
+      // 先判空、再写状态栏（顺序不能反）：1s 一拍里绝大多数拍子没有新消息，
+      // 而文案带**时间戳** ⇒ 先写的话每一拍都是新字符串，聊天面板整块 commit 一次。
       if (fresh.length === 0) return 0
+      const cacheTalker = canonicalChatId(talker, canonicalUsername)
+      const nextStatus = `✓ ${new Date().toLocaleTimeString()} · ${fresh.length} 条新消息`
+      // 文案真的变了才写（同一秒内的两拍、同一批 N 条重复到达）：ref 记的是
+      // 「上一次真正写进 state 的那一条」，相同就整个跳过，连 dispatch 都不发。
+      if (lastPollStatusRef.current !== nextStatus) {
+        lastPollStatusRef.current = nextStatus
+        setPollStatus(nextStatus)
+      }
       setMessages((prev) => {
         if (!sessionAlive(epoch, talker)) return prev
         const key = (m: WechatMessage): string => `${m.localId}:${m.sortSeq ?? 0}`
@@ -255,7 +276,13 @@ export function useChatsPolling(inputs: ChatsPollingInputs): { pollNew: () => Pr
       }
       return fresh.length
     } catch (e) {
-      if (sessionAlive(epoch, talker)) setPollStatus('✗ ' + ((e as Error).message || '轮询失败').slice(0, 60))
+      // 失败文案也要记账：否则「成功 → 失败 → 同一秒内又成功且条数相同」会以为
+      // 状态栏还停在上一条成功文案上而跳过写入，界面上就一直挂着那条 ✗。
+      if (sessionAlive(epoch, talker)) {
+        const nextStatus = '✗ ' + ((e as Error).message || '轮询失败').slice(0, 60)
+        lastPollStatusRef.current = nextStatus
+        setPollStatus(nextStatus)
+      }
       return 0
     } finally {
       inFlightRef.current = false

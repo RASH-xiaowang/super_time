@@ -44,3 +44,12 @@ export function nonNegativeInt(value: number | undefined, fallback: number): num
   if (value === undefined || !Number.isFinite(value)) return fallback
   return Math.max(0, Math.trunc(value))
 }
+
+/* 2026-11-29 从 `tool-loop.ts` 搬来：主循环与执行块都要读同一份档位。 */
+export const DEFAULT_MAX_ROUNDS = 4
+export const DEFAULT_MAX_CALLS_PER_ROUND = 6
+export const DEFAULT_TOOL_DEADLINE_MS = 20_000
+export const DEFAULT_MODEL_DEADLINE_MS = 120_000
+export const DEFAULT_MAX_FALLBACK_CALLS = 3
+
+/** profile 白名单内的 schema；即使调用方误传全量 schema，也会在这里收口。 */

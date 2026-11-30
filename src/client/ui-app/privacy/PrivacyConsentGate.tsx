@@ -95,9 +95,9 @@ const OUTBOUND: ReadonlyArray<SurfaceEntry> = [
     kind: 'none',
   },
   {
-    label: '任务触发（Webhook / 八爪鱼 RPA）',
-    text: '任务命中关键词后投递触发记录：Webhook 会发整条记录，并把你在「附加参数」里配置的条目额外放进请求体 params，图片可选 JSON data URL 或 multipart 原始文件。八爪鱼 RPA 默认不发业务参数，只有你逐条配置参数名与值来源，才会把会话名 / 触发文本 / 触发对象 / 任务信息 / 固定值 / 自定义模板等对应内容发出去（不含凭据）。显式选择 imagesJson / imageCount / firstImageUrl 时才发图片的短时签名直链。凭据可在本机编辑抽屉点眼睛查看（仅桌面端）',
-    host: '你配置的 Webhook 地址；api-rpa.bazhuayu.com',
+    label: '任务触发（Webhook / 多家 RPA 厂商）',
+    text: '任务命中关键词后投递触发记录：Webhook 会发整条记录，并把你在「附加参数」里配置的条目额外放进请求体 params，图片可选 JSON data URL 或 multipart 原始文件。所有 RPA 厂商默认都不发业务参数，只有你逐条配置参数名与值来源；八爪鱼同样默认不发业务参数，，才会把会话名 / 触发文本 / 触发对象 / 任务信息 / 固定值 / 自定义模板等对应内容发出去（不含凭据）。显式选择 imagesJson / imageCount / firstImageUrl 时才发图片的短时签名直链（机器人取图要打开局域网访问）。凭据可在本机编辑抽屉点眼睛查看（仅桌面端，手机/浏览器不可调用）。八爪鱼另有一条 **MCP** 通道，与阿里云 / 来也 / 实在同属**实验性**接入，参数口径与上面一致',
+    host: '你配置的 Webhook 地址；八爪鱼 api-rpa.bazhuayu.com（另有八爪鱼 RPA（MCP）通道）；影刀 / UiPath / 来也 / 实在 / 阿里云按厂商固定主机或你配置的实例地址',
     kind: 'none',
   },
   {

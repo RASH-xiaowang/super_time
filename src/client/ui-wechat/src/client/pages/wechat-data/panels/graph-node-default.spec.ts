@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readModuleSources } from '../../../test-helpers/module-source.ts'
 import { coreNodeLimit, defaultNodeLimit, eligibleCandidateCount } from './graph-model.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -62,7 +63,8 @@ describe('节点上限：初始默认画出有来往的核心圈', () => {
   })
 
   it('buildGraph 与默认值共用同一份筛选实现（各写一份必然漂移）', () => {
-    const src = read('graph-model.ts')
+    // 2026-11-29：读整个模块（已按 M21 拆分），不再假设「一个文件装下整张图」。
+    const src = readModuleSources(HERE, 'graph-model.ts')
     expect(src).toMatch(/const normalizedEnv = \{ \.\.\.env, nodes: uniqueNodes \}/)
     expect(src).toMatch(/const rawNodes = rawCandidateNodes\(normalizedEnv, s\)/)
   })

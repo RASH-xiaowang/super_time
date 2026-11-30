@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readModuleSources } from '../../test-helpers/module-source.ts'
 
 const HERE = import.meta.dirname
 const read = (name: string): string => readFileSync(join(HERE, name), 'utf8').replace(/\r\n/g, '\n')
@@ -52,7 +53,8 @@ describe('renderer 资源清理接线', () => {
   })
 
   it('朋友圈媒体键、封面尝试和失败重试表都有上界，卸载时清掉延迟 timer', () => {
-    const hook = read('panels/moments-media.ts')
+    // 媒体层已按 M21 拆成 moments-media-*.ts 一族；这些上界分散在 limits/sets/hook 三处。
+    const hook = readModuleSources(join(HERE, 'panels'), 'moments-media.ts')
     expect(hook).toContain('new BoundedMediaSet(MOMENTS_MEDIA_KEY_CACHE_MAX, () => mediaActive.current)')
     expect(hook).toContain('new BoundedMediaMap(MOMENTS_COVER_ATTEMPT_MAX)')
     expect(hook).toMatch(/new BoundedMediaMap\(MOMENTS_MEDIA_KEY_CACHE_MAX\)/g)

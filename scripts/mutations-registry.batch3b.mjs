@@ -258,7 +258,7 @@ export const MUTATIONS_BATCH3B = [
   {
     id: "M253-count-by-kind-counts-presence",
     why: "一次遍历里把「累加」写成「置 1」 ⇒ 统计条每格最多显示 1（合并遍历本身没错，错的是口径被顺手改掉，而它看起来仍是「数出来的」）",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model-labels.ts",
     from: "out[n.kind] = (out[n.kind] ?? 0) + 1",
     to: "out[n.kind] = 1",
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model-kind-counts.spec.ts",
@@ -275,7 +275,7 @@ export const MUTATIONS_BATCH3B = [
   {
     id: "M255-built-graph-missing-counts",
     why: "图构造处忘了数、直接给空对象 ⇒ 统计条那一档永远是 0（模型与组件两边都不报错，看着就是「这个人没有消息」）",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model-build.ts",
     from: "  return { nodes, edges, communityCount, kindCounts: countByKind(nodes), coverage: { ...graphCoverage, ...(normalizedEnv.coverage ? { server: normalizedEnv.coverage } : {}) } }",
     to: "  return { nodes, edges, communityCount, kindCounts: {}, coverage: { ...graphCoverage, ...(normalizedEnv.coverage ? { server: normalizedEnv.coverage } : {}) } }",
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-model-kind-counts.spec.ts",
@@ -427,7 +427,7 @@ export const MUTATIONS_BATCH3B = [
   {
     id: "M273-msg-early-return-leaks-other-shards",
     why: "把 msgCreateTimeByServerId 的收尾关连接改成不关（等于回到「轮到哪条关哪条 + 命中就 return」）⇒ 两个分片的会话命中第一条时第二条永久泄漏",
-    file: "src/backend/wechat-data/src/query/messages.ts",
+    file: "src/backend/wechat-data/src/query/messages-shards.ts",
     from: "  } finally {\n    for (const shard of out) {\n      const db = shard.db\n      try { db.close() } catch { /* already closed */ }\n    }\n  }\n}",
     to: "  } finally {\n    for (const shard of out) {\n      const db = shard.db\n      try { if (false) db.close() } catch { /* already closed */ }\n    }\n  }\n}",
     spec: "src/backend/wechat-data/tests/query-db-lifetime.spec.ts",

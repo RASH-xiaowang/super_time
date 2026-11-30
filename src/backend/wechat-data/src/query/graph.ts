@@ -35,6 +35,9 @@ import {
   messageTableName,
   resolveTalkerUsername,
 } from './message-identity.ts'
+// 2026-11-30 W3/BQ-1：身份表达式抽到独立模块（`graph.ts` 已贴 1000 行硬上限，
+// 而这个表达式有自己的等价性判据，与图谱其余逻辑无耦合）。规则与实测见该模块头注释。
+import { messageIdentitySql } from './message-identity-sql.ts'
 
 /** Stringify an SQLite cell (TEXT/NUMBER/BLOB) to a string. */
 function cellString(v: unknown): string {
@@ -229,39 +232,6 @@ interface MessageRelationRow {
   localId: number
 }
 
-const MESSAGE_IDENTITY_FALLBACK_COLUMNS = [
-  'local_id',
-  'server_seq',
-  'sort_seq',
-  'create_time',
-  'local_type',
-  'is_sender',
-  'real_sender_id',
-] as const
-
-/**
- * Build a stable identity expression for one message row.
- *
- * `server_id` is the preferred identity. It is missing/zero for a tiny number
- * of locally-created rows, so the fallback combines the table's stable scalar
- * fields. `rowid` is deliberately excluded: a copied row can have a different
- * shard-local rowid. Callers pass the columns common to every occurrence of
- * the table, so a schema difference cannot split the same message.
- */
-function messageIdentitySql(cols: ReadonlySet<string>): string {
-  const serverId = cols.has('server_id')
-    ? "NULLIF(TRIM(CAST(server_id AS TEXT)), '')"
-    : 'NULL'
-  const fallback = MESSAGE_IDENTITY_FALLBACK_COLUMNS.map((name) => {
-    const label = `'${name}='`
-    return cols.has(name)
-      ? `${label} || CASE WHEN ${name} IS NULL THEN 'N' ELSE 'V:' || CAST(${name} AS TEXT) END`
-      : `${label} || 'M'`
-  }).join(" || '|' || ")
-  return `CASE WHEN ${serverId} IS NOT NULL AND ${serverId} <> '0' `
-    + `THEN 's:' || ${serverId} `
-    + `ELSE 'l:' || ${fallback} END`
-}
 
 function senderForShard(
   tableMeta: { name2id: ReadonlyMap<number, string> },
@@ -275,6 +245,21 @@ function senderForShard(
  * Load per-talker counts and group sender activity while opening each shard
  * once. A message table may be present in several shards; counts are merged by
  * stable message identity instead of taking the first shard's file.
+ *
+ * ## 调用方注意（2026-11-30 W3/BQ-2）
+ *
+ * `mergeDisplayNames` 必须传 `knownUsernames`。不传时它会自己去调
+ * `messageIdentityIndex(decryptedDir)`，而**默认 dirs 是 `['message','bizchat']`**
+ * —— 与本函数里 `messageIdentityIndex(decryptedDir, ['message'])` 是两个不同的
+ * 缓存键，同一次 `queryGraph` 会把同一件事做两遍。
+ *
+ * 实测（本机冷缓存）：两次 index 分别 88.4ms / 78.3ms；接线后
+ * `mergeDisplayNames` 从 **43.6ms → 1.2ms**，名字映射 **4,895 个逐条相同、diff = 0**。
+ *
+ * 传 `['message']` 的子集为什么安全：`knownUsernames` 只用于「给没有名字的人补一个
+ * 可读 fallback」。`bizchat` 里的 username 同样在 `sessionDisplayNames` /
+ * `contactMeta().names` 的覆盖范围内（实测 diff=0）；真出现「既不在 contact 也不在
+ * session 的 bizchat 用户」，那种用户本来就不该成为图谱节点。
  */
 async function loadMessageStats(
   decryptedDir: string,
@@ -781,7 +766,7 @@ async function computeGraph(decryptedDir: string, selfUsername?: string): Promis
   const contactMetas = contactMeta(decryptedDir)
   // Session titles are the only readable name for groups that have fallen out
   // of contact.db. `contactMeta().names` alone would label those as "群聊 <id>".
-  const names = mergeDisplayNames(decryptedDir)
+  const names = mergeDisplayNames(decryptedDir, messageIdentities.usernames)
   const enterpriseNames = contactMetas.enterpriseNames
   const meta = loadContactMeta(decryptedDir)
   const roomData = loadRoomData(decryptedDir)

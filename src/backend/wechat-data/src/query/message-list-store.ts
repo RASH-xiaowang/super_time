@@ -35,6 +35,7 @@ export {
   getMessageListRecord,
   ingestMessageListWebhook,
   insertMessageListRecord,
+  insertScheduledMessageListRecord,
   insertTaskTriggerGreeting,
   listMessageListRecords,
   pendingMessageListRecordIds,

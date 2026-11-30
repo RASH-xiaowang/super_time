@@ -32,7 +32,7 @@ const SNAPSHOT: LocalToolsSnapshot = {
       id: 'reply:weather', group: 'reply', name: '天气查询', callName: 'weather',
       summary: '查目标消息里那座城市的天气。', description: '查目标消息中城市的当前天气。',
       params: [{ name: 'city', required: true, type: 'string' }],
-      status: 'needs-config', statusNote: '未选择天气数据源（open-meteo）。',
+      status: 'needs-config', statusNote: '未选择天气数据源：点本卡「配置」选 UAPI。',
       builtin: true, enabled: true, source: 'src/backend/wechat-data/src/query/reply-tools/registry.ts', online: true,
     },
     {
@@ -64,7 +64,7 @@ const apiSaveLocalTool = vi.fn(async (input: { name?: string }) => ({ ok: true, 
 const apiGetLocalToolConfig = vi.fn(async () => ({
   weather: { provider: '', access: '', apiKeySaved: false },
   search: { provider: '', apiKeySaved: false },
-  weatherProviders: [{ value: '', label: '（未选择）' }, { value: 'open-meteo', label: 'Open-Meteo' }],
+  weatherProviders: [{ value: '', label: '（未选择）' }, { value: 'uapis', label: 'UAPI' }],
   weatherAccessModes: [{ value: '', label: '（未选择）' }, { value: 'noncommercial', label: '非商用' }],
   searchProviders: [{ value: '', label: '（未选择）' }, { value: 'brave', label: 'Brave Search' }],
 }))
@@ -193,7 +193,7 @@ describe('本地工具：卡片与状态', () => {
     const text = document.body.textContent ?? ''
     expect(text).toContain('天气查询')
     expect(text).toContain('数据源')
-    expect(text).toContain('Open-Meteo')
+    expect(text).toContain('UAPI')
   })
 
   it('新建按钮打开编辑抽屉，里面有「执行方式」两个模板', async () => {

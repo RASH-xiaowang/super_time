@@ -131,7 +131,7 @@ export function WordCloudCard({ scope, username, year, title, limit, height, fil
     // liveTick 是唯一例外：那是「数据真的变了」的信号。
   }, [scope, username, year, cacheKey, liveTick])
 
-  const WORDCLOUD_LIVE_MIN_INTERVAL_MS = 30_000
+  const WORDCLOUD_LIVE_MIN_INTERVAL_MS = 10_000
 
 /** 量舞台宽度：`requestAnimationFrame` 合并一帧内多次回调，变化不足 8px 不更新。 */
   useEffect(() => {

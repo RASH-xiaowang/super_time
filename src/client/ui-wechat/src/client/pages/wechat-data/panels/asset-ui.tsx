@@ -5,7 +5,7 @@
 import * as React from 'react'
 import { type ReactNode } from 'react'
 import { SearchInput, Segmented, Toolbar, clickableKey } from '../ui/kit.tsx'
-import { withThumbWidth, wechatMediaUrl } from '../wechat-media.ts'
+import { renderableMediaUrl, withThumbWidth } from '../wechat-media.ts'
 import type { EmoticonItem } from '@deepseek-ai/dsh-wechat-data/types'
 import css from './list-panel.module.css'
 
@@ -82,7 +82,7 @@ export function EmoticonCell({ e, onCopy, itemIndex }: {
   /** 渐进窗口的原始索引，用于回收头部时测量真实高度。 */
   itemIndex?: number
 }): React.JSX.Element {
-  const src = e.file ? withThumbWidth(wechatMediaUrl(e.file), 160) : null
+  const src = e.file ? withThumbWidth(renderableMediaUrl(e.file), 160) : null
 
   const title = `${e.caption || '自定义表情'}\nMD5：${e.md5}${emoTypeLabel(e.item_type) ? `\n类型：${emoTypeLabel(e.item_type)}` : ''}\n点击复制 MD5`
 

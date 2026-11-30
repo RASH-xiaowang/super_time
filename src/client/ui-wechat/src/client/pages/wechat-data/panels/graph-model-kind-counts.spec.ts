@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readModuleSources } from '../../../test-helpers/module-source.ts'
 import { buildGraph, countByKind, DEFAULT_GRAPH_SETTINGS, localGraph, type GNode } from './graph-model.ts'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -46,7 +47,9 @@ describe('countByKind', () => {
 
 describe('统计条不再每渲染一次扫七遍（P3-14 防回归）', () => {
   const src = readFileSync(join(HERE, 'Graph.tsx'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
-  const model = readFileSync(join(HERE, 'graph-model.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+  // 2026-11-29：`graph-model.ts` 已按 M21 拆成四份 —— 读整个模块，否则
+  // 「代码搬走了」会被读成「代码没了」。
+  const model = readModuleSources(HERE, 'graph-model.ts').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1')
 
   it('`graph.nodes.filter(n => n.kind === …).length` 一处不剩', () => {
     // 只钉统计条那一族（`graph.nodes` + `===`）：另一处 `env.nodes.filter(… !== …).length` 是

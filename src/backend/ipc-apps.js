@@ -355,6 +355,7 @@ function registerAppsIpc(ctx) {
   });
 
   registerWebhookAddressChannels(handleIpc, deps, guard);
+  boundApps = { registry, host, broker, shell, callBackend, guard };
 }
 
 /**
@@ -446,9 +447,196 @@ function registerWebhookAddressChannels(handleIpc, deps, guard) {
   });
 }
 
+/** 注册完成后才有值；网页交接在请求时才读，所以可以晚于 HTTP 服务创建。 */
+let boundApps = null;
+
+/**
+ * 网页交接会话调用应用托管。逻辑与 `apps:*` IPC 相同，避免再抄一套授权规则。
+ * @param {string} op - summary / create / update / remove / deploy / start / stop / restart / status / logs / openDir / seedCaps / pushTicket / webhookTargets / saveAiReplyWebhook。
+ * @param {object} input - 与对应 IPC 的载荷相同。
+ * @returns {Promise<object>}
+ */
+async function appsNativeCall(op, input) {
+  if (!boundApps) throw new Error('应用托管未初始化');
+  const { registry, host, broker, shell, callBackend, guard } = boundApps;
+  const deps = { registry, host, callBackend };
+  const id = String(input && input.id || '');
+  const gate = guard();
+  const deny = () => ({ ok: false, error: gate.message, code: gate.code });
+  if (op === 'summary') {
+    const instances = registry.list();
+    const instancesView = await Promise.all(instances.map(async (instance) => {
+      let live = { ok: false, running: false, deployed: false, error: '未运行' };
+      try { live = await host.status(instance.id); } catch (e) {
+        live = { ok: false, running: false, deployed: false, error: e && e.message ? e.message : String(e) };
+      }
+      return { ...instance, live };
+    }));
+    const status = gate.status ?? null;
+    return {
+      ok: true,
+      licensed: gate.ok,
+      error: gate.ok ? '' : gate.message,
+      code: gate.ok ? '' : gate.code,
+      license: licenseSummaryOf(status),
+      entitlement: gate.ok ? {
+        maxInstances: gate.entitlement.maxInstances,
+        caps: gate.entitlement.caps,
+        maxJobsPerHour: gate.entitlement.maxJobsPerHour,
+        standalone: gate.entitlement.standalone,
+      } : null,
+      seats: { used: instances.length, max: gate.ok ? gate.entitlement.maxInstances : 0 },
+      broker: broker.status(),
+      sourceExe: host.sourceExe(),
+      instances: instancesView,
+    };
+  }
+  if (op === 'webhookTargets') return { ok: true, licensed: gate.ok, targets: webhookTargets(deps, gate) };
+  if (op === 'stop') return host.stop(id);
+  if (op === 'status') return host.status(id);
+  if (op === 'logs') return host.logs(id);
+  if (op === 'remove') {
+    if (!gate.ok && input && input.purge === true) return deny();
+    const result = await host.remove(id, { purge: input && input.purge === true });
+    return result.ok ? { ok: true } : { ok: false, error: result.error };
+  }
+  if (op === 'openDir') {
+    const instance = registry.get(id);
+    if (!instance) return { ok: false, error: '实例不存在' };
+    const dir = host.instanceDirOf(instance);
+    try {
+      const error = await shell.openPath(dir);
+      return error ? { ok: false, error } : { ok: true, dir };
+    } catch (e) {
+      return { ok: false, error: e && e.message ? e.message : String(e) };
+    }
+  }
+  if (!gate.ok && op !== 'restart' && op !== 'proxy') return deny();
+  if (op === 'create') {
+    const result = registry.create({
+      appId: 'superlanguage',
+      name: input && input.name,
+      maxInstances: gate.entitlement.maxInstances,
+      caps: gate.entitlement.caps,
+      maxJobsPerHour: gate.entitlement.maxJobsPerHour,
+      mode: input && input.mode === 'lan' ? 'lan' : 'local',
+      host: input && input.host,
+      dir: input && input.dir,
+    });
+    return result.ok ? { ok: true, instance: result.instance } : { ok: false, error: result.error, code: result.code };
+  }
+  if (op === 'update') {
+    const patch = input && typeof input.patch === 'object' ? input.patch : {};
+    const next = { ...patch };
+    if (patch.caps !== undefined) {
+      const allowed = new Set(gate.entitlement.caps);
+      next.caps = (Array.isArray(patch.caps) ? patch.caps : []).filter((cap) => allowed.has(cap));
+    }
+    if (patch.maxJobsPerHour !== undefined) {
+      const value = Number(patch.maxJobsPerHour);
+      next.maxJobsPerHour = Math.min(
+        Number.isInteger(value) ? value : gate.entitlement.maxJobsPerHour,
+        gate.entitlement.maxJobsPerHour,
+      );
+    }
+    const result = registry.update(id, next);
+    return result.ok ? { ok: true, instance: result.instance } : { ok: false, error: result.error };
+  }
+  if (op === 'deploy') {
+    await host.stop(id).catch(() => undefined);
+    return host.deploy(id, {
+      ...(input && typeof input.source === 'string' ? { source: input.source } : {}),
+      ...(input && input.keepExe === true ? { keepExe: true } : {}),
+    });
+  }
+  if (op === 'start' || op === 'restart') {
+    if (op === 'restart') await host.stop(id);
+    if (!gate.ok) return deny();
+    const started = await host.start(id);
+    if (started.ok) {
+      const instance = registry.get(id);
+      if (instance) {
+        const synced = await syncRulesForInstance(deps, id, host.webhookUrlOf(instance));
+        if (synced > 0) return { ...started, rulesSynced: synced };
+      }
+    }
+    return started;
+  }
+  if (op === 'pushTicket') {
+    const instance = registry.get(id);
+    if (!instance) return { ok: false, error: '实例不存在' };
+    if (instance.mode !== 'lan') return { ok: false, error: '本机实例的票据由命名管道自取，不需要推送' };
+    return host.pushTicket(id);
+  }
+  if (op === 'seedCaps') {
+    const instance = registry.get(id);
+    if (!instance) return { ok: false, error: '实例不存在' };
+    const result = registry.update(instance.id, {
+      caps: gate.entitlement.caps,
+      maxJobsPerHour: gate.entitlement.maxJobsPerHour,
+    });
+    return result.ok ? { ok: true, instance: result.instance } : { ok: false, error: result.error };
+  }
+  if (op === 'proxy') {
+    const action = String(input && input.action || '');
+    const write = action === 'sendMessage' || action === 'sendAttachments';
+    if (write && !gate.ok) return deny();
+    return host.proxy(id, action, input && input.payload);
+  }
+  if (op === 'saveRule') {
+    if (!gate.ok) return deny();
+    const instance = registry.get(String(input && input.instanceId || ''));
+    if (!instance) return { ok: false, error: '托管实例不存在，请刷新后重试', code: 'UNKNOWN_INSTANCE' };
+    if (!instance.enabled) return { ok: false, error: '该实例已停用，请先在「应用托管」中启用', code: 'INSTANCE_DISABLED' };
+    const realUrl = host.webhookUrlOf(instance);
+    if (realUrl === '') return { ok: false, error: '该实例还没运行（缺少 API 端口或令牌）；请先在「应用托管」启动它，再保存规则', code: 'APP_NOT_READY' };
+    const payload = input && typeof input.rule === 'object' ? input.rule : {};
+    const saved = await callBackend('saveMessageListRule', [{
+      ...(payload.id === undefined ? {} : { id: payload.id }),
+      chatName: payload.chatName,
+      targetName: payload.targetName,
+      webhookUrl: realUrl,
+      greetingText: payload.greetingText,
+      note: payload.note,
+      enabled: payload.enabled,
+      appInstanceId: instance.id,
+    }]);
+    const value = saved && saved.ok ? saved.value : null;
+    if (!value || value.ok !== true) {
+      const message = (value && value.error) || (saved && saved.error && saved.error.message) || '规则保存失败';
+      return { ok: false, error: message };
+    }
+    return { ok: true, id: value.id, backfilled: value.backfilled, maskedUrl: host.redactEndpoint(realUrl), instanceId: instance.id };
+  }
+  if (op === 'saveAiReplyWebhook') {
+    if (!gate.ok) return deny();
+    const instance = registry.get(String(input && input.instanceId || ''));
+    if (!instance) return { ok: false, error: '托管实例不存在，请刷新后重试', code: 'UNKNOWN_INSTANCE' };
+    if (!instance.enabled) return { ok: false, error: '该实例已停用，请先在「应用托管」中启用', code: 'INSTANCE_DISABLED' };
+    const realUrl = host.webhookUrlOf(instance);
+    if (realUrl === '') return { ok: false, error: '该实例还没运行（缺少 API 端口或令牌）；请先在「应用托管」启动它，再保存地址', code: 'APP_NOT_READY' };
+    const chatUsername = String(input && input.chatUsername || '');
+    if (chatUsername === '') return { ok: false, error: '缺少当前会话', code: 'BAD_REQUEST' };
+    const saved = await callBackend('saveChatAiReplyDefaultWebhook', [{
+      chatUsername,
+      ...(input && input.chatName ? { chatName: String(input.chatName) } : {}),
+      webhookUrl: realUrl,
+      appInstanceId: instance.id,
+    }]);
+    const value = saved && saved.ok ? saved.value : null;
+    if (!value || value.ok !== true) {
+      const message = (value && value.error) || (saved && saved.error && saved.error.message) || '保存默认 Webhook 失败';
+      return { ok: false, error: message };
+    }
+    return { ok: true, ...value, maskedUrl: host.redactEndpoint(realUrl), instanceId: instance.id };
+  }
+  throw new Error(`未知的应用操作：${op}`);
+}
+
 module.exports = {
   currentEntitlement,
   licenseSummaryOf,
   registerAppsIpc,
+  appsNativeCall,
 };
 

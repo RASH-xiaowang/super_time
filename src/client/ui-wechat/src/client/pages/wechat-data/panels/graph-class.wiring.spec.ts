@@ -15,6 +15,7 @@
  * @vitest-environment node
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { readModuleSources } from '../../../test-helpers/module-source.ts'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -34,9 +35,7 @@ const ROOT = findRoot(HERE)
 
 const panel = readFileSync(join(HERE, 'Graph.tsx'), 'utf8')
 const css = readFileSync(join(HERE, 'graph.module.css'), 'utf8')
-const model = ['graph-model.ts', 'graph-settings.ts']
-  .map((file) => readFileSync(join(HERE, file), 'utf8'))
-  .join('\n')
+const model = `${readModuleSources(HERE, 'graph-model.ts')}\n${readFileSync(join(HERE, 'graph-settings.ts'), 'utf8')}`
 const canvas = readdirSync(HERE).filter((f) => /^graph-canvas(-[a-z]+)?\.ts$/.test(f)).sort().map((f) => readFileSync(join(HERE, f), 'utf8')).join('\n')
 const backendGraph = readFileSync(join(ROOT, 'src', 'backend', 'wechat-data', 'src', 'query', 'graph.ts'), 'utf8')
 

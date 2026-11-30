@@ -5,7 +5,7 @@
  * 2026-10-19 微信化：不再单独画页头，与「监控」视图共用 36px 工具行（群选择器 + 刷新）；
  * 指标带改中性色、排行条改微信绿单色；去掉 emoji 与重复的跳转动作。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiGetGroupInsights, apiGetSessions, readRenderCache, writeRenderCache } from '../api.ts'
 import type { GroupInsightsSnapshot, WechatSession } from '@deepseek-ai/dsh-wechat-data/types'
 import { Card, Select } from '../ui/kit.tsx'
@@ -40,6 +40,9 @@ export function GroupInsightsPanel({
   const [error, setError] = useState<string | null>(null)
   /** 刷新计数：和选择群一起作为取数 effect 的依赖。 */
   const [reloadNonce, setReloadNonce] = useState(0)
+  const usernameRef = useRef(username)
+  usernameRef.current = username
+  const lastInsightsRefreshRef = useRef(0)
   // 首次统计走秒（口径见 hooks.tsx#useElapsedSeconds）
   const elapsed = useElapsedSeconds(loading && data === null)
 
@@ -67,10 +70,23 @@ export function GroupInsightsPanel({
   // 数据落地后重载：冷启动时后端同步要跑 2–3 分钟，期间首次请求可能返回空快照，
   // 页面会停在「0 / 暂无数据」而并非真的没有数据（实测该事件在同步期约每 10 秒一次）。
   // 仅在**当前还没有数据**时重载：面板一旦拿到数据就不再重复付费。
-  useWechatDataUpdated(() => { if (groups.length === 0) void loadGroups() })
+  useWechatDataUpdated(() => {
+    if (groups.length === 0) { void loadGroups(); return }
+    const name = usernameRef.current
+    if (name === '') return
+    const now = Date.now()
+    if (now - lastInsightsRefreshRef.current < 8_000) return
+    lastInsightsRefreshRef.current = now
+    void apiGetGroupInsights(name).then((r) => {
+      if (usernameRef.current !== name) return
+      setData(r)
+      writeRenderCache('group-insights:' + name, r)
+    }).catch(() => { /* 静默失败时保留当前群统计 */ })
+  })
 
   useEffect(() => {
     if (!username) return
+    lastInsightsRefreshRef.current = Date.now()
     let alive = true
     setLoading(true)
     setError(null)

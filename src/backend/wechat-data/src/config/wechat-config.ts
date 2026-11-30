@@ -390,16 +390,21 @@ function clearDecodedImages(dir: string): void {
   } catch { /* best effort */ }
 }
 
+/** 旧配置写的是 Open-Meteo。天气已经改走 UAPI，读出来时换成新值，免得已选过的人要再配一次。 */
+function normalizeWeatherProvider(value: string): string {
+  return value === 'open-meteo' ? 'uapis' : value
+}
+
 /** Server-only reply-tool settings. Never merged into getConfig/renderer snapshots.
  * Public provider/access choices live in config.json; keys only in secrets.json/env.
- * Empty provider is intentionally disabled (no assumption of free commercial access).
+ * Empty provider is intentionally disabled. Weather calls UAPI and does not use a key.
  */
 export function readReplyToolsConfig(decryptedDir: string): import('../query/reply-tools/types.ts').ReplyToolsConfig {
   const raw = readRawConfig(configPath(decryptedDir)) ?? {}
   const secrets = readSecrets(decryptedDir)
   const pick = (value: unknown, fallback: string | undefined): string => typeof value === 'string' && value.trim() !== '' ? value.trim() : fallback?.trim() ?? ''
   return {
-    weatherProvider: pick(raw['reply_weather_provider'], process.env['SUPERTIME_REPLY_WEATHER_PROVIDER']),
+    weatherProvider: normalizeWeatherProvider(pick(raw['reply_weather_provider'], process.env['SUPERTIME_REPLY_WEATHER_PROVIDER'])),
     weatherAccess: pick(raw['reply_weather_access'], process.env['SUPERTIME_REPLY_WEATHER_ACCESS']),
     weatherApiKey: secrets.corrupt ? '' : pick(secrets.values['reply_weather_api_key'], process.env['SUPERTIME_REPLY_WEATHER_API_KEY']),
     searchProvider: pick(raw['reply_search_provider'], process.env['SUPERTIME_REPLY_SEARCH_PROVIDER']),

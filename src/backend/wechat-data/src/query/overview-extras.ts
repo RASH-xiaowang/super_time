@@ -6,7 +6,7 @@
 import { DatabaseSync, withDb } from './db-open.ts'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { shardCatalogDirs, shardCatalogSig, fileSigOf, cachedBySig, dataGenerationSig } from './meta.ts'
+import { shardCatalogDirs, shardCatalogSig, fileSigOf, cachedBySig, dataGenerationSig, stableFileSigOf, stableShardCatalogSig } from './meta.ts'
 import { messageIdentityIndex } from './message-identity.ts'
 import type { OverviewExtras } from '../types.ts'
 import { queryTraceBegin, queryTraceMark } from './query-trace.ts'
@@ -44,6 +44,10 @@ function walkDb(dir: string, depth: number, out: { files: number; bytes: number;
 
 export function queryOverviewExtras(decryptedDir: string, talkerDays?: TalkerDayCounts): OverviewExtras {
   const dec = decryptedDir
+  // ── 进程内签名：保持原样（含 `dataGenerationSig()`）──────────────────────────
+  // `walkDb` 统计的是**整棵** decrypted 树（712MB / 27 个库），没法用某个文件的签名
+  // 表达「哪棵树变了」，所以进程内这一层用单调计数器兜底是对的：进程内只要有任何
+  // 同步回调落地（`gateway-core.ts:249` 每个都 bump），就该重算。
   const sig = [
     shardCatalogSig(dec, ['message', 'bizchat']),
     fileSigOf(join(dec, 'message', 'message_resource.db')),
@@ -53,12 +57,37 @@ export function queryOverviewExtras(decryptedDir: string, talkerDays?: TalkerDay
     fileSigOf(join(dec, 'session', 'session.db')),
     dataGenerationSig(),
   ].join('|')
-  return cachedBySig('overview-extras:' + dec, sig, () => computeOverviewExtras(dec, sig, talkerDays), 30_000)
+  // ── 磁盘签名：另一份，跨启动稳定（2026-11-30 W1）────────────────────────────
+  // 这里**故意不含** `dataGenerationSig()`。那个计数器只在进程内存在、从 `datagen:0`
+  // 起算且不落盘（`meta.ts:533-543`），把它写进磁盘签名在数学上就等于「永不命中」——
+  // 本机盘上存的正是 `datagen:9`，下次启动却是 `datagen:0`。实测这条白付约 120ms/次。
+  //
+  // 换成「整棵树的稳定指纹」：`stableShardCatalogSig` 给出 message/bizchat 的
+  // `size + change counter` 清单，`stableFileSigOf` 覆盖 resource / contact 两个库。
+  // 再加上 `walkDb` 自己的产物（文件数与字节数）已经写在**结果里**，所以命中时不需要重扫。
+  //
+  // 2026-11-30 W2：**去掉 `session.db`**。它只被 `messageIdentityIndex` 用来把分片表名
+  // 映射回 username（见 `message-identity.ts`），而这张映射表的内容（会话与分片的对应）
+  // 在两次启动之间不会变；反过来 `session.db` 的 change counter 每次启动都被 WAL
+  // checkpoint 自增一次（本机实测 `.tmp/perf/w2-ov-bump.mjs`：`1862183606 → 1862183607`），
+  // 留着就等于「每次启动必失效」，把整份 extras 缓存也变成一次性。真新增会话时
+  // 分片目录/`contact.db` 的签名仍会变（`messages.ts` 会给新会话建 Msg_ 表），不会漏检。
+  //
+  // 陈旧窗口：若某个库被重写但 `size` 与 change counter 都没变（对 SQLite 不可能，任何
+  // 修改都自增计数器），这条会漏检。代价上界是「总览趋势块显示上一次的数」——
+  // 它本身就是 30 秒 TTL 的聚合面板，不是写路径。
+  const diskSig = [
+    stableShardCatalogSig(dec, ['message', 'bizchat']),
+    stableFileSigOf(join(dec, 'message', 'message_resource.db')),
+    stableFileSigOf(join(dec, 'contact', 'contact.db')),
+  ].join('|')
+  return cachedBySig('overview-extras:' + dec, sig, () => computeOverviewExtras(dec, diskSig, talkerDays), 30_000)
 }
 
 function computeOverviewExtras(dec: string, sig: string, talkerDays?: TalkerDayCounts): OverviewExtras {
   queryTraceBegin('extras')
   // 跨启动复用：签名一致就直接返回上次算好的结果（跳过下面全部扫描）。
+  // `sig` 是**磁盘**签名（不含 `datagen`），见 `queryOverviewExtras` 的注释。
   const diskHit = loadSigCached<OverviewExtras>(extrasCachePath(dec), sig)
   if (diskHit !== null) {
     queryTraceMark('extras', 'disk-hit')

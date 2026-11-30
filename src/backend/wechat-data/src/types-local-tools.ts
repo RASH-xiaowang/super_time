@@ -153,7 +153,7 @@ export interface LocalToolConfig {
     provider: string
     apiKeySaved: boolean
   }
-  /** 天气数据源可选项（当前只有 open-meteo）。 */
+  /** 天气数据源可选项（当前是 UAPI）。 */
   weatherProviders: LocalToolConfigOption[]
   /** 天气使用方式（非商用 / 商用）。 */
   weatherAccessModes: LocalToolConfigOption[]

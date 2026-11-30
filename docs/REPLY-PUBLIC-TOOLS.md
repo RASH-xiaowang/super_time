@@ -6,8 +6,8 @@ account or Webhook tool exists. Existing IPC trust, License and HTTP method perm
 remain outside this runtime. Calls with several tool IDs are executed serially and each
 result is correlated with its issued ID; the existing OpenAI-compatible bridge is reused.
 
-Tools: `weather`, `search_web`, `current_datetime`, `calculate`, `convert_units`,
-`read_public_url`. The model chooses calls; there is no pre-injected weather answer.
+Tools: `weather`, `hotboard`, `holiday`, `search_web`, `current_datetime`, `calculate`,
+`convert_units`, `read_public_url`. The model chooses calls; there is no pre-injected answer.
 Weather has a fail-closed evidence guard: without a successful weather tool result,
 weather questions cannot surface an invented forecast. URL summaries use bounded page
 text in the same generation model, not a second unrestricted summarizer.
@@ -20,28 +20,32 @@ keys live only in the existing permission-protected `secrets.json` or the proces
 
 | Public config | Value | Env fallback |
 | --- | --- | --- |
-| reply_weather_provider | open-meteo | SUPERTIME_REPLY_WEATHER_PROVIDER |
-| reply_weather_access | noncommercial or commercial | SUPERTIME_REPLY_WEATHER_ACCESS |
+| reply_weather_provider | uapis | SUPERTIME_REPLY_WEATHER_PROVIDER |
 | reply_search_provider | brave | SUPERTIME_REPLY_SEARCH_PROVIDER |
 
 | Secret field | Env fallback |
 | --- | --- |
-| reply_weather_api_key | SUPERTIME_REPLY_WEATHER_API_KEY |
 | reply_search_api_key | SUPERTIME_REPLY_SEARCH_API_KEY |
 
-`noncommercial` is an explicit operator assertion that the deployment qualifies for
-Open-Meteo's public noncommercial API, **not a claim that a commercial product is free**.
-Commercial access requires an operator-supplied licensed key and uses the documented
-customer-prefixed Open-Meteo hosts. Confirm the supplier's current licence/plan before
-commercial deployment. This change does not buy/register any service or persist keys.
-Brave uses its documented JSON web-search API with `X-Subscription-Token`; no search-page
-scraping or model-key substitution occurs. Missing/invalid provider/key/licence mode
+Selecting UAPI enables three public lookups and no others. Weather calls
+`https://uapis.cn/api/v1/misc/weather` with the city name from the target message, plus
+`forecast`, `hourly`, `extended` and `lang=zh`. Hotboard calls
+`https://uapis.cn/api/v1/misc/hotboard` with only a platform code, and only when the target
+message mentions 热搜 or 热榜; it returns the first few current items, not a keyword search
+or a historical snapshot. Holiday calls
+`https://uapis.cn/api/v1/misc/holiday-calendar` with a locally resolved date, and only when
+the message mentions a holiday, lunar date, or solar term. None of these send an API key or
+the conversation text. Phone attribution, parcel tracking, translation of message text, and
+social-profile lookups are intentionally not tools. A previously saved `open-meteo` provider
+is read as `uapis`. An empty provider stays disabled. Brave uses its documented JSON
+web-search API with `X-Subscription-Token`; no
+search-page scraping or model-key substitution occurs. Missing provider or search key
 returns a structured unavailable result to the model and UI.
 
-Weather geocodes internally, stops on ambiguous/no results, reports forecast day and local
-timezone (China uses Asia/Shanghai), °C/mm/percent, fetchedAt and provider attribution.
-`providerIssuedAt` remains unknown unless supplied; fetch time is never called issuance
-time. Forecast probability is not a guarantee of rain. No weather data is hardcoded.
+Weather reports the forecast day in Asia/Shanghai, °C/mm, and the day's highest hourly
+rain probability when that field exists. `providerIssuedAt` is the provider `report_time`
+when present; fetch time is never called issuance time. A missing probability is null, not
+a claim that it will stay dry. No weather data is hardcoded.
 Search sends a bounded subset of the current target question, rejects obvious identifiers
 and credentials, and cannot expand from hidden KB/chat. This is conservative minimization,
 not a general DLP classifier; do not ask it to search private customer/person information.

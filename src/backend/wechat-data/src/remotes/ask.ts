@@ -11,9 +11,9 @@ import { loadRetrievalConfig, saveRetrievalConfig as saveRetrievalConfigFile } f
 import { vectorIndexSummary } from '../query/retrieval/embedding.ts'
 import { syntheticIntentAccuracy } from '../query/retrieval/eval-dataset.ts'
 import { adaptWeights, attributeFeatures, feedbackStats, listFeedback, loadAdaptedWeights, recordFeedback, saveAdaptedWeights } from '../query/retrieval/feedback.ts'
-import { FeedbackRecord, IntentKind, RerankWeights } from '../query/retrieval/types.ts'
-import { AskHistoryQuery, AskHistorySnapshot, OperationCategory, OperationStatus } from '../types.ts'
-import { RetrievalConfig, RetrievalConfigPatch, RetrievalStatus } from '../types-retrieval.ts'
+import type { FeedbackRecord, IntentKind, RerankWeights } from '../query/retrieval/types.ts'
+import type { AskHistoryQuery, AskHistorySnapshot, OperationCategory, OperationStatus } from '../types.ts'
+import type { RetrievalConfig, RetrievalConfigPatch, RetrievalStatus } from '../types-retrieval.ts'
 
 export interface createAskRemotesInputs {
   dirs: () => { decrypted: string; decoded: string }

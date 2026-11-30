@@ -113,14 +113,14 @@ const { createAppRegistry } = require('./src/backend/app-registry');
 const { createAppBroker, ticketGrants } = require('./src/backend/app-broker');
 const { issueTicket, TICKET_TTL_MS } = require('./src/backend/app-lease');
 const { createAppHost } = require('./src/backend/app-host');
-const { registerAppsIpc } = require('./src/backend/ipc-apps');
+const { registerAppsIpc, appsNativeCall } = require('./src/backend/ipc-apps');
 const { DEFAULT_APP_CAPABILITIES, DEFAULT_APP_MAX_JOBS_PER_HOUR } = require('./src/license/features');
 const { installSessionHardening } = require('./src/backend/session-hardening');
 const { isPackagedTestHooksEnabled } = require('./src/backend/test-hooks');
 // 局域网远程访问（手机端）：HTTP 服务 + 与 IPC 共用的那道闸门。
 const { createRemoteAccessServer } = require('./src/backend/http-server');
 const { createCallQueue } = require('./src/backend/http-queue');
-const { gatedWechatCall } = require('./src/backend/call-gates');
+const { gatedWechatCall, directFeatureGate } = require('./src/backend/call-gates');
 const {
   uiEntryHtml,
   createMainWindow,
@@ -189,15 +189,20 @@ process.on('unhandledRejection', (reason) => {
 // （见 migrateSecretsAndTightenAcl），因为数据根可由配置指到任意位置。
 // 靠目录的 (OI)(CI) 继承让之后新建的文件自动跟随，不必每写一个文件都调一次 icacls。
 // 放在日志安装**之后**：拿不到权限时那行告警要能落进文件日志（GUI 态 stdout 是断的）。
+//
+// 2026-11-30 W8/ST-4：只在**状态目录**上做「预收紧」，且只在它还没收紧时做。
+//
+// 原先这里无条件跑一次 `restrictWechatState({ stateDir, dataRoot: defaultDataRoot })`，
+// 而 `backend-supervisor.js` 的 bootstrap 里还会**再跑一遍**（那才是有真实数据根的那遍）。
+// 两遍各要 ~63–86ms 的 `icacls` 子进程，且这一遍落在 `app.whenReady()` **之前** ——
+// 窗口还没开始创建，用户看到的是「点了图标没反应」。
+//
+// 现在这一遍只补一件事：状态目录里那几个密钥文件如果在 bootstrap 跑之前就已存在，
+// 得先收紧（否则从 `whenReady` 到 bootstrap 之间有一个短暂窗口）。而它用目录级
+// locked 短路：已收紧就只付一次 `icacls <dir>` 读（≈5ms），不再重写。
+// `dataRoot` 不再在这里处理 —— 它要等后端解析出真实路径，那一遍在 bootstrap 里做。
 {
-  // 默认数据根**只在已存在时**顺带收紧：`restrictDir` 内部会 mkdirSync，无条件传进去会在
-  // 还没用过微信数据的新装机器上凭空造一个空的 `<userData>/wechat-data`（复审实测：数据根
-  // 被配置指到别处时那个空目录依然出现，纯误导）。真实的数据根由收尾步骤按解析结果收紧。
-  const defaultDataRoot = path.join(app.getPath('userData'), 'wechat-data');
-  const r = restrictWechatState({
-    stateDir: STATE_DIR,
-    ...(fs.existsSync(defaultDataRoot) ? { dataRoot: defaultDataRoot } : {}),
-  });
+  const r = restrictWechatState({ stateDir: STATE_DIR });
   if (!r.ok) console.warn('[security] 密钥目录权限预收紧未完全成功：' + r.failures.join('; '));
 }
 
@@ -375,6 +380,33 @@ function installWebContentsGuards(contents) {
 app.whenReady().then(async () => {
   // 未获单实例锁的重复实例不做任何初始化（app.quit 已在上面调用）。
   if (!singleInstanceLock) return;
+  /**
+   * `whenReady` → `createWindow()` 之间的**启动打点**（2026-11-30 W8/ST-11）。
+   *
+   * ## 为什么需要它
+   *
+   * 主进程的 `bootT0` 是 `bootstrap()` 里才置零的（`backend-supervisor.js:520`），
+   * `bootTrace('main:spawn-called')` 也在 `start()` 内 —— 于是
+   * **`whenReady` 到 `createWindow()` 这整段没有任何起点时间戳**，只有窗口的
+   * `ready-to-show` 事后可见。那段里有 240 行同步装配（require / IPC 注册 /
+   * `appBroker.start()` / `createAppHost()` / 更新服务），而 require 部分实测就有 21ms。
+   *
+   * 没有量具就只能猜，所以先补两条：
+   *   · `main:whenready` —— 这一段开始
+   *   · `main:ipc-ready` —— 这一段结束（正好在 `createWindow()` 之前）
+   *
+   * ## 口径
+   *
+   * 与 `backend-supervisor.js` 的 `writeBootTrace` **同一格式**（`[boot-phase] main:<label> t=<ms>`），
+   * 同一个环境变量门控（`SUPERTIME_BOOT_TRACE=1`），所以两份日志可以按时间顺序拼起来读。
+   * 关闭时直接返回，不在热路径上做字符串拼接。
+   */
+  const whenReadyT0 = Date.now();
+  const bootMark = (label) => {
+    if (process.env.SUPERTIME_BOOT_TRACE !== '1') return;
+    try { console.log('[boot-phase] main:' + label + ' t=' + String(Date.now() - whenReadyT0)); } catch { /* 打点不该拖垮启动 */ }
+  };
+  bootMark('whenready');
   // 默认会话只保留剪贴板写入；摄像头/麦克风/屏幕采集/定位/USB 等一律拒绝。
   // 放在建窗之前，避免首帧阶段的权限请求绕过处理器注册。
   installSessionHardening(session.defaultSession, {
@@ -513,6 +545,11 @@ app.whenReady().then(async () => {
     activateLlmProfile,
     upsertLlmProfile,
     deleteLlmProfile,
+    wechatOcr,
+    wechatImageAi,
+    directFeatureGate,
+    gateCtx,
+    appsNativeCall,
   });
   // 一行正向留痕。没有它的话，日志里只有「加载失败」这一种证据 —— 用户报障说
   // 「升不了级」时，我们无法区分「服务就绪但检查失败」与「整个模块没装进包」。
@@ -608,6 +645,9 @@ app.whenReady().then(async () => {
   });
   console.log('[apps] 应用托管已就绪 · 管道 %s', appBroker.pipePath);
 
+  // 这一段（`whenready` → `ipc-ready`）就是 ST-11 说的「240 行无打点装配」。
+  // 有了这两个读数，才知道该不该把更新服务 / 应用托管往后挪。
+  bootMark('ipc-ready');
   createWindow();
 
   // 安全守卫的端到端探针（仅 SUPERTIME_SECURITY_PROBE=1）：

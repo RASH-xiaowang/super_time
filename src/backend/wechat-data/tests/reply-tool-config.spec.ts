@@ -40,7 +40,7 @@ describe('配置快照：只回「是否已保存」，永不回读密钥', () =
     expect(config.weather).toEqual({ provider: '', access: '', apiKeySaved: false })
     expect(config.search).toEqual({ provider: '', apiKeySaved: false })
     // 可选项来自后端（前端不硬编码字面量）
-    expect(config.weatherProviders.map((option) => option.value)).toContain('open-meteo')
+    expect(config.weatherProviders.map((option) => option.value)).toContain('uapis')
     expect(config.searchProviders.map((option) => option.value)).toContain('brave')
   })
 
@@ -57,7 +57,7 @@ describe('保存：密钥落 secrets.json，config.json 不留原文', () => {
   it('保存整套配置后：config.json 无密钥、secrets.json 有密钥、快照判定就绪', () => {
     const { decrypted, root } = dataRoot()
     const saved = saveLocalToolConfig(decrypted, {
-      weatherProvider: 'open-meteo',
+      weatherProvider: 'uapis',
       weatherAccess: 'commercial',
       weatherApiKey: 'synthetic-weather',
       searchProvider: 'brave',
@@ -77,7 +77,7 @@ describe('保存：密钥落 secrets.json，config.json 不留原文', () => {
 
   it('getWechatConfig 不把回复密钥读回渲染层', () => {
     const { decrypted } = dataRoot()
-    saveLocalToolConfig(decrypted, { weatherProvider: 'open-meteo', weatherAccess: 'noncommercial', weatherApiKey: 'synthetic-weather' })
+    saveLocalToolConfig(decrypted, { weatherProvider: 'uapis', weatherAccess: 'noncommercial', weatherApiKey: 'synthetic-weather' })
     const snapshot = getConfig(decrypted)
     expect(snapshot).not.toHaveProperty('reply_weather_api_key')
     expect(snapshot).not.toHaveProperty('reply_search_api_key')
@@ -89,13 +89,9 @@ describe('保存：密钥落 secrets.json，config.json 不留原文', () => {
     const before = queryLocalTools(decrypted).items.find((item) => item.callName === 'weather')
     expect(before?.status, '未配置时应当标待配置').toBe('needs-config')
 
-    expect(saveLocalToolConfig(decrypted, { weatherProvider: 'open-meteo', weatherAccess: 'noncommercial' }).ok).toBe(true)
+    expect(saveLocalToolConfig(decrypted, { weatherProvider: 'uapis' }).ok).toBe(true)
     const after = queryLocalTools(decrypted).items.find((item) => item.callName === 'weather')
-    expect(after?.status, '非商用模式不需要 Key，配好数据源就该可用').toBe('ready')
-
-    // 非商用 → 商用但没 Key ⇒ 又回到待配置（判据不能只看 provider）
-    expect(saveLocalToolConfig(decrypted, { weatherAccess: 'commercial' }).ok).toBe(true)
-    expect(queryLocalTools(decrypted).items.find((item) => item.callName === 'weather')?.status).toBe('needs-config')
+    expect(after?.status, 'UAPI 不需要 Key，选好数据源就该可用').toBe('ready')
   })
 
   it('搜索配好服务与 Key 才就绪；只配服务仍待配置', () => {
@@ -131,7 +127,7 @@ describe('校验：非法取值拒绝，空密钥不覆盖已有', () => {
 
   it('取消数据源会同时清掉使用方式（避免选回来时立刻要求 Key）', () => {
     const { decrypted } = dataRoot()
-    saveLocalToolConfig(decrypted, { weatherProvider: 'open-meteo', weatherAccess: 'commercial' })
+    saveLocalToolConfig(decrypted, { weatherProvider: 'uapis', weatherAccess: 'commercial' })
     saveLocalToolConfig(decrypted, { weatherProvider: '' })
     const config = readLocalToolConfig(decrypted)
     expect(config.weather.provider).toBe('')

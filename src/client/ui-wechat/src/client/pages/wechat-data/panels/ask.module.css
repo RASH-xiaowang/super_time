@@ -248,7 +248,7 @@
 .chatUserBubble {
   max-width: min(72%, 480px);
   padding: 10px 14px;
-  border-radius: 16px 16px 6px 16px;
+  border-radius: var(--nm-r-xl) var(--nm-r-xl) var(--nm-r-md) var(--nm-r-xl);
   background: color-mix(in srgb, var(--nm-text-1) 8%, var(--nm-bg-card));
   border: 1px solid var(--nm-border);
   color: var(--nm-text-1);

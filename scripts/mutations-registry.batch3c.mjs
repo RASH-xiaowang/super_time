@@ -108,8 +108,12 @@ export const MUTATIONS_BATCH3C = [
   {
     id: "M322-media-window-change-not-reobserved",
     why: "渲染窗口移动后不再重新观察占位块 ⇒ 虚拟化滚到下面图片永远是占位图标（界面无报错、后端也没收到请求）—— 这正是「渐进窗口渲染到第几组」这个旧信号被换掉后必须补的那条线",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
-    from: "    for (const el of cells) ob.observe(el)",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-hook.ts",
+    // 2026-11-30 FR-5：窗口位移从「`disconnect()` + 整批 `observe()`」改成**差量**
+    // （`syncObservedSnsKeys`：只 observe 新增、unobserve 移除）。锚点跟着新形状走，
+    // 被保护的东西没变：**窗口一动就必须把新挂载的格子纳入观察**。
+    // 变异体把差量调用整个去掉 ⇒ 滚到下面图片仍是占位图。
+    from: "    syncObservedSnsKeys(ob, mediaTracked.current, cells)",
     to: "    void cells",
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-virtual.wiring.spec.ts",
   },
@@ -282,7 +286,7 @@ export const MUTATIONS_BATCH3C = [
     id: "M343-readme-panel-count-rotted",
     why: "（2026-10-13 聊天信息 D0 新增 `chats-info-rows.tsx`；随后健康完整性、远程访问、资产面板、图谱参数、问答过程、任务信息和知识库视图持续拆件，锚点跟随。2026-10-25 分析面板新增 `AnalysisReplySuggest.tsx`；2026-11-13 该组件随「分析与推荐回复分家」删除，锚点跟随；2026-10-26 问答运行视图新增 `AnswerRunView.tsx`、正文块解析新增 `answer-blocks.ts` 及样式文件，锚点跟随。）README 里那句「panels/ 下 N 个 .tsx 视图」退回旧数字 ⇒ 文档里的数字与仓库脱钩。报告 P3-19 举的正是这一例（写\"约 40 个\"、实测 94）：这类句子不是错一次，是每次拆件都对不上，所以数字要么不写、写了就得被实测钉住",
     file: "README.md",
-    from: "src/client/ui-wechat/    数据面板（panels/ 下 212 个 .tsx 视图）",
+    from: "src/client/ui-wechat/    数据面板（panels/ 下 213 个 .tsx 视图）",
     to: "src/client/ui-wechat/    数据面板（panels/ 下 185 个 .tsx 视图）",
     spec: "src/backend/tests/docs-index.spec.ts",
   },
@@ -618,7 +622,10 @@ MUTATIONS_BATCH3C.push(
     id: "M387-storage-stats-cache-sig-too-weak",
     why: "把整体缓存的签名退化成「只看文件名扫描」⇒ 数据变了但文件名没变时会把旧值端上来（缓存把「数据变了」这一维丢了，是本仓 cache-sig 那一族的经典缺陷）",
     file: "src/backend/wechat-data/src/query/storage.ts",
-    from: "    fileSigOf(path),\n    fileNamesSig(wechatBaseDir ? join(wechatBaseDir, 'msg', 'file') : ''),",
+    // 2026-11-30：`fileSigOf(path)` 换成了 `stableFileSigOf(path)`（W1：磁盘/长 TTL 缓存
+    // 不能用含 mtimeNs 的签名）。锚点跟着新形状走，被保护的东西**更强**了 ——
+    // 仍然要求「resource 库的签名必须进整体签名」，退化掉它照样会被这条变异打红。
+    from: "    stableFileSigOf(path),\n    fileNamesSig(wechatBaseDir ? join(wechatBaseDir, 'msg', 'file') : ''),",
     to: "    fileNamesSig(wechatBaseDir ? join(wechatBaseDir, 'msg', 'file') : ''),",
     spec: "src/backend/wechat-data/tests/query-yield-discipline.spec.ts",
   },
@@ -641,7 +648,7 @@ MUTATIONS_BATCH3C.push(
   {
     id: "M390-cover-batch-back-to-per-url",
     why: "把封面兜底退回「每个链接一个 RPC」⇒ 一屏 30 篇 = 30 个并发 RPC，正是现场日志里 `getArticleCover` 1221 次（占慢调用 73.6%）的根因。批量接口还在，只是没人用得到它",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-hook.ts",
     from: "          const r = await apiGetArticleCovers({ urls: batch })",
     to: "          const r = await apiGetArticleCovers({ urls: batch.slice(0, 1) })",
     spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.spec.ts",
@@ -735,7 +742,7 @@ MUTATIONS_BATCH3C.push(
   {
     id: "M401-sns-original-lane-downgraded-to-thumb",
     why: "把「只要原图」那一档悄悄改成 allowThumb=true ⇒ 本机缩略图又赢过 CDN 原图，「高清」功能看起来还在、实际永远拿不到原图。这类回归界面上完全看不出来。（2026-10-08 改锚点：取图改成先网后本后，本机两档收进 `local(allowThumb)` 闭包，锚点随之从内联调用改为 `local(false)`；2026-10-15 异步化解码后闭包与调用点都带 await）",
-    file: "src/backend/wechat-data/src/remotes/media.ts",
+    file: "src/backend/wechat-data/src/remotes/media-sns-image.ts",
     from: "  const localOriginal = await local(false)",
     to: "  const localOriginal = await local(true)",
     spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
@@ -743,7 +750,7 @@ MUTATIONS_BATCH3C.push(
   {
     id: "M402-sns-thumb-written-through-to-original-store",
     why: "让本机缩略图也写穿落盘原图缓存 ⇒ 缩略图变成永久的「高清」，此后每次进入都返回它、且因为缓存命中而**永不重抓原图**。这恰好把这次功能的目的完全反转",
-    file: "src/backend/wechat-data/src/remotes/media.ts",
+    file: "src/backend/wechat-data/src/remotes/media-sns-image.ts",
     from: "    return { url: localThumb.url, thumb: true }",
     to: "    saveOriginalFromDataUrl(decoded, options.md5, localThumb.url)\n    return { url: localThumb.url, thumb: true }",
     spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
@@ -764,14 +771,6 @@ MUTATIONS_BATCH3C.push(
     from: "export function saveOriginal(\n  decodedDir: string,\n  md5: string,\n  bytes: Uint8Array,\n  options: OriginalSaveOptions = {},\n): string | null {\n  const key = (md5 || '').trim().toLowerCase()\n  if (!decodedDir || !MD5_RE.test(key)) return null",
     to: "export function saveOriginal(\n  decodedDir: string,\n  md5: string,\n  bytes: Uint8Array,\n  options: OriginalSaveOptions = {},\n): string | null {\n  const key = (md5 || '').trim().toLowerCase()",
     spec: "src/backend/wechat-data/tests/sns-media-store.spec.ts",
-  },
-  {
-    id: "M405-sns-frontend-cache-drops-want-original",
-    why: "前端取缓存时不传 wantOriginal ⇒ 老版本存下来的缩略图条目被当命中直接贴上去，且被标进「已取过」⇒ 原图再也不会去取。前端这一半是整个功能闭环的最后一环，去掉它等于功能静默失效",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
-    from: "snsMediaCacheGet(it.key, true)",
-    to: "snsMediaCacheGet(it.key)",
-    spec: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.spec.ts",
   },
   {
     id: "M406-sns-frontend-cache-eviction-bypassed",
@@ -810,7 +809,7 @@ MUTATIONS_BATCH3C.push(
   {
     id: "M410-sns-local-archive-bypassed",
     why: "跳过 `<数据根>/moments-media` 长期归档，直接走 CDN/本机 ⇒ 换密钥清空解码缓存或断网后，明明已经落盘的原图不再被使用；用户要求「CDN 原图落盘后保留、下次先用本地」，这一步删掉等于把长期归档变成只写不读",
-    file: "src/backend/wechat-data/src/remotes/media.ts",
+    file: "src/backend/wechat-data/src/remotes/media-sns-image.ts",
     from: "  const archived = lookupArchivedOriginal(decoded, options.md5)",
     to: "  const archived = null",
     spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
@@ -819,17 +818,9 @@ MUTATIONS_BATCH3C.push(
   {
     id: "M411-sns-frontend-ignores-offline-signal",
     why: "界面不再把网络状态告诉后端（恒传 offline=false）⇒ **断网时也会去出网**，于是每一次取图都要等一个注定失败的请求 + 超时；而 CDN 一失败又回落本地，于是用户感到的是「图片出不来而且很慢」。真实病因（断网）被完全掩盖",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-spec.ts",
     from: "    ...snsImageMetadata(source),\n    offline,\n  }\n}",
     to: "    ...snsImageMetadata(source),\n    offline: false,\n  }\n}",
-    spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
-  },
-  {
-    id: "M412-sns-frontend-local-first-restore-removed",
-    why: "去掉进面板时的 IndexedDB 原图批量恢复（不论有网/无网都该先本地） ⇒ 明明已解密过的图仍要逐张走 RPC/后端；用户要求「先用本地显示，然后再使用 CDN」，这一步删掉等于本地优先只剩单张路径，滚动时仍然是一屏一屏等后端",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
-    from: "    void snsMediaCacheGetMany(keys, true).then((cached) => {",
-    to: "    void Promise.resolve({}).then((cached) => {",
     spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
   },
   // ── 2026-10-08 阶段 0：渲染层 console 进诊断日志 M413–M416 ──

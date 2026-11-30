@@ -178,7 +178,20 @@ function ensureShardCacheHydrated (dec: string): void {
   shardCacheHydratedFor = dec
   try {
     const loaded = loadInsightsShardCache<InsightsShardAgg>(insightsShardCachePath(dec))
-    for (const [key, entry] of loaded) insightsShardCache.set(key, { sig: entry.sig, agg: entry.agg })
+    for (const [key, entry] of loaded) {
+      // 只装**当前键格式**的条目（`分片路径#账号`，两段、不含 `|`）。
+      //
+      // 为什么要过滤：旧格式键是 `分片#账号#contactSig|sessionSig`，而签名每次启动
+      // 都会变 ⇒ 这些条目**永远命中不了**，但只要它们被灌进内存，就会占着
+      // `INSIGHTS_SHARD_CACHE_MAX` 的 64 个位置、并在 `persistShardCacheIfDirty`
+      // 里被原样写回磁盘 —— 于是真条目永远挤不进去（实测：一次冷跑后 64 条里
+      // 仍有 54 条是旧格式死条目）。
+      //
+      // 丢弃是安全的：`loadInsightsShardCache` 的注释已经写明「不信任文件内容，
+      // 过期条目只会变成未命中」。这里只是把「未命中」提前到装载阶段，顺便腾位置。
+      if (!isCurrentShardKey(key)) continue
+      insightsShardCache.set(key, { sig: entry.sig, agg: entry.agg })
+    }
     while (insightsShardCache.size > INSIGHTS_SHARD_CACHE_MAX) {
       const oldest = insightsShardCache.keys().next().value
       if (oldest === undefined) break
@@ -233,8 +246,49 @@ function postProcessInsights (hourDist: number[], dayCounts: Map<number, number>
 }
 
 /** 分片缓存的键：talker 名来自 contact.db + session.db，它们变了就必须换键。 */
-function shardCacheKey (file: string, self: string, dec: string): string {
-  return file + '#' + self + '#' + fileSigOf(join(dec, 'contact', 'contact.db')) + '|' + fileSigOf(join(dec, 'session', 'session.db'))
+/**
+ * 分片缓存的键。
+ *
+ * ## 为什么键里**只**放分片自己（2026-11-30 修正）
+ *
+ * 原实现是 `file + '#' + self + '#' + sig(contact.db) + '|' + sig(session.db)`。
+ * 那两个库签名**不参与正确性校验** —— 命中与否由 `applyCachedShard` 里的
+ * `hit.sig !== sig` 逐字比对，而那个 `sig` 是 `fileSigOf(sh.file)`（分片自己的
+ * 变更计数器）。库签名只起「让 key 变」的作用。
+ *
+ * 后果是实测出来的（`.tmp/perf/measure-insights-shardkey.mjs`）：
+ * `session.db` 每次启动 WAL checkpoint 都会改变更计数器 ⇒ 整批键不匹配 ⇒
+ * 磁盘上 64 条分片缓存（7 个不同签名尾）**一条都命中不了**，冷启动 0% 命中，
+ * 重算 13 个分片 / 1,027 张 `Msg_` 表 ≈ **886ms**。
+ *
+ * 而「库变了就要重算」这层保护**没有丢**：`queryOverviewInsights` 的整份缓存
+ * `sig` 仍然逐项包含 contact / session / sns / favorite / emoticon / hardlink /
+ * message_resource（见上方 `sig` 数组），任何一个变了整份缓存就失效、往下走到
+ * 分片层，那时再用分片自己的 `fileSigOf` 判断该片要不要重算。
+ *
+ * @param file - 分片 db 的绝对路径。
+ * @param self - 登录账号（同一条分片对不同账号的 `sent` 不同，必须区分）。
+ */
+function shardCacheKey (file: string, self: string): string {
+  return file + '#' + self
+}
+
+/**
+ * 判断一个键是不是**当前格式**（`分片路径#账号`）。
+ *
+ * 与 {@link shardCacheKey} 必须成对维护 —— 放在一起就是为了让格式只有一个定义点。
+ * 用来在装载磁盘缓存时丢掉旧格式的死条目（详见 `ensureShardCacheHydrated`）。
+ *
+ * 判据刻意宽松（只管「几段、有没有 `|`」），因为 Windows 路径里含有 `:` 和 `\`，
+ * 按字符集校验反而容易误杀；真正的正确性由 `applyCachedShard` 的 sig 比对兜住。
+ *
+ * @param key - 磁盘缓存里的键。
+ */
+function isCurrentShardKey (key: string): boolean {
+  if (key.includes('|')) return false
+  // 分片路径 + '#' + 账号 ⇒ 恰好一个 '#'。
+  const parts = key.split('#')
+  return parts.length === 2 && parts[0] !== '' && parts[1] !== ''
 }
 
 /** 拍快照（map/数组都复制一份）。 */
@@ -408,7 +462,9 @@ async function computeOverviewInsights(decryptedDir: string, self = ''): Promise
     // 不透明地"跑完再说"就是「某块一直转圈」的那笔账（：
     // 世界板块自身 13ms，排在 15 秒的词云后面等到 17,008ms）。
     await yieldToLoop()
-    const shardKey = shardCacheKey(sh.file, self, dec)
+    // 键只含「分片 + 账号」：库级变化由 `queryOverviewInsights` 的整份 sig 拦住，
+    // 分片级变化由下面这行 `fileSigOf(sh.file)` 拦住（见 `shardCacheKey` 的说明）。
+    const shardKey = shardCacheKey(sh.file, self)
     const shardSig = fileSigOf(sh.file)
     const hitBounds = applyCachedShard(shardKey, shardSig, t, { minDay, maxDay, lastActive }, talkerDays)
     if (hitBounds) {

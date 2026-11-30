@@ -56,6 +56,8 @@ const TASK_A: TaskInfo = {
   photoLimit: 3,
   textLimit: 0,
   mentionMeOnly: true,
+  greetingEnabled: false,
+  greetingText: '',
   triggerMethod: 'webhook',
   triggerConfig: {},
   triggerSecretSet: {},
@@ -83,6 +85,9 @@ const TASK_B: TaskInfo = {
   photoLimit: 1,
   textLimit: 0,
   mentionMeOnly: false,
+  // 任务 B 打开问候：夹具里留一条真的会写字的面板，CSS 里那一段才被渲染到。
+  greetingEnabled: true,
+  greetingText: '您好，已收到您的消息，稍后回复。',
   triggerMethod: 'webhook',
   triggerConfig: {
     url: 'https://example.com/supertime/callback',
@@ -116,6 +121,8 @@ const TASK_BAZHUAYU: TaskInfo = {
   photoLimit: 0,
   textLimit: 0,
   mentionMeOnly: false,
+  greetingEnabled: false,
+  greetingText: '',
   triggerMethod: 'bazhuayu',
   triggerConfig: {
     flowId: '6ad859ccee2df270d53fc6e5',
@@ -148,6 +155,8 @@ const TASK_UNKNOWN: TaskInfo = {
   photoLimit: 0,
   textLimit: 0,
   mentionMeOnly: false,
+  greetingEnabled: false,
+  greetingText: '',
   triggerMethod: 'gone-vendor',
   triggerConfig: { legacy: 'x' },
   triggerSecretSet: {},

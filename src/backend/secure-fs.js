@@ -239,6 +239,15 @@ function restrictWechatState(paths = {}, deps = {}) {
     for (const name of SENSITIVE_FILES) {
       const f = path.join(dir, name);
       if (!existsSync(f)) continue;
+      // 2026-11-30 W8/ST-4：**这里刻意不加 locked 短路**。
+      //
+      // 试过 `isFileAclLocked(f)` 读一次再决定是否重写，实测反而更慢：
+      // 本机 4 个敏感文件「读一次」= **62.1ms**，「直接重写」= 59.8ms ——
+      // `icacls <file>` 读回要两次子进程（取值 + 解析），而 `/inheritance:r /grant:r`
+      // 一次就够。所以短路在这里是负收益（−2.3ms/轮），不做。
+      //
+      // 真正该削的是「启动路径上跑两遍」（`main.js` 模块顶层 + `backend-supervisor.js`），
+      // 那省的是整整一轮 63ms；见 `main.js` 那段注释。
       const rf = restrictFileFn(f);
       if (!rf.ok && rf.detail !== 'missing') failures.push(`${f}: ${rf.detail}`);
     }

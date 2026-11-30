@@ -146,7 +146,9 @@ describe('导航项：文件是「知识库」下的可路由隐藏项（侧栏�
     // v41 adds exactly one desktop Agent entry; kbfiles itself remains hidden.
     // 2026-11-24：「本地工具」是另一个桌面可见入口（16 → 17），kbfiles 仍是 hidden。
     // 2026-11-24（续）：「应用托管」也是桌面可见入口（17 → 18），kbfiles 仍是 hidden。
-    expect(renderedInGroups.length, '侧栏入口数变了 —— 文件是段条内的视图，不该改变这个数').toBe(18)
+    // 2026-11-29：「定时任务」是新的可见入口（18 → 19），kbfiles 仍然是 hidden ——
+    // 这一条要守的从来是「文件页签不许挤进侧栏」，不是某个历史数字。
+    expect(renderedInGroups.length, '侧栏入口数变了 —— 文件是段条内的视图，不该改变这个数').toBe(19)
   })
 
   it('与 kb / knowledge 同在「联系人与社交」组（同源数据同组）', () => {

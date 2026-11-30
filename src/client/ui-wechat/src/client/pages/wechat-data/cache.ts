@@ -17,7 +17,9 @@ import { forgetAllImages } from './image-cache.ts'
  * (see the 'dsh-wechat-data-updated' DOM event).
  */
 const SNAPSHOT_TTL_MS = 30_000
-const _snapshotCache = new Map<string, { value: unknown; ts: number; generation: number }>()
+const _snapshotCache = new Map<string, { value: unknown; ts: number; generation: number; bytes: number }>()
+/** 当前常驻字符数记账（`snapshotSet` 写入加、淘汰减）。 */
+let _snapshotBytes = 0
 const _snapshotListeners = new Map<string, Set<() => void>>()
 /**
  * 「数据变了」的世代编号。0 = 从未失效；每次全局失效加一。
@@ -43,9 +45,15 @@ const STALE_SERVE_CEILING_MS = 5 * 60_000
 export function snapshotHit(key: string): unknown {
   const hit = _snapshotCache.get(key)
   if (hit === undefined) return undefined
-  if (Date.now() - hit.ts < SNAPSHOT_TTL_MS) return hit.value
+  if (Date.now() - hit.ts < SNAPSHOT_TTL_MS) {
+    // 命中即「最近使用」：删了重插到队尾，否则淘汰退化成 FIFO（用户一直在看的那条
+    // 会被「写进去就没人碰」的条目挤掉）。与 `image-cache.ts:94-97` 同一个口径。
+    _snapshotCache.delete(key)
+    _snapshotCache.set(key, hit)
+    return hit.value
+  }
   // 过期即释放：否则整份快照会被这个模块级 Map 一直持有到渲染进程结束。
-  _snapshotCache.delete(key)
+  _snapshotDrop(key)
   return undefined
 }
 
@@ -56,15 +64,65 @@ export function snapshotHit(key: string): unknown {
  */
 const SNAPSHOT_CACHE_MAX = 60
 
-/** 写入快照缓存；超出上限时按插入顺序淘汰最旧的键。 */
-export function snapshotSet(key: string, value: unknown): void {
+/**
+ * 快照缓存的**字符**预算（2026-11-30 W10/MM-7）。
+ *
+ * 为什么光有条数不够：`SNAPSHOT_CACHE_MAX = 60` 只管「最多 60 条」，
+ * 而单条的大小差两个数量级 —— 60 条 50 消息的会话快照约 0.4MB，
+ * 但 `kb:graph` 那种全量图快照单条就 1.5MB（`cache.ts` 的渲染缓存同量级）。
+ * 最坏 **60 × 1.5MB ≈ 90MB** 常驻，且只在读时才因 `STALE_SERVE_CEILING_MS` 丢掉。
+ *
+ * 24MB 的依据：本仓 `image-cache.ts` 用 48MB（图片是主要消费者），
+ * 快照是「可随时丢弃、丢了只多一次取数」的纯数据，给一半足够覆盖
+ * 「三四个面板 × 各自两三种筛选」的常见工作集。
+ */
+const SNAPSHOT_CACHE_MAX_BYTES = 24 * 1024 * 1024
+
+/** 丢掉一条并同步扣减字节记账（所有删除都必须走这里，否则记账会漂）。 */
+function _snapshotDrop(key: string): void {
+  const entry = _snapshotCache.get(key)
+  if (entry === undefined) return
   _snapshotCache.delete(key)
-  while (_snapshotCache.size >= SNAPSHOT_CACHE_MAX) {
-    const oldest = _snapshotCache.keys().next()
-    if (oldest.done) break
-    _snapshotCache.delete(oldest.value)
+  _snapshotBytes -= entry.bytes
+  if (_snapshotBytes < 0) _snapshotBytes = 0
+}
+
+/**
+ * 估算一条快照的常驻大小。
+ *
+ * 用 `JSON.stringify(...).length` 而不是递归数节点：快照是**纯 JSON 可序列化**的数据
+ * （它们本来就要过 IPC，worker 的 `postMessage` 也是结构化克隆），
+ * 序列化长度已经能反映数量级，而递归遍历 60 条大对象本身就要几十毫秒。
+ * 序列化失败（含循环引用）时返回 0 —— 那就只受条数上限约束，不会误删。
+ */
+function _snapshotSizeOf(value: unknown): number {
+  try {
+    return JSON.stringify(value)?.length ?? 0
+  } catch {
+    return 0
   }
-  _snapshotCache.set(key, { value, ts: Date.now(), generation: snapshotGeneration })
+}
+
+/** 写入快照缓存；超出条数或字节预算时，从队首（最久未用）开始淘汰。 */
+export function snapshotSet(key: string, value: unknown): void {
+  const bytes = _snapshotSizeOf(value)
+  // 单条就超预算 ⇒ 不缓存。否则「写进去立刻被自己挤掉」会白白序列化一次，
+  // 还会把别的好条目一起带走。
+  if (bytes > SNAPSHOT_CACHE_MAX_BYTES) return
+  _snapshotDrop(key)
+  _snapshotCache.set(key, { value, ts: Date.now(), generation: snapshotGeneration, bytes })
+  _snapshotBytes += bytes
+  // 条数与字节共用同一个 LRU 队列（Map 插入序），超哪个都从队首开始淘汰。
+  while ((_snapshotCache.size > SNAPSHOT_CACHE_MAX || _snapshotBytes > SNAPSHOT_CACHE_MAX_BYTES) && _snapshotCache.size > 0) {
+    const oldest = _snapshotCache.keys().next()
+    if (oldest.done === true) break
+    _snapshotDrop(oldest.value)
+  }
+}
+
+/** 当前快照缓存的占用（给诊断/测试看；生产不依赖它）。 */
+export function snapshotCacheUsage(): { entries: number; chars: number; maxEntries: number; maxChars: number } {
+  return { entries: _snapshotCache.size, chars: _snapshotBytes, maxEntries: SNAPSHOT_CACHE_MAX, maxChars: SNAPSHOT_CACHE_MAX_BYTES }
 }
 
 /**
@@ -81,7 +139,7 @@ export function cachedGet<T>(key: string, fetcher: () => Promise<T>): Promise<T>
     const ageMs = Date.now() - hit.ts
     if (ageMs > STALE_SERVE_CEILING_MS) {
       // 旧到不该再画的值：当作没有（下一次读会真的回源），顺带把它从内存里丢掉
-      _snapshotCache.delete(key)
+      _snapshotDrop(key)
     } else if (ageMs < SNAPSHOT_TTL_MS && hit.generation === snapshotGeneration) {
       // H3：命中路径也过 timedFetch —— 这条**刻意**量的是「取快照」而不是「取数」：
       // 它应当接近 0ms，一旦打印出来就说明主线程被别的东西占着（同步 SQLite / 长任务），
@@ -147,7 +205,7 @@ export function invalidateSnapshotCache(): void {
   snapshotGeneration += 1
   const now = Date.now()
   for (const [k, v] of [..._snapshotCache.entries()]) {
-    if (now - v.ts > STALE_SERVE_CEILING_MS) _snapshotCache.delete(k)
+    if (now - v.ts > STALE_SERVE_CEILING_MS) _snapshotDrop(k)
   }
   for (const set of _snapshotListeners.values()) for (const fn of set) { try { fn() } catch { /* ignore */ } }
 }
@@ -161,7 +219,7 @@ export function invalidateSnapshotCache(): void {
  * @param key - 快照键（与 `cachedGet` / `snapshotSet` 用同一个）。
  */
 export function snapshotDelete(key: string): void {
-  _snapshotCache.delete(key)
+  _snapshotDrop(key)
   for (const fn of _snapshotListeners.get(key) ?? []) { try { fn() } catch { /* ignore */ } }
 }
 
@@ -174,6 +232,7 @@ export function snapshotDelete(key: string): void {
  */
 export function clearSnapshotCache(): void {
   _snapshotCache.clear()
+  _snapshotBytes = 0
   snapshotGeneration += 1
   for (const set of _snapshotListeners.values()) for (const fn of set) { try { fn() } catch { /* ignore */ } }
 }
@@ -589,7 +648,7 @@ export function invalidateAndNotify(prefix: string | readonly string[]): void {
   }
   // ② 内存快照层：命中前缀的条目丢掉（下次读回源）。
   for (const k of [..._snapshotCache.keys()]) {
-    if (inScope(k, prefixes)) _snapshotCache.delete(k)
+    if (inScope(k, prefixes)) _snapshotDrop(k)
   }
   // ③ 通知：订阅者按**键**注册，所以要看的是监听表而不是快照表 ——
   //    有的键只存在于持久层（`cachedFetch` 那一族），面板照样订阅着它。

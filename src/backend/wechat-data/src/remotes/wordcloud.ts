@@ -5,7 +5,8 @@
  * 机制：类里保留 @Remote 装饰器与签名（协议层按名字枚举），方法体一行转发；
  * 处理器体在这里，依赖由 `rc` 显式给出。
  */
-import { queryWordCloud, WordCloudOptions, WordCloudResult } from '../query/wordcloud.ts'
+import { queryWordCloud } from '../query/wordcloud.ts'
+import type { WordCloudOptions, WordCloudResult } from '../query/wordcloud.ts'
 
 export interface createWordcloudRemotesInputs {
   dirs: () => { decrypted: string; decoded: string }

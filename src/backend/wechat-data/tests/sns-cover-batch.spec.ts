@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveSnsVideoCoverDataUrl, resolveSnsVideoCoverDataUrls, resolveSnsVideoCoverDataUrlsAsync, snsVideoIndexForTest } from '../src/query/sns-video.ts'
+import { readModuleSources } from './helpers/module-source.ts'
 
 const scratch: string[] = []
 afterEach(() => {
@@ -149,8 +150,8 @@ function sliceBatchFn(src: string): string {
 
 /** 后端批处理路径的接线守卫。源码守卫在本仓是有先例的（`vector-build-read.spec.ts` 就用它钉「函数体内不许再出现 `.all()`」）。 */
 function mediaSrc(): string {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  return require('node:fs').readFileSync(new URL('../src/remotes/media.ts', import.meta.url), 'utf8') as string
+  // 媒体域已按 M21 拆成 media-*.ts 一族；批量封面在 media-sns-cover.ts，所以读整族。
+  return readModuleSources(new URL('../src/remotes', import.meta.url).pathname.slice(1), 'media.ts')
 }
 
 describe('W2-5.6 后端批处理路径接线', () => {

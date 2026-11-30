@@ -1,40 +1,23 @@
-import type { UnifiedSearchResourceDomain, UnifiedSearchSnapshot } from '../types.ts';
-import { type SearchControl } from './search.ts';
 /**
- * 内容域工具的过滤/排序选项（全局搜索面板不传 ⇒ 行为与旧版一致）。
+ * Unified search across local WeChat data domains: messages (index), contacts,
+ * moments, favorites, files, and records. Every domain is best-effort and
+ * returns its own typed hit shape; one failed domain never blocks the others.
  *
- * `domains` 是工具路径的开关：只有显式指定时，空查询才会去列「最近的资源」；
- * 不指定时保持旧语义（空查询直接返回空快照，不把 LIKE '%%' 扫全库）。
+ * 每个域的连接都经 `withDb` 打开 —— catch 分支只负责降级成空结果，
+ * 句柄由 `withDb` 的 finally 关掉（P0-1：原先 catch 拿不到 try 内的 `const db`，
+ * 一次查询抛错就永久泄漏一个 SQLite 句柄）。
+ *
+ * 2026-11-29 按域拆成四份（M21 单文件上限 1000）：本文件只剩**总控**
+ * （范围预处理、域循环、快照收尾）。域实现分别在
+ * `unified-search-shared/social/assets.ts`，下面 `export *` 原样转发 ⇒
+ * 所有既有 import 点一行都不用改。
  */
-export interface UnifiedSearchOptions {
-    from?: string;
-    to?: string;
-    username?: string;
-    /** 只运行这些资源域；提供后允许空查询 = 最近条目。 */
-    domains?: ReadonlyArray<UnifiedSearchResourceDomain>;
-    /** 缺库/缺表时写入 domainErrors（工具路径要区分「缺库」与「确实没有」）。 */
-    reportMissing?: boolean;
-    /** 时间排序：recent = 最新在前（默认），oldest = 最早在前。 */
-    order?: 'recent' | 'oldest';
-    /** 记录类型过滤（`revokes` 走 `queryRecords` 的撤回域）。 */
-    recordKind?: 'all' | 'transfers' | 'redpackets' | 'revokes';
-    /** 收支方向；只有转账/红包能判定。 */
-    direction?: 'all' | 'in' | 'out';
-    /** 金额区间（分，含边界）；仅转账/红包，未知金额的行不满足区间。 */
-    minAmountCents?: number;
-    maxAmountCents?: number;
-    /** 收藏类型过滤（未知类型归 other）。 */
-    favoriteType?: 'all' | 'text' | 'image' | 'video' | 'file' | 'link' | 'other';
-    /** 文件大类过滤。 */
-    fileCategory?: 'all' | 'file' | 'image' | 'video';
-    /** 文件排序：recent = 修改时间倒序，size = 体积倒序。 */
-    fileOrder?: 'recent' | 'size';
-    /** 文件体积区间（字节，含边界）。 */
-    minSize?: number;
-    maxSize?: number;
-    /** 从消息分片解析支付卡片金额（仅工具路径开启）。 */
-    resolveRecordMoney?: boolean;
-}
+import type { UnifiedSearchSnapshot } from '../types.ts';
+import { type SearchControl } from './search.ts';
+import type { UnifiedSearchOptions } from './unified-search-shared.ts';
+export * from './unified-search-shared.ts';
+export { searchFavorites, searchMoments } from './unified-search-social.ts';
+export { searchFiles, searchRecords } from './unified-search-assets.ts';
 /**
  * Run the unified local search synchronously for existing query/tool callers.
  * @param decryptedDir - decrypted data root.

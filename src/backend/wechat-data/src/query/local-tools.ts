@@ -106,6 +106,8 @@ const CATEGORY_LABELS: Readonly<Record<string, string>> = {
 /** 回复工具的中文名与出网属性。 */
 const REPLY_META: Readonly<Record<string, { label: string; summary: string; online: boolean }>> = {
   weather: { label: '天气查询', summary: '查目标消息里那座城市的当前天气或未来 7 天预报。', online: true },
+  hotboard: { label: '热榜', summary: '查微博、知乎、抖音等平台的当前热榜前几条。', online: true },
+  holiday: { label: '节假日与农历', summary: '查某一天是否法定休假、调休上班，以及农历和节气。', online: true },
   search_web: { label: '网页搜索', summary: '只用目标消息里的公共关键词搜索公开网页。', online: true },
   current_datetime: { label: '日期时间', summary: '当前日期、星期、时区，或相对今天偏移若干天。', online: false },
   resolve_date: { label: '相对日期', summary: '把消息里的今天、明天、下周几换成具体日期和星期。', online: false },
@@ -257,15 +259,12 @@ function retrievalItems(overrides: ReadonlyMap<string, ToolOverrideRecord>): Loc
 
 /** 回复工具的就绪状态（按已保存的配置判定）。 */
 function replyStatus(name: string, cfg: ReplyToolsConfig): { status: 'ready' | 'needs-config'; note?: string } {
-  if (name === 'weather') {
-    if (cfg.weatherProvider !== 'open-meteo') {
-      return { status: 'needs-config', note: '未选择天气数据源：点本卡「配置」选 Open-Meteo。' }
-    }
-    if (cfg.weatherAccess !== 'noncommercial' && cfg.weatherAccess !== 'commercial') {
-      return { status: 'needs-config', note: '未选择天气使用方式（非商用 / 商用）：点本卡「配置」选择。' }
-    }
-    if (cfg.weatherAccess === 'commercial' && cfg.weatherApiKey === '') {
-      return { status: 'needs-config', note: '商用模式需要 Open-Meteo API Key：点本卡「配置」填写。' }
+  if (name === 'weather' || name === 'hotboard' || name === 'holiday') {
+    if (cfg.weatherProvider !== 'uapis') {
+      const note = name === 'weather'
+        ? '未选择天气数据源：点本卡「配置」选 UAPI。热榜和节假日也用这一项。'
+        : '未启用 UAPI：点「天气查询」的配置，选择 UAPI。'
+      return { status: 'needs-config', note }
     }
     return { status: 'ready' }
   }

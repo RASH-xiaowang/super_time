@@ -92,6 +92,8 @@ import { MUTATIONS_BATCH3ZB } from './mutations-registry.batch3zb.mjs'
 import { MUTATIONS_BATCH3ZC } from './mutations-registry.batch3zc.mjs'
 import { MUTATIONS_BATCH3ZD } from './mutations-registry.batch3zd.mjs'
 import { MUTATIONS_BATCH3ZE } from './mutations-registry.batch3ze.mjs'
+import { MUTATIONS_BATCH3ZF } from './mutations-registry.batch3zf.mjs'
+import { MUTATIONS_BATCH3ZG } from './mutations-registry.batch3zg.mjs'
 
 /**
  * 变异清单（第一、二批）。全表在文件末尾的 `MUTATIONS`。
@@ -256,7 +258,8 @@ const MUTATIONS_BATCH12 = [
     // 2026-11-16（AI 回复记录重新生成 / 专用清理 +2 → 236）：第二十二次跟。
     // 2026-11-18（AI 回复过程留痕 `getChatAiReplyTrace` → 237）：第二十三次跟。
     // 2026-11-18（移除本地 ONNX 决策模型、改为 LLM 消息分析：8 → 1 → 230）：第二十四次跟。
-    from: '236 个 Remote 方法）',
+    // 2026-11-29（定时任务 +4、客户画像 +2 → 242）：第二十五次跟。
+    from: '242 个 Remote 方法）',
     to: '158 个 Remote 方法）',
     spec: 'src/client/ui-wechat/src/client/pages/wechat-data/panels/docs-consistency.wiring.spec.ts',
   },
@@ -265,8 +268,8 @@ const MUTATIONS_BATCH12 = [
     why: '把主容器头注的页签数改回旧的 32 —— 「导航计数以 nav-config 为真源」必须发现',
     file: 'src/client/ui-wechat/src/client/pages/wechat-data/WechatDataPanel.tsx',
     // 2026-10-19（任务信息页签 +1 → 39）、2026-10-30（新增页签 → 41）；
-    // 退役一个可见入口后（→ 40）：锚点跟着真源走。
-    from: '可路由页签共 **42**（其余 23 项',
+    // 退役一个可见入口后（→ 40）；2026-11-29 定时任务页签落地（→ 43）：锚点跟着真源走。
+    from: '可路由页签共 **43**（其余 23 项',
     to: '可路由页签共 **32**（其余 23 项',
     spec: 'src/client/ui-wechat/src/client/pages/wechat-data/panels/docs-consistency.wiring.spec.ts',
   },
@@ -286,23 +289,6 @@ const MUTATIONS_BATCH12 = [
     to: '共 6 组**合并视图',
     spec: 'src/client/ui-wechat/src/client/pages/wechat-data/panels/merged-sections.wiring.spec.ts',
   },
-  {
-    id: 'M22-group-announcement-coverage-removed',
-    why: '删掉群公告空态里的覆盖率说明 —— 只写「暂无群公告」会让人以为数据丢了',
-    file: 'src/client/ui-wechat/src/client/pages/wechat-data/panels/GroupInsights.tsx',
-    from: '本机实测约六分之一的群有公告',
-    to: '多数群没有公告',
-    spec: 'src/client/ui-wechat/src/client/pages/wechat-data/panels/consistency-r7.wiring.spec.ts',
-  },
-  {
-    id: 'M23-emoticon-attribution-removed',
-    why: '把表情包空态的归因换回一句「暂无数据」—— 空态必须说明数据来自哪里',
-    file: 'src/client/ui-wechat/src/client/pages/wechat-data/panels/Emoticons.tsx',
-    from: '表情包来自微信「表情商店」的本地缓存',
-    to: '暂无数据',
-    spec: 'src/client/ui-wechat/src/client/pages/wechat-data/panels/consistency-r7.wiring.spec.ts',
-  },
- // 2026-11-18：锚点跟随「分析与推荐回复合并成一个面板、入口合成一条『回复助手』」更新。
   {
     id: 'M27-analysis-toggle-not-wired',
     why: '「回复助手」入口的 onClick 变成空操作（不再 toggle `analysisPaneOpen`）—— 按钮在、点了没反应，必须发现',
@@ -950,8 +936,11 @@ const MUTATIONS_BATCH12 = [
     id: "M115-storage-stops-yielding-per-large-file",
     why: "每条大文件的让出关掉：resolveFileTitle 会逐个消息分片开库找消息，100 条 × 全部分片就是几百次同步开库",
     file: "src/backend/wechat-data/src/query/storage.ts",
-    from: "      await yieldToLoop()\n      const packedName = parsePackedName(r.p ?? null)",
-    to: "      const packedName = parsePackedName(r.p ?? null)",
+    // 2026-11-30：`packedName` 已提到循环前（只为缺 packed_name 的条目建文件名索引），
+    // 循环体里不再是 `parsePackedName` 而是查表 —— 锚点跟着换成改后的形状，
+    // 被保护的东西没变：这个 `await yieldToLoop()` 仍然是「每条大文件让出一次」。
+    from: "      await yieldToLoop()\n      const packedName = packedNames.get(r.s) ?? ''",
+    to: "      const packedName = packedNames.get(r.s) ?? ''",
     spec: "src/backend/wechat-data/tests/query-yield-discipline.spec.ts",
   },
   {
@@ -973,7 +962,7 @@ const MUTATIONS_BATCH12 = [
 ]
 
 /** 全表：一、二批在前，第三批由旁边两份文件拼进来（跑手只看这一个名字）。 */
-export const MUTATIONS = [...MUTATIONS_BATCH12, ...MUTATIONS_BATCH3, ...MUTATIONS_BATCH3B, ...MUTATIONS_BATCH3C, ...MUTATIONS_BATCH3D, ...MUTATIONS_BATCH3H, ...MUTATIONS_BATCH3I, ...MUTATIONS_BATCH3J, ...MUTATIONS_BATCH3K, ...MUTATIONS_BATCH3L, ...MUTATIONS_BATCH3M, ...MUTATIONS_BATCH3N, ...MUTATIONS_BATCH3O, ...MUTATIONS_BATCH3P, ...MUTATIONS_BATCH3Q, ...MUTATIONS_BATCH3R, ...MUTATIONS_BATCH3S, ...MUTATIONS_BATCH3T, ...MUTATIONS_BATCH3U, ...MUTATIONS_BATCH3V, ...MUTATIONS_BATCH3W, ...MUTATIONS_BATCH3X, ...MUTATIONS_BATCH3Y, ...MUTATIONS_BATCH3Z, ...MUTATIONS_BATCH3ZA, ...MUTATIONS_BATCH3ZB, ...MUTATIONS_BATCH3ZC, ...MUTATIONS_BATCH3ZD, ...MUTATIONS_BATCH3ZE]
+export const MUTATIONS = [...MUTATIONS_BATCH12, ...MUTATIONS_BATCH3, ...MUTATIONS_BATCH3B, ...MUTATIONS_BATCH3C, ...MUTATIONS_BATCH3D, ...MUTATIONS_BATCH3H, ...MUTATIONS_BATCH3I, ...MUTATIONS_BATCH3J, ...MUTATIONS_BATCH3K, ...MUTATIONS_BATCH3L, ...MUTATIONS_BATCH3M, ...MUTATIONS_BATCH3N, ...MUTATIONS_BATCH3O, ...MUTATIONS_BATCH3P, ...MUTATIONS_BATCH3Q, ...MUTATIONS_BATCH3R, ...MUTATIONS_BATCH3S, ...MUTATIONS_BATCH3T, ...MUTATIONS_BATCH3U, ...MUTATIONS_BATCH3V, ...MUTATIONS_BATCH3W, ...MUTATIONS_BATCH3X, ...MUTATIONS_BATCH3Y, ...MUTATIONS_BATCH3Z, ...MUTATIONS_BATCH3ZA, ...MUTATIONS_BATCH3ZB, ...MUTATIONS_BATCH3ZC, ...MUTATIONS_BATCH3ZD, ...MUTATIONS_BATCH3ZE, ...MUTATIONS_BATCH3ZF, ...MUTATIONS_BATCH3ZG]
 
 /** 全量条数唯一来源：门禁文案与预算不要再各自抄一个会腐坏的数字。 */
 export const MUTATION_COUNT = MUTATIONS.length

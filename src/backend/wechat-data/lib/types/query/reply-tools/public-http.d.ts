@@ -9,6 +9,7 @@ export declare function abortableReply<T>(work: Promise<T>, signal: AbortSignal)
 export declare function resolveReplyPublicUrl(raw: string, resolve?: ReplyLookup): Promise<{
     url: URL;
     address: PublicAddress;
+    addresses: PublicAddress[];
 }>;
 export declare function readReplyPublicHttps(raw: string, options: {
     signal: AbortSignal;

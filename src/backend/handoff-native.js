@@ -254,6 +254,22 @@ function diagHandlers(deps, getParent) {
   };
 }
 
+/** 网页交接上的微信 OCR 与图片识别。识别在这台电脑的主进程里跑。 */
+function visionHandlers(deps) {
+  const run = async (feature, service, source) => {
+    const denied = typeof deps.directFeatureGate === 'function'
+      ? deps.directFeatureGate(deps.gateCtx, feature)
+      : null;
+    if (denied) throw new Error(denied.error?.message || '未授权');
+    if (!service || typeof service.recognize !== 'function') throw new Error('图片识别服务未初始化');
+    return service.recognize(source);
+  };
+  return {
+    'ocr-image': (payload) => run('image-ocr', deps.wechatOcr, payload.source),
+    'image-ai-json': (payload) => run('image-ai', deps.wechatImageAi, payload.source),
+  };
+}
+
 /** 更新与远程访问设置。 */
 function updateHandlers(deps) {
   const { updateService, remoteAccess, control } = deps;
@@ -315,6 +331,11 @@ function createHandoffNative(deps) {
     ...licenseHandlers(deps, getParent),
     ...diagHandlers(deps, getParent),
     ...updateHandlers(deps),
+    ...visionHandlers(deps),
+    apps: async (payload) => {
+      if (typeof deps.appsNativeCall !== 'function') throw new Error('应用托管未初始化');
+      return deps.appsNativeCall(String(payload.op || ''), payload.input || {});
+    },
     'wechat-info': () => {
       const boot = deps.getWechatBoot();
       if (!boot) throw new Error('Super Time 后端未初始化');

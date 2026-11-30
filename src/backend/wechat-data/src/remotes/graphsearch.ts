@@ -9,12 +9,13 @@ import { resetEditedMessage as resetEdit } from '../query/edit.ts'
 import { readDocGraph } from '../query/kb/entities.ts'
 import { mergeDocEntities, readDocEntities } from '../query/kb/extract.ts'
 import { contactMeta } from '../query/meta.ts'
-import { KnowledgeSnapshotRead, buildKnowledgeGraph } from '../query/notes.ts'
+import { buildKnowledgeGraph } from '../query/notes.ts'
+import type { KnowledgeSnapshotRead } from '../query/notes.ts'
 import { runSyntheticEval, syntheticIntentAccuracy } from '../query/retrieval/eval-dataset.ts'
 import { formatEvalReport } from '../query/retrieval/eval.ts'
 import { buildSearchIndex, searchIndexMessagesCancellable } from '../query/search.ts'
-import { EditMutationResult, OperationCategory, OperationStatus, SearchBuildResult, SearchSnapshot } from '../types.ts'
-import { RetrievalEvalResult } from '../types-retrieval.ts'
+import type { EditMutationResult, OperationCategory, OperationStatus, SearchBuildResult, SearchSnapshot } from '../types.ts'
+import type { RetrievalEvalResult } from '../types-retrieval.ts'
 
 export interface createGraphSearchRemotesInputs {
   dirs: () => { decrypted: string; decoded: string }

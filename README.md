@@ -93,7 +93,7 @@ npm run license-issue -- --from-request ./activation-request.json --name "本机
 | `npm run ui:loading-e2e` | **真机 e2e**：加载态恢复 |
 | `npm run ui:longlist-e2e` | **真机 e2e**：四张长列表（消息流 / 收藏 / 文件网格 / 朋友圈时间线）的 DOM 上界 / 两端可达 / 悬浮日期头 / **滚动帧数**（约 34 秒，在 PR 门禁里） |
 | `npm run measure:quick` / `npm run measure:slow` | 性能基准（quick 进 PR 门禁，slow 进 nightly）；各条实测数字写在基准自己的文件头 |
-| `npm run check:mutation` / `npm run check:mutation:diff` | 变异自证（全量 / 只跑这次改动波及的）；登记表在 `scripts/mutations-registry*.mjs` |
+| `npm run check:mutation` / `npm run check:mutation:diff` | 变异自证（全量 / 只跑这次改动波及的）；登记表在 `scripts/mutations-registry*.mjs`。**条数下限 `REGISTRY_MIN` 只许涨**——新增一条就同步抬高它，删掉失去靶子的条目就同步调低（两者都写在 `mutation-registry-anchors.spec.ts` 的注释里） |
 | `npm run ci:baseline` / `npm run ci:board-history` | 采**本机串行基线** / 查 CI 榜历史并按 A 类（真活）B 类（停顿）判 N36 验收；两条都手动跑 |
 | `npm run ui:smoke` / `npm run privacy-gate:smoke` | 面板的 SSR 冒烟 / 隐私同意屏的 SSR 断言（未勾选时按钮必须禁用） |
 | `npm run e2e:export-progress` / `npm run e2e:h14-consent` | **真机 e2e**（Playwright 驱动真实 Electron）：导出进度与中止 / 隐私同意先于授权。两条都在 CI 里，都不需要许可证与签发私钥 |
@@ -167,7 +167,7 @@ src/backend/             宿主层：后端进程监管、RPC 超时、配置与
     resources/           区域映射 JSON；`resources/win32/x64/wx_silk.exe` 是语音解码器（必须解包，不能从 asar 内执行）
   tests/                 宿主层单测（含各类「守卫」用例）
 src/client/ui-app/       前端入口、启动引导（四页）、隐私同意屏、授权界面
-src/client/ui-wechat/    数据面板（panels/ 下 212 个 .tsx 视图）
+src/client/ui-wechat/    数据面板（panels/ 下 213 个 .tsx 视图）
 src/client/ui-primitives-shim/  组件原语的本地 shim（构建时直接读源码）
 src/client/ui-dist/      前端构建产物（**不入库**，`.gitignore` 已忽略；`pack`/`dist` 前置 `build:all` 生成后由 `src/**/*` 打进 asar）
 src/license/             授权：指纹、签名校验、许可证解析
@@ -216,6 +216,8 @@ docs/                    十八份当前有效的文档 + 归档目录（见下�
 | [`docs/BOOTSTRAP-RESPONSIVE.md`](docs/BOOTSTRAP-RESPONSIVE.md) | 响应式与 Bootstrap 适配：npm 引入方式、栅格/断点规约、五类组件策略、验收清单与审计门禁 |
 | [`docs/UI-DENSITY.md`](docs/UI-DENSITY.md) | UI 密度规范：固定内容/空白率指标与目标、卡片与组件紧凑化规则、实施分层与验收清单 |
 | [`docs/CARD-SIZE.md`](docs/CARD-SIZE.md) | 卡片尺寸规范：每张卡的宽高上界、卡内滚动、视觉卡例外与全站卡片审计工具 |
+| [`docs/使用手册.md`](docs/使用手册.md) | 按软件里的位置写的使用手册：每个页签解决什么问题、字段怎么填、出了问题先看哪里 |
+| [`docs/产品使用方案.md`](docs/产品使用方案.md) | 给还没打开软件的人看：五种典型用法、建议的落地顺序与「不要指望它做的事」 |
 | [`docs/RELEASE-PLAN.md`](docs/RELEASE-PLAN.md) | 上线实施计划与逐条状态（含已知缺陷与验收证据） |
 | [`docs/architecture/README.md`](docs/architecture/README.md) | 架构图集：系统全景、请求数据流、构建流水线及可重建的生成器 |
 | [`docs/perf/README.md`](docs/perf/README.md) | 2026-10 性能专项历史快照：基线、资源与内存分析、优化计划、实施记录与结果总账；当前事实以架构文档为准 |

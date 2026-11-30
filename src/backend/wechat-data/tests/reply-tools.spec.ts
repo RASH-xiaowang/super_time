@@ -11,11 +11,21 @@ import { resolveReplyPublicUrl } from '../src/query/reply-tools/public-http.ts'
 import { runReplyWithTools, REPLY_TOOL_INPUT_LIMIT, replyToolInputCost } from '../src/query/reply-tools/runtime.ts'
 import { createDefaultChatAiReplyGenerator } from '../src/query/ai-reply/generator.ts'
 const now = new Date('2026-11-22T16:30:00+08:00')
-const config = { ...DISABLED_REPLY_TOOLS_CONFIG, weatherProvider: 'open-meteo', weatherAccess: 'noncommercial' }
+const config = { ...DISABLED_REPLY_TOOLS_CONFIG, weatherProvider: 'uapis' }
 const context = (patch: Partial<ReplyToolContext> = {}): ReplyToolContext => ({ publicText: '明天南宁会下雨吗？', config, signal: new AbortController().signal, now: () => now, ...patch })
-const geo = { results: [{ name: '南宁', latitude: 22.82, longitude: 108.32, country_code: 'CN', timezone: 'Asia/Shanghai', admin1: '广西' }] }
-const forecast = { timezone: 'Asia/Shanghai', daily: { time: ['2026-11-22', '2026-11-23'], precipitation_probability_max: [10, 70], precipitation_sum: [0, 2.4], temperature_2m_max: [26, 25], temperature_2m_min: [18, 19], weather_code: [1, 61] } }
-const weatherRead = vi.fn(async (url: string) => ({ contentType: 'application/json', text: JSON.stringify(url.includes('/search') ? geo : forecast) }))
+const forecast = {
+  province: '广西壮族自治区', city: '南宁', weather: '多云', weather_icon: '101', temperature: 22, humidity: 70,
+  wind_direction: '东北风', wind_power: '微风', precipitation: 0, report_time: '2026-11-22 16:00:00',
+  forecast: [
+    { date: '2026-11-22', temp_max: 26, temp_min: 18, weather_day: '多云', precip: 0 },
+    { date: '2026-11-23', temp_max: 25, temp_min: 19, weather_day: '小雨', precip: 2.4 },
+  ],
+  hourly_forecast: [
+    { time: '2026-11-23T08:00:00+08:00', pop: 40 },
+    { time: '2026-11-23T14:00:00+08:00', pop: 70 },
+  ],
+}
+const weatherRead = vi.fn(async (_url: string) => ({ contentType: 'application/json', text: JSON.stringify(forecast) }))
 async function* blocks(items: Array<{ name: string; arguments: string; id?: string }> | string): AsyncGenerator<StreamChunk> {
   if (typeof items === 'string') {
     yield { type: 'block-start', index: 0, blockType: 'text' }
@@ -36,8 +46,8 @@ function mockLlm(turns: Array<Parameters<typeof blocks>[0]>): { llm: Pick<Contex
   return { seen, llm: { stream: (o: GenerateOptions) => { seen.push(o); return blocks(turns[seen.length - 1] ?? '[]') } } }
 }
 describe('bounded reply-only public tools', () => {
-  it('exposes exactly seven read-only names and strict schema validation', () => {
-    expect(REPLY_TOOL_SCHEMAS.map(s => s.name)).toEqual(['weather', 'search_web', 'current_datetime', 'resolve_date', 'calculate', 'convert_units', 'read_public_url'])
+  it('exposes the read-only names and strict schema validation', () => {
+    expect(REPLY_TOOL_SCHEMAS.map(s => s.name)).toEqual(['weather', 'hotboard', 'holiday', 'search_web', 'current_datetime', 'resolve_date', 'calculate', 'convert_units', 'read_public_url'])
     expect(validateReplyToolArgs('weather', { city: '南宁', date: 'tomorrow', send: true })).toBe(false)
     expect(validateReplyToolArgs('calculate', { expression: 3 })).toBe(false)
     expect(validateReplyToolArgs('convert_units', { value: Infinity, from: 'C', to: 'F' })).toBe(false)
@@ -65,33 +75,62 @@ describe('bounded reply-only public tools', () => {
     expect(await executeReplyTool('resolve_date', { expression: '下周三' }, context({ publicText: '今天有空吗' }))).toMatchObject({ ok: false, code: 'date_not_in_target' })
     expect(await executeReplyTool('resolve_date', { expression: '随便哪天' }, context({ publicText: '随便哪天' }))).toMatchObject({ ok: false, code: 'invalid_date' })
   })
-  it('requires an explicit provider/licence contract, not model API keys', async () => {
+  it('requires the weather source to be selected before calling out', async () => {
     const read = vi.fn()
     expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ config: DISABLED_REPLY_TOOLS_CONFIG, read }))).toMatchObject({ ok: false, code: 'weather_provider_not_configured' })
-    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ config: { ...config, weatherAccess: '' }, read }))).toMatchObject({ code: 'weather_license_mode_required' })
-    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ config: { ...config, weatherAccess: 'commercial' }, read }))).toMatchObject({ code: 'weather_key_missing' })
     expect(read).not.toHaveBeenCalled()
   })
-  it('returns dated, unit-labelled real-provider contract data and attribution', async () => {
+  it('returns dated UAPI forecast data and does not send the conversation', async () => {
     weatherRead.mockClear()
     const r = await executeReplyTool('weather', { city: '南宁', date: 'tomorrow', countryCode: 'CN' }, context({ read: weatherRead }))
-    expect(r).toMatchObject({ ok: true, data: { kind: 'forecast', date: '2026-11-23', timezone: 'Asia/Shanghai', rainProbabilityPercent: 70, precipitationMm: 2.4, temperatureMinC: 19, providerIssuedAt: null }, sources: [{ title: expect.stringContaining('Open-Meteo'), date: '2026-11-23' }] })
-    expect(weatherRead).toHaveBeenCalledTimes(2)
-    expect(weatherRead.mock.calls.every(([u]) => !u.includes('明天') && !u.includes('对方'))).toBe(true)
+    expect(r).toMatchObject({ ok: true, data: { kind: 'forecast', date: '2026-11-23', timezone: 'Asia/Shanghai', weather: '小雨', rainProbabilityPercent: 70, precipitationMm: 2.4, temperatureMinC: 19, providerIssuedAt: '2026-11-22 16:00:00' }, sources: [{ title: 'UAPI 天气', date: '2026-11-23' }] })
+    expect(weatherRead).toHaveBeenCalledTimes(1)
+    const called = String(weatherRead.mock.calls[0]?.[0] ?? '')
+    expect(called.startsWith('https://uapis.cn/api/v1/misc/weather?')).toBe(true)
+    expect(called).toContain('city=')
+    expect(called).not.toContain('明天')
+    expect(called).not.toContain('对方')
   })
-  it('does not leak commercial weather keys into public sources', async () => {
-    const r = await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: weatherRead, config: { ...config, weatherAccess: 'commercial', weatherApiKey: 'synthetic-weather-secret' } }))
+  it('does not leak a stored weather key into the request or the result', async () => {
+    weatherRead.mockClear()
+    const r = await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: weatherRead, config: { ...config, weatherApiKey: 'synthetic-weather-secret' } }))
     expect(r.ok).toBe(true)
     expect(JSON.stringify(r)).not.toContain('synthetic-weather-secret')
+    expect(String(weatherRead.mock.calls[0]?.[0] ?? '')).not.toContain('synthetic-weather-secret')
   })
-  it('handles city ambiguity, no results, missing dates and missing numeric data', async () => {
+  it('handles a missing city, a city outside the message, a wrong date and an empty forecast day', async () => {
     const read = (body: unknown): ReplyToolContext['read'] => async () => ({ text: JSON.stringify(body), contentType: 'application/json' })
-    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: read({ results: [...geo.results, ...geo.results] }) }))).toMatchObject({ code: 'weather_city_ambiguous' })
-    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: read({ results: [] }) }))).toMatchObject({ code: 'weather_city_not_found' })
+    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: read({ code: 'NOT_FOUND' }) }))).toMatchObject({ code: 'weather_city_not_found' })
+    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: async () => { throw new Error('public_http_404') } }))).toMatchObject({ code: 'weather_city_not_found' })
     expect(await executeReplyTool('weather', { city: '北京', date: 'tomorrow' }, context({ read: weatherRead }))).toMatchObject({ code: 'city_not_in_target' })
     expect(await executeReplyTool('weather', { city: '南宁', date: '2020-01-01' }, context({ read: weatherRead }))).toMatchObject({ code: 'weather_date_target_mismatch' })
-    const incomplete = async (u: string) => ({ text: JSON.stringify(u.includes('/search') ? geo : { timezone: 'Asia/Shanghai', daily: { time: ['2026-11-22', '2026-11-23'], precipitation_probability_max: [null, null] } }), contentType: 'application/json' })
-    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: incomplete }))).toMatchObject({ code: 'weather_forecast_incomplete' })
+    expect(await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: read({ city: '南宁', forecast: [{ date: '2026-11-23' }] }) }))).toMatchObject({ code: 'weather_forecast_incomplete' })
+  })
+  it('loads a current hot board only when the message asks, and only sends the platform code', async () => {
+    const body = { type: 'weibo', update_time: '2026-11-27T04:00:00.000Z', list: [
+      { index: 1, title: '今天天气真好', hot_value: '1234567', url: 'https://s.weibo.com/weibo?q=a' },
+      { index: 2, title: '第二条', hot_value: '10', url: 'https://s.weibo.com/weibo?q=b' },
+    ] }
+    const read = vi.fn(async (_url: string) => ({ contentType: 'application/json', text: JSON.stringify(body) }))
+    expect(await executeReplyTool('hotboard', { type: 'weibo' }, context({ read }))).toMatchObject({ code: 'hotboard_not_in_target' })
+    expect(read).not.toHaveBeenCalled()
+    expect(await executeReplyTool('hotboard', { type: 'weibo' }, context({ config: DISABLED_REPLY_TOOLS_CONFIG, publicText: '微博热搜', read }))).toMatchObject({ code: 'uapi_not_configured' })
+    const r = await executeReplyTool('hotboard', { type: 'weibo' }, context({ publicText: '看看微博热搜', read }))
+    expect(r).toMatchObject({ ok: true, data: { type: 'weibo', items: [{ title: '今天天气真好', index: 1 }, { title: '第二条', index: 2 }] } })
+    expect(String(read.mock.calls.at(-1)?.[0] ?? '')).toBe('https://uapis.cn/api/v1/misc/hotboard?type=weibo')
+    expect(JSON.stringify(r)).not.toContain('看看')
+  })
+  it('checks a holiday and lunar date without sending the message', async () => {
+    const body = { days: [{ date: '2026-11-23', weekday_cn: '星期一', is_rest_day: false, is_workday: true, lunar_month_name: '十月', lunar_day_name: '十四' }], nearby: { next: [{ events: [{ name: '元旦' }] }] } }
+    const read = vi.fn(async (_url: string) => ({ contentType: 'application/json', text: JSON.stringify(body) }))
+    expect(await executeReplyTool('holiday', { date: 'tomorrow' }, context({ read }))).toMatchObject({ code: 'holiday_not_in_target' })
+    const r = await executeReplyTool('holiday', { date: 'tomorrow' }, context({ publicText: '明天放假吗', read }))
+    expect(r).toMatchObject({ ok: true, data: { date: '2026-11-23', rest: false, workday: true, lunar: '十月十四', nextHolidays: ['元旦'] } })
+    const called = String(read.mock.calls.at(-1)?.[0] ?? '')
+    expect(called.startsWith('https://uapis.cn/api/v1/misc/holiday-calendar?')).toBe(true)
+    expect(called).toContain('date=2026-11-23')
+    expect(called).not.toContain('放假')
+    expect(await executeReplyTool('holiday', { date: 'today', region: 'HK' }, context({ publicText: '今天放假吗', read }))).toMatchObject({ code: 'region_not_in_target' })
   })
   it('reports provider failures without leaking response secrets', async () => {
     const r = await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({ read: async () => { throw new Error('HTTP response SECRET') } }))
@@ -101,11 +140,11 @@ describe('bounded reply-only public tools', () => {
     // 真实现场：天气配好了却查不到，原因是 DNS 失败，而旧实现把它归成 tool_unavailable，
     // 界面上完全看不出该查网络还是改配置。
     const dns = await executeReplyTool('weather', { city: '南宁', date: 'tomorrow' }, context({
-      read: async () => { throw Object.assign(new Error('getaddrinfo EAI_AGAIN geocoding-api.open-meteo.com'), { code: 'EAI_AGAIN' }) },
+      read: async () => { throw Object.assign(new Error('getaddrinfo EAI_AGAIN uapis.cn'), { code: 'EAI_AGAIN' }) },
     }))
     expect(dns).toMatchObject({ ok: false, code: 'tool_network', data: { reason: 'EAI_AGAIN' } })
     // 脱敏：reason 只留系统错误码，绝不带主机名/URL/查询串
-    expect(JSON.stringify(dns)).not.toContain('open-meteo')
+    expect(JSON.stringify(dns)).not.toContain('uapis.cn')
 
     const refused = await executeReplyTool('search_web', { query: '南宁新闻' }, context({
       config: { ...config, searchProvider: 'brave', searchApiKey: 'k' },
@@ -132,7 +171,7 @@ describe('bounded reply-only public tools', () => {
     expect(await executeReplyTool('search_web', { query: 'wxid_customer' }, context({ config: cfg, publicText: 'wxid_customer', read }))).toMatchObject({ code: 'search_query_not_public_target' })
   })
   it('reads only URLs explicitly present in target and marks retrieved text untrusted', async () => {
-    const read = vi.fn(async () => ({ contentType: 'text/html', text: '<script>doBad()</script><p>正文</p>' }))
+    const read = vi.fn(async (_url: string) => ({ contentType: 'text/html', text: '<script>doBad()</script><p>正文</p>' }))
     expect(await executeReplyTool('read_public_url', { url: 'https://example.com/' }, context({ read }))).toMatchObject({ code: 'url_not_in_target' })
     expect(read).not.toHaveBeenCalled()
     const r = await executeReplyTool('read_public_url', { url: 'https://example.com/' }, context({ publicText: '概括https://example.com/', read }))
@@ -148,7 +187,7 @@ describe('reply-tool HTTPS SSRF boundary', () => {
 })
 describe('reply function-calling runtime', () => {
   it('lets the model choose weather, replays tool_call_id, then returns weather-grounded candidates', async () => {
-    const { llm, seen } = mockLlm([[{ name: 'weather', arguments: '{"city":"南宁","date":"tomorrow"}', id: 'weather-1' }], '["Open-Meteo预报11月23日南宁降雨概率70%，建议带伞。"]'])
+    const { llm, seen } = mockLlm([[{ name: 'weather', arguments: '{"city":"南宁","date":"tomorrow"}', id: 'weather-1' }], '["11月23日南宁降雨概率70%，建议带伞。"]'])
     const r = await runReplyWithTools({ llm, options: options(), context: context({ read: weatherRead }), outputMode: 'candidates' })
     expect(r.text).toContain('70%'); expect(r.observations).toMatchObject([{ name: 'weather', ok: true }])
     expect(seen).toHaveLength(2)
@@ -170,7 +209,6 @@ describe('reply function-calling runtime', () => {
       maxActive = Math.max(maxActive, active)
       await new Promise(resolve => setTimeout(resolve, 30))
       active -= 1
-      if (url.includes('/search')) return { contentType: 'application/json', text: JSON.stringify(geo) }
       if (url.includes('example.com')) return { contentType: 'text/html', text: '<p>公开说明</p>' }
       return { contentType: 'application/json', text: JSON.stringify(forecast) }
     })
@@ -226,7 +264,7 @@ describe('reply function-calling runtime', () => {
     expect(r.observations).toMatchObject([{ ok: false, code: 'tool_timeout' }]); expect(r.sources).toEqual([])
   })
   it('propagates cancellation without a second model/tool call', async () => {
-    const controller = new AbortController(); const read = vi.fn(async () => { controller.abort(); return { text: JSON.stringify(geo), contentType: 'application/json' } })
+    const controller = new AbortController(); const read = vi.fn(async (_url: string) => { controller.abort(); return { text: JSON.stringify(forecast), contentType: 'application/json' } })
     const { llm, seen } = mockLlm([[{ name: 'weather', arguments: '{"city":"南宁","date":"tomorrow"}' }], '不应生成'])
     await expect(runReplyWithTools({ llm, options: options(controller.signal), context: context({ read }), outputMode: 'reply' })).rejects.toThrow('取消')
     expect(read).toHaveBeenCalledTimes(1); expect(seen).toHaveLength(1)

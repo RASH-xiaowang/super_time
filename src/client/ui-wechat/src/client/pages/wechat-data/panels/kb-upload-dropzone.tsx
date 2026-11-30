@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 import { Button } from '../ui/kit.tsx'
 import { kbUploadManager } from './use-kb-upload.ts'
 import type { UploadBatch, UploadCandidate } from './kb-upload.ts'
+import { kbUploadPathForFile } from '../api-kb.ts'
 import css from './kb-upload.module.css'
 
 /** File metadata only; the backend still validates actual file type, size and content duplicates. */
@@ -27,7 +28,10 @@ const fileDrag = (data: DataTransfer) => Array.from(data.types ?? []).includes('
 export function KbUploadDropzone({ kbId, busy, children }: { kbId: number; busy: boolean; children: ReactNode }) {
   const [dragging, setDragging] = useState(false)
   const depth = useRef(0)
-  const pathForFile = window.electronAPI?.kbFiles?.getPathForFile
+  // 环境判据只有一处（`capabilities.wiring` 的判据 ①）：这里不自己看桥在不在，
+  // 一律走 `api-kb.ts` 的传输层封装 —— 浏览器交接态它返回 undefined，
+  // 于是拖拽降级成"按文件名匹配不上的候选"由调用方提示，而不是点了没反应。
+  const pathForFile = kbUploadPathForFile()
   useEffect(() => {
     const reset = () => { depth.current = 0; setDragging(false) }
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') reset() }

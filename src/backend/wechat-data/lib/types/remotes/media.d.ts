@@ -1,52 +1,19 @@
-import { type WxcdnQuota } from '../query/wxcdn-original.ts';
 import { type HarvestResult, type HarvestStatus } from '../query/original-harvester.ts';
+import { type WxcdnQuota } from '../query/wxcdn-original.ts';
 import type { RemoteImageResult } from '../query/remote-image.ts';
-import { AvatarResult, DecryptStatus, EmoticonsSnapshot, EmoticonDataUrlsResult, FilesSnapshot, ImageDataUrlResult, MapGeoJsonResult, OperationCategory, OperationStatus, OriginalBatchResult, OriginalFetchPlan, VoiceInfoResult } from '../types.ts';
 import { type SnsMediaInput } from '../query/export-sns-media.ts';
 import { type StreamControl } from '../query/zip.ts';
-/** 处理器需要的宿主能力（由 `WechatDataGateway` 组装；getter 形式保证读到最新目录）。 */
-export interface MediaRemoteCtx {
-    dirs: () => {
-        decrypted: string;
-        decoded: string;
-    };
-    op: (category: OperationCategory, action: string, status: OperationStatus, target?: string, detail?: string) => void;
-    /** 微信原始目录（`rawWechatBase(decrypted)`；本文件与它同属宿主层，按函数传进来）。 */
-    rawWechatBase: (decrypted: string) => string;
-    /**
-     * 解密状态机（`getDecryptStatus` 读的那一份 `DecryptStatus`）。
-     *
-     * 为什么媒体域也要它：批量取原图是**长任务**，进展要能让设置页轮询到（`op` = `image-original-batch`），
-     * 而且它与批量解密/升级**共用 `active` 这同一道忙闲闸门** —— 三个动作都会写同一批解码缓存，
-     * 同时跑只会互相踩槽位。
-     */
-    decryptState: DecryptStatus;
-    warmDecodedImages: (decryptedDir: string, decodedDir: string, baseDir: string, items: ReadonlyArray<{
-        username: string;
-        localId: number;
-    }>, aesKey: string | undefined, xorKey: number, knownMd5s?: readonly string[]) => Promise<void>;
-}
-import { IMAGE_BATCH_CONCURRENCY, mapWithConcurrency } from '../query/concurrency.ts';
-export { IMAGE_BATCH_CONCURRENCY, mapWithConcurrency };
-/** 批量取图的返回条目（`url`/`error` 与单张入口同义）。 */
-export interface ImageBatchItem {
-    username: string;
-    localId: number;
-    url?: string;
-    format?: string;
-    /**
-     * true = 这一份是缩略/中图（本机还没有更大的）——与单张入口的 `ImageDataUrlResult.thumb` 同义。
-     * 声明它是因为**运行期一直就有**：下面 `items.map` 里展开的正是 `decodeImageDataUrl(...)`
-     * 的返回值。前端预取要把结果写进内存缓存，缓存里少了这个标记，「本机只有缩略图」那句
-     * 提示就会在命中缓存时凭空消失。
-     */
-    thumb?: boolean;
-    /** 相对 decoded_images 的落盘路径（与单张入口同义）；前端据此拼 wechat-media:// 省 base64。 */
-    file?: string;
-    /** 局域网取图地址。局域网访问开着且文件已落盘时才有。 */
-    lanUrl?: string;
-    error?: string;
-}
+import type { AvatarResult, EmoticonDataUrlsResult, EmoticonsSnapshot, FilesSnapshot, ImageDataUrlResult, OriginalBatchResult, OriginalFetchPlan } from '../types.ts';
+import type { MediaRemoteCtx } from './media-context.ts';
+import { type ImageBatchItem } from './media-chat-image.ts';
+import { type SnsImageOptions } from './media-sns-image.ts';
+import { type SnsVideoCoverBatchOptions, type SnsVideoCoverBatchResult } from './media-sns-cover.ts';
+export { IMAGE_BATCH_CONCURRENCY, mapWithConcurrency } from '../query/concurrency.ts';
+export type { MediaRemoteCtx } from './media-context.ts';
+export type { ImageBatchItem } from './media-chat-image.ts';
+export { withoutDataUrlWhenFile } from './media-lan.ts';
+export type { SnsVideoCoverBatchItem, SnsVideoCoverBatchOptions, SnsVideoCoverBatchResult } from './media-sns-cover.ts';
+export type { SnsImageOptions } from './media-sns-image.ts';
 export declare function createMediaRemotes(rc: MediaRemoteCtx): {
     getEmoticonDataUrl(options: {
         md5: string;
@@ -129,7 +96,7 @@ export declare function createMediaRemotes(rc: MediaRemoteCtx): {
     }>;
     getMapGeoJson: (options?: {
         urls?: string[];
-    }) => Promise<MapGeoJsonResult>;
+    }) => Promise<import("../types-panels.ts").MapGeoJsonResult>;
     getMessageFile(options: {
         fileName: string;
         size?: number;
@@ -289,7 +256,7 @@ export declare function createMediaRemotes(rc: MediaRemoteCtx): {
         username: string;
         localId: number;
         svrId?: string;
-    }) => VoiceInfoResult;
+    }) => import("../types-panels.ts").VoiceInfoResult;
     getVoiceDataUrl: (options: {
         username?: string;
         localId?: number;
@@ -312,81 +279,3 @@ export declare function createMediaRemotes(rc: MediaRemoteCtx): {
         q?: string;
     }): FilesSnapshot;
 };
-/**
- * `fileOnly` 模式的返回整形：有落盘文件就不再回传 base64（桌面端用 wechat-media:// 流式显示）。
- *
- * 没有 `file` 的情况（远端 CDN 取回、解码失败、老快照没写缓存）原样保留 `url`，
- * 调用方不需要再发一次请求；所以这是「能省则省」，不是另一个错误分支。
- * @param result - 单张/批量条目；不修改入参。
- * @returns 同形状结果；file 存在时删掉 url。
- */
-export declare function withoutDataUrlWhenFile<T extends {
-    file?: string;
-    url?: string;
-}>(result: T): T;
-/** `getSnsImageDataUrl` 的入参：`md5` 等为旧口径，`url`/`token`/`seed` 为 CDN 通路（可选）。 */
-interface SnsImageOptions {
-    md5: string;
-    timelineId?: string;
-    mediaId?: string;
-    /** 库里存的 CDN 地址（`http://…/0`）：给了就走 CDN 通路。 */
-    url?: string;
-    /** 媒体标签上的 `token`：CDN 必需（实测 `token+idx=1` 才 200）。 */
-    token?: string;
-    /** `<enc key>` 解密种子（即 `im.key`）：CDN 必需，否则解不出图。 */
-    seed?: string;
-    /** XML 外层 `<size width>`：原图期望宽度。 */
-    originalWidth?: number;
-    /** XML 外层 `<size height>`：原图期望高度。 */
-    originalHeight?: number;
-    /** XML 外层 `<size totalSize>`：原图期望字节数（可缺省）。 */
-    originalBytes?: number;
-    /**
-     * 真实 `<uhd>` 地址与独立三件套。
-     *
-     * ⚠️ UHD 的 `token`/`key`/`md5` 与普通 `<url>` **不是同一份**；真实样本中
-     * `/2000` 保留尺寸段才返回 200，改成 `/0` 反而 400。
-     */
-    uhdUrl?: string;
-    uhdToken?: string;
-    uhdSeed?: string;
-    /**
-     * 界面侧判定「当前无网」（`navigator.onLine === false`）。缺省按**有网**处理。
-     *
-     * 为什么缺省是有网而不是无网：判错的方向不一样 —— 误判成有网只是多走一趟网络；
-     * 误判成无网会让用户永远看不到刚上传的新图，而且**没有任何报错**。
-     */
-    offline?: boolean;
-}
-/**
- * 取一条朋友圈视频的封面。
- *
- * ⚠️ 图片那路已在 2026-10-19 改为**本地优先**（见 `snsImageWithCdnFirst`）；封面这条仍
- * 保留原来的「先网后本」：本机封面命中时先本机也能省一次出网，但封面不是原图归档的
- * 对象，先不改它的判据，避免把视频封面的缓存语义与图片原图混在一起。
- *
- * ⚠️ 封面地址（XML 里的 `<thumb>`）**自带 `token` 与 `idx=1`**，不像图片那样要再拼一次，
- * 所以这里不做 `snsCdnUrl` 归一，只过白名单（M23：只判协议等于「谁给后端一个地址，后端
- * 就去取谁」）。
- */
-/** 一条封面请求（W2-5.6）。`md5` 是批内与返回对齐用的标识。 */
-export interface SnsVideoCoverBatchItem {
-    md5?: string;
-    timelineId?: string;
-    mediaId?: string;
-    thumb?: string;
-    key?: string;
-}
-/** 批量封面请求。`offline` 整批共用（一条列表里的网络状况是同一个）。 */
-export interface SnsVideoCoverBatchOptions {
-    items: SnsVideoCoverBatchItem[];
-    offline?: boolean;
-}
-/** 批量封面结果：与 `items` **同序**、同长（少一条就对不上号，宁可补一条带 error 的）。 */
-export interface SnsVideoCoverBatchResult {
-    items: Array<{
-        md5: string;
-        url?: string;
-        error?: string;
-    }>;
-}

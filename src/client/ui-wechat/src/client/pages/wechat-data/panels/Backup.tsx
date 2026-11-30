@@ -202,6 +202,7 @@ export function BackupPanel({ embedded = false }: { embedded?: boolean } = {}): 
             <EmptyState
               icon="💾"
               title="暂无备份"
+              desc="点上面的「新建备份」会在这里留下一份快照，删库或误改之后可以回滚到它。"
             />
           </div>
         )}

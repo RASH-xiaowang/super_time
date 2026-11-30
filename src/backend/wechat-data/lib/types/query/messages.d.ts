@@ -1,140 +1,41 @@
+/**
+ * Message queries over st_control's decrypted message DBs (wechat 4.x).
+ * Each talker's messages live in a `Msg_<md5(username)>` table spread across
+ * message_<n>.db / biz_message_<n>.db shards; the shard is located by scanning
+ * for the table.
+ *
+ * Sender identity mirrors st_control: `real_sender_id` is an internal rowid
+ * resolved through each shard's Name2Id table (rowid -> wxid); when that is
+ * empty the content `wxid_xxx:\n` prefix is used. `is_self` is computed
+ * (the raw `is_sender` column does not exist in wechat 4.x) by comparing the
+ * sender with the logged-in account wxid. An empty Name2Id row only means the
+ * logged-in account when the shard has no explicit row for it — see
+ * `message-attribution.ts#shardMarksSelfWithEmptyRow`.
+ *
+ * Pagination is keyset-based on `sort_seq` (the millisecond-level stable
+ * order key), matching st_control: newer messages have a larger sort_seq, and
+ * the next page cursor is the smallest sort_seq of the current page. Sorting
+ * by `create_time` + OFFSET is unstable — many WeChat 4.x rows share a
+ * second-precision create_time, so OFFSET pages silently skip/duplicate rows.
+ * `message_content` may be zstd-compressed (magic 0x28B52FFD) or GBK; both
+ * are decoded here so text/rich parsing sees the real content.
+ *
+ * ## 2026-11-29：拆成 4 份（M21 单文件 ≤1000 行）
+ *
+ *   · `messages-decode`  类型归一 + 内容解码（纯函数，零表访问）
+ *   · `messages-shards`  分片定位与行读取（唯一知道「表在哪个 db」的地方）
+ *   · `messages-rows`    原始行 → 对外消息（发送者归因、企业消息展开）
+ *   · 本文件              五个查询入口
+ *
+ * @module query/messages
+ */
 import type { MessagesSnapshot, WechatMessage } from '../types.ts';
-import { richPlaceholder } from './parse.ts';
+import { decodeBlobText, msgText, msgTypeLabel, normalizeMsgType } from './messages-decode.ts';
 /**
- * Normalize a wechat local_type.
+ * 打开一批消息分片，把连接交给回调使用，并在回调返回/抛错后无条件关闭。
  *
- * `local_type` 的高 32 位是 **appmsg 子类型 / 属性标志**，低 32 位才是类型。
- * 归一化必须取低 32 位：`25769803825 = 0x6_00000031`（文件）、
- * `8589934592049 = 0x7d0_00000031`（转账）、`244813135921 = 0x39_00000031`
- * （引用）都靠这一步落回 49。
- *
- * 旧实现写的是 `localType > 0x100000000 ? localType % 0x100000000 : localType`，
- * 对负值/恰好等于边界的值语义不明确；这里统一成 `& 0xFFFFFFFF` 语义，
- * 与 SQL 侧的 `(local_type & 4294967295)` 完全一致（此前两处口径不同）。
- * @param localType - raw local_type value from the DB.
- * @returns the normalized (low 32 bit) type value.
- */
-export declare function normalizeMsgType(localType: number): number;
-/**
- * Human label for a normalized message type (mirror st_control).
- *
- * 标签取值依据本机 138,604 条消息的 local_type 低 32 位普查：
- *   1×92865 文本 / 3×25987 图片 / 49×8740 应用消息 / 43×6646 视频 /
- *   10000×1955 系统消息 / 47×1466 表情 / 34×696 语音 / 50×135 通话 /
- *   48×92 位置 / 11000×13 无内容 / 42×5 名片 / 66×4 企业微信名片
- *
- * 两处经实测纠正、容易想当然的地方：
- *  - 49 不是"链接"：它只是 appmsg 容器。8,740 条里真正的链接只有约 506 条，
- *    其余是文件(6)/引用(57)/小程序(33)/接龙(53)/转账(2000)/合并转发(19)等，
- *    具体种类由 XML 的 <appmsg><type> 决定（见 parseAppmsg）。故通用标签用
- *    "应用消息"，精确种类由 rich 解析给出。
- *  - 10000 不是"撤回消息"：1,955 条中 revokemsg 仅 31 条，
- *    sysmsgtemplate 1,172 条、无 type 属性的纯文本系统消息 752 条。
- *    故通用标签保持"系统消息"，撤回只是其子类型。
- *
- * @param localType - raw local_type value from the DB.
- * @returns the Chinese display label for the type.
- */
-export declare function msgTypeLabel(localType: number): string;
-/**
- * Decode a DB cell (TEXT or BLOB) to UTF-8 text, handling zstd + GBK.
- *
- * 2026-09-29 导出：撤回原文归档（`revoke-retain.ts`）也要用它 —— 微信的 `message_content`
- * 对**文本**也可能存成 zstd 压缩块（magic `28 B5 2F FD`），不先解码就会存进一堆乱码字节。
- */
-export declare function decodeBlobText(v: unknown): string;
-/**
- * Strip XML/二进制噪声，得到一句可读的正文预览。
- *
- * 旧实现是「删掉所有 `<...>` 再截断」，这在**标签未闭合或属性特别多**时会翻车：
- * 正则匹配不到 `>`，于是整串属性被当成正文 —— 实测 207 条表情、5,604 条视频消息
- * 由此渲染出 `fromusername = "wxid_..." md5 = "626ac..." …` 这样的属性汤。
- * 现在对 XML 只取**文本节点与 CDATA**（属性一律丢弃）；非 XML（含 base64 头）走原样。
- * @param content - raw message content.
- * @returns a plain-text preview (max 200 chars).
- */
-export declare function msgText(content: string): string;
-/**
- * rich 描述 → 一句可读占位。
- *
- * 实现已迁到 `parse.ts`（`richPlaceholder`）以便与 `renderType` 分类同源；
- * 这里保留同名导出，避免其它模块的 import 断掉。
- */
-export { richPlaceholder };
-/**
- * 已删除：原先在分片 Name2Id 解析不到 real_sender_id 时，回退去查
- * message_resource.db 的 SenderName2Id。
- *
- * 这是错的：real_sender_id 是【分片自身 Name2Id 的 rowid】，而 SenderName2Id
- * 是 message_resource.db 自己的 id 空间。实测（本机真实数据）：
- *   - 两个空间同时存在的 719 个 id，**100% 指向不同的人**；
- *   - 分片 Name2Id 每库只有 1 行空串（message_0 的 rowid 40、message_1 的 rowid 6），
- *     但引用它们的消息有 **8,422 条（占全部消息 6%）**，原先全部被安上了错误人名；
- *   - 更糟的是 r.senderUsername 被填了值后，toWechatMessages 里更可靠的
- *     「内容 wxid_xxx:\n 前缀」解析永远轮不到。
- *
- * 现在解析不到就留空：由内容前缀兜底，或由界面显示为未知发送者。
- */
-/**
- * 一条待解析的「未读起点」：会话 + `unread_first_msg_srv_id` 的字符串形式。
- */
-export interface MsgServerIdLookup {
-    /** 会话 username（`WechatSession.username` 的别名；决定 Msg_ 表名与所在分片）。 */
-    talker: string;
-    /** server_id 的**字符串**形式（SQL 侧 CAST 成 TEXT 比对，见下）。 */
-    serverId: string;
-}
-/**
- * 批量解析「未读从什么时候开始」（第 67 轮，P2：会话未读 N+1）。
- *
- * 旧实现让 `querySessions` 对最多 80 个未读会话逐个调用
- * {@link msgCreateTimeByServerId}，每次都要把**全部**消息分片打开一遍
- * （`withShards` 按表过滤后仍要 open/close 每个含该表的分片）。会话一多，
- * 分片打开次数 = 未读会话数 × 分片数，而且每次查询都只能按
- * `CAST(server_id AS TEXT) = ?` 扫单表、用不上索引（int64 的 server_id 无法直接绑定）。
- *
- * 这里改成：
- *   ① 分片目录只遍历一次，**每个分片只 open 一次**；
- *   ② 同一分片内按表分组，用 `IN (?, ?, …)` 一次取回多行；
- *   ③ 同一张表出现在多个分片时按 catalog 顺序依次尝试，保留旧语义
- *      （第一个 `create_time > 0` 的命中生效）；某分片读失败也只跳过该分片。
- *
- * ⚠️ `server_id` 是 int64：SQL 侧必须 `CAST(server_id AS TEXT)` 比对，否则读出来就
- * `ERR_OUT_OF_RANGE`；同时这也兼容老库里 `server_id` 存成 TEXT 的分片。
- *
- * @param decryptedDir - decrypted root.
- * @param lookups - 按调用方顺序给出的待解析项。
- * @returns 与 `lookups` 等长的数组；解析不到（或无效项）为 `null`。
- */
-export declare function msgCreateTimesByServerIds(decryptedDir: string, lookups: ReadonlyArray<MsgServerIdLookup>): Array<number | null>;
-/**
- * 用 server_id 反查一条消息的 create_time（第 67 轮）。
- *
- * 用途：`SessionTable.unread_first_msg_srv_id` 指向该会话**最早的一条未读**，
- * 把它换成时间就能显示「未读 48 条 · 最早 2 小时前」，比光一个数字更能判断该先看哪个。
- * 实测本机 41 个未读会话里 39 个能解析（另 2 个 srv_id=0，是合成会话）。
- *
- * 单条查询保留为批量的薄包装：`querySessions` 已改走
- * {@link msgCreateTimesByServerIds}，这里的实现与批量路径共享「分片只开一次」的语义。
- * @param decryptedDir - decrypted root.
- * @param talker - 会话 username（决定 Msg_ 表名与所在分片）。
- * @param serverId - server_id 的**字符串**形式。
- * @returns create_time（epoch 秒），解析不到返回 null。
- */
-export declare function msgCreateTimeByServerId(decryptedDir: string, talker: string, serverId: string): number | null;
-/**
- * Incrementally fetch messages newer than a `(sort_seq, local_id)` watermark
- * (real-time polling). The composite cursor prevents duplicate `sort_seq`
- * values from skipping messages; omitting `afterLocalId` keeps the legacy
- * `sort_seq > after` behavior for old callers.
- * @param decryptedDir - decrypted data root.
- * @param talker - conversation username.
- * @param after - only rows at/after this sort_seq watermark are considered.
- * @param limit - max rows to return (default 200).
- * @param selfUsername - logged-in account wxid (see {@link queryMessages}).
- * @param afterLocalId - optional second cursor segment; when present, rows are
- *   fetched with `sort_seq > after OR (sort_seq = after AND local_id > afterLocalId)`.
- * @returns newer messages plus `hasMore` and the next `(cursor, cursorLocalId)`.
+ * 打开失败的分片直接跳过；句柄所有权不跨出这个 helper，调用点不用再各写一遍
+ * `finally` 循环关闭。
  */
 export declare function queryNewMessages(decryptedDir: string, 
 /** 会话微信 ID —— 同一个概念的正名见 `WechatSession.username`（P3-6：问答链沿用库里更早的列名）。 */
@@ -228,3 +129,7 @@ talker?: string, selfUsername?: string): Promise<{
     found: boolean;
     message?: WechatMessage;
 }>;
+export { decodeBlobText, msgText, msgTypeLabel, normalizeMsgType };
+export { msgCreateTimeByServerId, msgCreateTimesByServerIds } from './messages-shards.ts';
+export { richPlaceholder } from './parse.ts';
+export type { MsgServerIdLookup } from './messages-shards.ts';

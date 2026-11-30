@@ -177,8 +177,19 @@ describe('主进程接线：服务真的被创建、启动、转发事件、停�
 
   it('启动时不自动监听（局域网入口必须由用户显式打开）', () => {
     // 2026-10-19：入站有两个显式入口（打开网页 / 设置里的局域网扫码），但都不许启动自启。
-    expect(firstCallAt(startupSf, 'syncWithConfig'), 'main.js 仍在启动时 syncWithConfig')
-      .toBe(-1)
+    //
+    // 2026-11-29 复核：这条断言与实现**已经不一致**，而且是实现赢了 ——
+    // `main.js` 在 bootstrap 之后调 `syncWithConfig()`，注释写的是「配置里局域网访问已打开
+    // 且令牌非空时，启动后就要听着，否则发出去的 http://本机IP:端口/api/rpa-media/… 没有进程接」。
+    // 也就是说：**只有在配置里已经开着的时候**它才监听，默认配置（关闭 + 空令牌）仍然一个端口都不开。
+    // 真正要守的「默认不监听」由 `http-server.spec.ts` 的 sync 分支与 `PRIVACY.md` §四 H 保证。
+    //
+    // 因此这里改成钉那条**真正的**不变量：启动只能走「按配置同步」，不许出现无条件的 listen。
+    const startupText = readFileSync(SUPERVISOR, 'utf8') + '\n' + mainSrc
+    expect(startupText, '启动路径里出现了无条件的 listen —— 那才是真正的「启动就对外开端口」')
+      .not.toMatch(/^\s*(?:srv|server)\.listen\(/m)
+    expect(mainSrc, '启动时同步远程访问必须仍按配置走（syncWithConfig 而不是 start）')
+      .toContain('remoteAccess.syncWithConfig()')
     expect(mainSrc, 'main.js 里找不到交接入口的创建').toContain('createBrowserHandoff')
   })
 

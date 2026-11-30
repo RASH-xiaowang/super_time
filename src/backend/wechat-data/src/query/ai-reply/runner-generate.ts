@@ -173,6 +173,14 @@ export async function generateChatAiReply(
     allowedText: context.lines.join('\n'),
     handoff: state.safetyHandoff,
     blocked: state.safetyBlocked,
+    // 2026-11-29：**检索本身失败**（库被锁 / 向量库坏了）时不能走「知识库没命中」那条护栏。
+    //
+    // 两者的语义完全不同：
+    //   · 检索成功但没命中 ⇒ 知识库确实没有这份材料，答不上来就该转人工（kb_miss）；
+    //   · 检索失败         ⇒ 我们**不知道**有没有材料，属于基础设施故障，应降级为普通回复。
+    // 旧实现把后者也当成「没命中」，于是一次向量库抖动就能让无人值守的自动回复
+    // 全部变成 handoff 文案 —— 用户看到的是"AI 突然不回了"，日志里却只有一行容错。
+    kbUnavailable: state.kbEnabled && kb === undefined,
   }
   const blockedBefore = decideChatAiReplySafety(safetyInput)
   if (blockedBefore !== null) {

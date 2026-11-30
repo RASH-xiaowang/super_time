@@ -109,6 +109,7 @@ export function httpUrl(value: unknown, max = WEBHOOK_MAX): string {
 
 export function sourceOf(value: unknown): MessageListSource {
   return value === 'first_trigger' || value === 'webhook' || value === 'manual' || value === 'ai_reply'
+    || value === 'schedule'
     ? value
     : 'manual'
 }

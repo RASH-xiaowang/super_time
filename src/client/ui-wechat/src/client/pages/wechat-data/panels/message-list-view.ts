@@ -348,6 +348,7 @@ export const SOURCE_LABEL: Record<MessageListSource, string> = {
   webhook: 'Webhook',
   manual: '手动',
   ai_reply: 'AI回复',
+  schedule: '定时任务',
 }
 
 export const STATUS_LABEL: Record<MessageListStatus, string> = {
@@ -604,6 +605,7 @@ export const SOURCE_FILTERS: ReadonlyArray<{ value: '' | MessageListSource; labe
   { value: 'webhook', label: 'Webhook' },
   { value: 'manual', label: '手动' },
   { value: 'ai_reply', label: 'AI回复' },
+  { value: 'schedule', label: '定时任务' },
 ]
 
 export function timeText(ts: number): string {
@@ -633,8 +635,12 @@ export function statusTone(status: MessageListStatus): 'green' | 'red' | 'amber'
   return status === 'success' ? 'green' : status === 'failed' ? 'red' : 'amber'
 }
 
-export function sourceTone(source: MessageListSource): 'cyan' | 'blue' | 'purple' | 'green' {
-  return source === 'first_trigger' ? 'cyan' : source === 'webhook' ? 'blue' : source === 'ai_reply' ? 'green' : 'purple'
+export function sourceTone(source: MessageListSource): 'cyan' | 'blue' | 'purple' | 'green' | 'amber' {
+  if (source === 'first_trigger') return 'cyan'
+  if (source === 'webhook') return 'blue'
+  if (source === 'ai_reply') return 'green'
+  if (source === 'schedule') return 'amber'
+  return 'purple'
 }
 
 export function countStatus(records: readonly MessageListRecord[], status: MessageListStatus): number {

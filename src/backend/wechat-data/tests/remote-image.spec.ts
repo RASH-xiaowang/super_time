@@ -23,6 +23,7 @@ import {
   fetchRemoteImages,
   remoteImageMemHandles,
 } from '../src/query/remote-image.ts'
+import { readModuleSources } from './helpers/module-source.ts'
 
 /**
  * 每次运行都换一个地址。
@@ -300,8 +301,11 @@ describe('远程图片代理：内存层容量', () => {
 })
 
 describe('M23：白名单判在发请求之前（两处既有的 SNS 取回入口）', () => {
-  /** 读 `remotes/media.ts`，剥掉注释后按处理函数体比对顺序 —— 注释里写一遍骗不过它。 */
-  const src = readFileSync(join(__dirname, '..', 'src', 'remotes', 'media.ts'), 'utf8')
+  /**
+   * 读媒体域整族（`media.ts` + `media-*.ts`）：拆分后「方法体转发」与「算法体」分住两处，
+   * 只读入口会让下面那几条顺序断言全部找不到对象。剥掉注释后按函数体比对 —— 注释里写一遍骗不过它。
+   */
+  const src = readModuleSources(join(__dirname, '..', 'src', 'remotes'), 'media.ts')
     .split(/\r?\n/)
     .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
     .join('\n')

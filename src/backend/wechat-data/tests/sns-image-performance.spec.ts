@@ -12,7 +12,12 @@ import * as cacheBudget from '../src/query/cache-budget.ts'
 import * as mediaAsync from '../src/query/media-image-async.ts'
 import * as md5Module from '../src/md5.ts'
 import * as scan from '../src/query/sns-scan.ts'
-import { drainSnsWorkPool } from '../../../client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-scheduler.ts'
+// 2026-11-29：不再 import 前端源码 —— `layer-direction.spec.ts` 明令禁止后端/宿主
+// 指进 `src/client`，而这份纯 Node 基准原先为了复用那个并发泵反向 import 了它。
+// 现在拆成两半：泵的行为用例留在前端那一层（`panels/moments-media-scheduler.spec.ts`），
+// 本文件只测后端这半边（解码 / 出网 / 缓存），并且**自带一份最小泵实现**做对照基准 ——
+// 它比的是"有界并发 vs 无界并发"的差别，不需要与线上实现逐字节相同。
+import { drainSnsWorkPool } from './sns-work-pool.bench.ts'
 const meters=vi.hoisted(()=>({decode:0,read:0,outbound:0}))
 vi.mock('../src/query/media-image-async.ts',async original=>{const m=await original<typeof import('../src/query/media-image-async.ts')>();return {...m,decodeDatBytesAsync:async (...args:Parameters<typeof m.decodeDatBytesAsync>)=>{meters.decode++;return m.decodeDatBytesAsync(...args)}}})
 vi.mock('node:fs/promises',async original=>{const m=await original<typeof import('node:fs/promises')>();return {...m,readFile:(...args:unknown[])=>{meters.read++;return (m.readFile as (...a:unknown[])=>unknown)(...args)}}})

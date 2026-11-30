@@ -15,10 +15,11 @@
  *
  * @vitest-environment node
  */
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { readModuleSources } from './helpers/module-source.ts'
 
 const PKG = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -127,9 +128,15 @@ describe('朋友圈图片：真机测量与回归覆盖不许消失', () => {
 
 /* ───────────────────── 高清原图：取图顺序与落盘纪律 ───────────────────── */
 
-const mediaRemotes = code(read('src/remotes/media.ts'))
+// 媒体域已按 M21 拆成 media-*.ts 一族（取图顺序的实现搬进 media-sns-image.ts）⇒ 读整族。
+const mediaRemotes = code(readModuleSources(join(PKG, 'src/remotes'), 'media.ts'))
 const mediaCache = code(read('../../client/ui-wechat/src/client/pages/wechat-data/media-cache.ts'))
-const momentsMedia = code(read('../../client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts'))
+// 媒体层已按 M21 拆成 moments-media-*.ts 一族：入口只剩转发，实现分散在
+// spec（请求构造）/ queue（批处理分流）/ hook（IDB 恢复与写回）三处 ⇒ 读整族。
+const momentsMedia = code(readModuleSources(
+  join(PKG, '../../client/ui-wechat/src/client/pages/wechat-data/panels'),
+  'moments-media.ts',
+))
 
 describe('本地优先：长期归档 → 解码缓存 → 本机原图 → CDN（顺序不许被调换）', () => {
   const iImgFn = mediaRemotes.indexOf('async function snsImageWithCdnFirst')
@@ -231,8 +238,16 @@ describe('高清原图：缩略图不许被当成高清沉淀下来', () => {
 
   it('前端：写回时把 thumb 标记一起存下去', () => {
     expect(momentsMedia).toMatch(/const original = (?:r|result)\.thumb !== true/)
-    expect(momentsMedia).toMatch(/snsMediaCacheSet\(loaded\.storageKey, loaded\.entry\.url, !loaded\.entry\.original\)/)
+    // 2026-11-30 FR-3：泵驱动抽进 `moments-media-drain.ts`，写回那一步变成
+    // `deps.cacheSet(loaded.storageKey, loaded.entry.url, !loaded.entry.original)`，
+    // 真正落到 `snsMediaCacheSet` 的接线在 hook 的 `cacheSet` 实现里。
+    // 判据强度不变：**仍然要求「第三参数是 thumb 标志」**，只接受这两种写法之一。
+    expect(momentsMedia).toMatch(
+      /(?:snsMediaCacheSet\(loaded\.storageKey, loaded\.entry\.url, !loaded\.entry\.original\)|deps\.cacheSet\(loaded\.storageKey, loaded\.entry\.url, !loaded\.entry\.original\))/,
+    )
     expect(momentsMedia).toMatch(/snsMediaCacheSet\(storageKey, result\.url, !original\)/)
+    // 且 hook 那一侧必须真的把这个标志传给 `snsMediaCacheSet`（不是吞掉）。
+    expect(momentsMedia).toMatch(/cacheSet: \(storageKey, url, isThumb\) => \{ void snsMediaCacheSet\(storageKey, url, isThumb\) \}/)
     expect(mediaCache).toMatch(/thumb\?: boolean/)
     // wantOriginal 为真时，缩略图**与 v1 旧条目**都必须当未命中。
     // 只判 thumb 不够：v1 条目根本没有这个字段（真机清点 1186 条里 1093 条是那种）。
@@ -289,9 +304,11 @@ describe('高清原图：缩略图不许被当成高清沉淀下来', () => {
 const PANELS = '../../client/ui-wechat/src/client/pages/wechat-data/panels'
 const cardSrc = code(read(`${PANELS}/moments-card.tsx`))
 const portalsSrc = code(read(`${PANELS}/moments-portals.tsx`))
-const mediaHook = code(read(`${PANELS}/moments-media.ts`))
+// 媒体层已按 M21 拆成 moments-media-*.ts 一族；下面这些形状分散在 spec/queue/hook 三处，
+// 所以读「该模块的全部实现文件」而不是入口那一份。
+const mediaHook = code(readModuleSources(join(PKG, PANELS), 'moments-media.ts'))
 const videoQuery = code(read('src/query/sns-video.ts'))
-const remotesMedia = code(read('src/remotes/media.ts'))
+const remotesMedia = code(readModuleSources(join(PKG, 'src/remotes'), 'media.ts'))
 
 describe('评论图：token/key 从解析到批处理，四处缺一不可', () => {
   it('① 解析器从 <imageinfo> 里取 token 与 key（缺了就必然 400）', () => {

@@ -13,7 +13,8 @@
  *   ② **前端**不许把「有明确原因」的失败也一起冷却 —— 那样用户刚打开开关，
  *      一分钟之内图片还是不出来（`REMOTE_IMAGE_FAIL_COOLDOWN_MS` 的注释里写着这条纪律）。
  */
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const read = (p: string): string => readFileSync(p, 'utf8')
@@ -22,7 +23,14 @@ const UI = 'src/client/ui-wechat/src/client/pages/wechat-data'
 
 describe('W3-11.8：取图失败的原因必须可区分', () => {
   it('后端：本机失败与 CDN 未配置是两个分支，不合成一句', () => {
-    const media = read(`${HOST}/remotes/media.ts`)
+    // 媒体域已按 M21 拆成 media-*.ts 一族；「本机失败 / CDN 未配置」那条分支在 media-sns-image.ts。
+    // 这里就地拼整族（后端侧的 helper 住在 backend/tests 下，前端不能反向引）。
+    const dir = `${HOST}/remotes`
+    const media = readdirSync(dir)
+      .filter((f) => /^media(-[a-z0-9-]+)?\.ts$/.test(f))
+      .sort()
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .join('\n')
     // 两句话都要在同一处错误路径上找（那条 return 就是用户最终看到的原因串）。
     const at = media.indexOf('hasCdn ? ')
     expect(at, 'media.ts 里找不到「CDN 配了没配上」的三元分支').toBeGreaterThan(-1)

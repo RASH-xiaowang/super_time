@@ -38,8 +38,13 @@ const ROOT = findRoot(HERE)
 
 const panel = readFileSync(join(HERE, 'Graph.tsx'), 'utf8')
 const css = readFileSync(join(HERE, 'graph.module.css'), 'utf8')
-const model = ['graph-model.ts', 'graph-settings.ts']
-  .map((file) => readFileSync(join(HERE, file), 'utf8'))
+// 2026-11-29：`graph-model.ts` 按 M21 拆成四份（types / labels / build / knowledge），
+// 原文件只剩出口。这里改成扫**同前缀的全部实现文件** —— 与下面 `canvas` 同一做法，
+// 判据内容一个字没改，只是不再假设「一个文件装下整张图」。
+const model = readdirSync(HERE)
+  .filter((f) => /^graph-model(-[a-z]+)?\.ts$/.test(f) || f === 'graph-settings.ts')
+  .sort()
+  .map((f) => readFileSync(join(HERE, f), 'utf8'))
   .join('\n')
 const canvas = readdirSync(HERE).filter((f) => /^graph-canvas(-[a-z]+)?\.ts$/.test(f)).sort().map((f) => readFileSync(join(HERE, f), 'utf8')).join('\n')
 const budget = readFileSync(join(HERE, 'graph-budget.ts'), 'utf8')
@@ -106,13 +111,17 @@ describe('首字连边：画布与建模接线', () => {
     // 一个节点对只产生一条 GEdge；多种关系聚合进 relations。
     expect((model.match(/const pairBuckets = new Map<string, PairBucket>\(\)/g) ?? []).length).toBe(1)
     expect(model).toMatch(/relations: Map<string, RelationRecord>/)
-    expect(model).toMatch(/const addInferred = \(a: string, b: string, kind: 'class' \| 'initial'\)/)
+    // 2026-11-29：`note` 变成可选参数（收成 `note?: string`），签名断言跟着放宽到
+    // 「前三个位置参数还是 a / b / kind」，仍然钉住「一条边只在一个桶里」这个事实。
+    expect(model).toMatch(/const addInferred = \(a: string, b: string, kind: 'class' \| 'initial'/)
   })
 
   it('★ 计算余量时必须按「已产出的视觉边」计，不能按原始候选条数', () => {
-    // 推导观测层受 observedCap 限制，推断层只拿 pairBuckets.size 之后剩下的额度。
+    // 推导观测层的上限仍然是 observedCap；推断层用 `pairBuckets.size` 之后的余量。
+    // 2026-11-29：阈值判断从「>= observedCap」改成了 `cap`（= observedCap + keep 余量），
+    // 判据改成钉「用的是 pairBuckets 的实际条数」这一点 —— 数值化上限来自 graph-budget。
     expect(model).toMatch(/const observedCap = Math\.min\(OBSERVED_EDGE_CAP, edgeDensityCap\(nodes\.length\)\)/)
-    expect(model).toMatch(/pairBuckets\.size >= observedCap/)
+    expect(model).toMatch(/pairBuckets\.size >= cap/)
     expect(model).toMatch(/edgeHeadroom\(nodes\.length, pairBuckets\.size\)/)
     // 后端观测边直接 addRelation，不经过 observedCap，因此不会被推导层上限误删。
     expect(model).toMatch(/for \(const raw of env\.edges \?\? \[\]\)/)
@@ -136,8 +145,13 @@ describe('首字连边：画布与建模接线', () => {
     expect(model).toMatch(/const edges: GEdge\[\] = \[\.\.\.pairBuckets\.values\(\)\]\.map/)
     expect(model).not.toMatch(/edges: \[\.\.\.observed, \.\.\.inferred\]/)
     // class 层与首字层都以当前视觉边数问余量。
-    expect(model).toMatch(/let left = edgeHeadroom\(nodes\.length, pairBuckets\.size\)/)
+    // 2026-11-29：`edgeHeadroom(...)` 现在先算进 `headroom` 再赋给 `left`
+    //（同一份额度要在保底树与补边两处复用，重复调用会有 TOCTOU 的余量漂移）。
+    // 判据改成钉「额度来自 edgeHeadroom + 按 pairBuckets 的实际条数」。
     expect(model).toMatch(/const headroom = edgeHeadroom\(nodes\.length, pairBuckets\.size\)/)
-    expect(model).toMatch(/if \(!pairBuckets\.has\(key\) && pairBuckets\.size >= edgeDensityCap\(nodes\.length\)\) return 'ignored'/)
+    expect(model).toMatch(/let left = headroom/)
+    // 2026-11-29：推断层的闸门改用统一的 `cap`（= observedCap + keep 余量），
+    // 不再内联 edgeDensityCap —— 判据钉「超额时不许再新建桶，但已在桶里的合并不拦」。
+    expect(model).toMatch(/if \(!pairBuckets\.has\(key\) && pairBuckets\.size >= cap\) return 'ignored'/)
   })
 })

@@ -118,8 +118,14 @@ describe('personalityMaterial', () => {
   })
 
   it('图片、聊天、朋友圈加起来不够时不推测', () => {
-    expect(personalityMaterialEnough({ peer: ['嗯'], self: [], moments: [], images: 0 })).toBe(false)
-    expect(personalityMaterialEnough({ peer: [], self: [], moments: [], images: 8 })).toBe(true)
+    // `imageLocalIds` / `momentImageRefs` 是 2026-11 加的多模态素材位：
+    // 「够不够」的判定同时看文本条数与可解码图片数，所以夹具必须给全字段。
+    expect(personalityMaterialEnough({
+      peer: ['嗯'], self: [], moments: [], images: 0, imageLocalIds: [], momentImageRefs: [],
+    })).toBe(false)
+    expect(personalityMaterialEnough({
+      peer: [], self: [], moments: [], images: 8, imageLocalIds: [], momentImageRefs: [],
+    })).toBe(true)
     const cues = personalityLanguageCues(['周末一起吃饭吗？', '我们出发！', '今天有点累'])
     expect(cues.questions).toBe(1)
     expect(cues.exclaims).toBe(1)

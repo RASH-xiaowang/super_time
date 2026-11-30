@@ -53,6 +53,10 @@ const TRANSPORT_FILES: ReadonlySet<string> = new Set([
   'ui-wechat/src/client/pages/wechat-data/api-core.ts',
   'ui-wechat/src/client/pages/wechat-data/api-config.ts',
   'ui-wechat/src/client/pages/wechat-data/api-kb.ts',
+  // 应用托管：`window.electronAPI?.apps` 只在这里读一次，组件不摸桥。
+  // 与其余 `api-*.ts` 同为传输层 —— 它不做「控件要不要出现」的决策，
+  // 只是把「这条通道在不在」的事实交给调用方（那由 desktop-only 的能力表决定）。
+  'ui-wechat/src/client/pages/wechat-data/api-apps.ts',
   'ui-wechat/src/client/pages/wechat-data/api-media.ts',
   'ui-wechat/src/client/pages/wechat-data/llm-config.ts',
 ])

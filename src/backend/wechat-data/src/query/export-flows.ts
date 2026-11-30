@@ -11,10 +11,6 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { basename, dirname, join, resolve } from 'node:path'
 import { ZipFileWriter, zipFiles, partialPath, reportProgress, throwIfCancelled, type StreamControl } from './zip.ts'
 import type { MomentItem, WechatMessage } from '../types.ts'
-import { queryContacts } from './contacts.ts'
-import { queryFavorites } from './favorites.ts'
-import { queryFiles } from './files.ts'
-import { queryRecords } from './records.ts'
 import { queryMoments } from './moments.ts'
 import { queryPrivacyScan } from './privacy.ts'
 import { grantRoot, isInsideRoot, writeDenialReason } from './path-policy.ts'
@@ -22,9 +18,27 @@ import { queryAnnualReport } from './annual-report.ts'
 import { querySessions } from './sessions.ts'
 import { yieldToLoop } from './search-build.ts'
 import { exportMediaCtx, writeFileAtomicSync, writeZipAtomic } from './export-io.ts'
-import { buildCsv, collectMessages, collectMessagesAsync, csvCell, formatCsv, formatHtml, formatJson, formatMarkdown, formatSql, formatTxt, formatTxtChunksAsync, formatXlsx, htmlEscape, messageRows, writeXlsxStream } from './export-format.ts'
+import { collectMessages, collectMessagesAsync, csvChunks, formatCsv, formatCsvChunksAsync, formatHtml, formatHtmlChunksAsync, formatJson, formatJsonChunksAsync, formatMarkdown, formatMarkdownChunksAsync, formatSql, formatSqlChunksAsync, formatTxt, formatTxtChunksAsync, formatXlsx, messageRows, writeXlsxStream } from './export-format.ts'
+import { fileChunks, writeChunksAtomic } from './export-format-chunks.ts'
+import {
+  CSV_CONTACTS_HEADER,
+  CSV_FAVORITES_HEADER,
+  CSV_FILES_HEADER,
+  CSV_MOMENTS_HEADER,
+  CSV_PRIVACY_HEADER,
+  CSV_RECORDS_HEADER,
+  cancellableCsvRows,
+  contactCsvRows,
+  favoriteCsvRows,
+  fileCsvRows,
+  isExportCsvKind,
+  momentCsvRows,
+  privacyCsvRows,
+  recordCsvRows,
+} from './export-csv-rows.ts'
 import { buildSessionMediaManifest, emptySessionMediaArchive, prepareSessionMediaArchive, writeSessionMediaArchive, type ExportMediaLinks, type SessionMediaArchive } from './export-media.ts'
-import { loadSnsImageOriginalBytes, writeMomentsMediaArchive } from './export-sns-media.ts'
+import { writeMomentsMediaArchive } from './export-sns-media.ts'
+import { momentsCsvChunks, momentsHtmlChunks, momentsJsonChunks, momentsTxtChunks } from './export-moments-render.ts'
 import { canonicalChatReference } from './message-identity.ts'
 
 /** Collect merged chat-log media metadata for the ZIP manifest. */
@@ -231,7 +245,7 @@ export function planSessionExport(
   return { msgs, format, isXlsx, ext, innerName, filenameOut, outPath, now }
 }
 
-/** 非 xlsx 格式的文本主体（同步/流式入口共用）。 */
+/** 非 xlsx 格式的文本主体（同步入口用；流式入口走 `textBodyChunks`）。 */
 export function formatTextBody(format: string, msgs: WechatMessage[], username: string, now: string, mediaByMessage?: ExportMediaLinks): string {
   if (format === 'csv') return formatCsv(msgs, username, mediaByMessage)
   if (format === 'html') return formatHtml(msgs, username, now, mediaByMessage)
@@ -239,6 +253,35 @@ export function formatTextBody(format: string, msgs: WechatMessage[], username: 
   if (format === 'sql') return formatSql(msgs, username, mediaByMessage)
   if (format === 'json') return formatJson(msgs, username, mediaByMessage)
   return formatTxt(msgs, username, mediaByMessage)
+}
+
+/**
+ * `formatTextBody` 的**分块**版：同上那张分派表，只是走 `*ChunksAsync`。
+ *
+ * 难点在「格式 → 分块源」这张表不能两份：下面每一步都直接对应上面一行，
+ * `export-stream-equal.spec.ts` 逐格式断言 `join(chunks) === formatTextBody(...)`。
+ *
+ * @param format - 与 `formatTextBody` 同一个字符串（`txt` 是缺省分支）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param now - 导出时间（仅 HTML 用）。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export function textBodyChunks(
+  format: string,
+  msgs: WechatMessage[],
+  username: string,
+  now: string,
+  ctrl?: StreamControl,
+  mediaByMessage?: ExportMediaLinks,
+): AsyncGenerator<string> {
+  if (format === 'csv') return formatCsvChunksAsync(msgs, username, ctrl, mediaByMessage)
+  if (format === 'html') return formatHtmlChunksAsync(msgs, username, now, ctrl, mediaByMessage)
+  if (format === 'md') return formatMarkdownChunksAsync(msgs, username, ctrl, mediaByMessage)
+  if (format === 'sql') return formatSqlChunksAsync(msgs, username, ctrl, mediaByMessage)
+  if (format === 'json') return formatJsonChunksAsync(msgs, username, ctrl, mediaByMessage)
+  return formatTxtChunksAsync(msgs, username, ctrl, mediaByMessage)
 }
 
 export function exportSessionMessages(
@@ -339,28 +382,46 @@ export async function exportSessionMessagesStreamed(
     // 进度条才真能按百分比填（不传就一路 total=0，界面只能显示「数字在涨」）。
     await writeXlsxStream(plan.outPath, messageRows(msgs, username), ctrl, msgs.length + 1)
   } else if (plan.isXlsx) {
-    // zip 包裹时内层必须是完整的 xlsx 字节：仍走内存版（多一层流式需要再落一次临时文件，
-    // 而单会话上限 5 万条、内层 xlsx 本身是压缩数据，收益不抵复杂度）。
-    await writeZipAtomic(plan.outPath, async (zip) => {
-      await writeSessionMediaArchive(zip, mediaArchive, ctrl)
-      const content = formatXlsx(msgs, username, ctrl, mediaLinks)
-      await zip.addFile(plan.innerName, content)
-      await zip.addFile('record_media.json', buildSessionMediaManifest(
-        username, plan.now, msgs.length, mediaArchive, collectChatlogMedia(msgs),
-      ))
-    })
+    // zip 包裹时内层仍是**完整的一份 xlsx**：先把它流式写成临时文件（sheet 逐块产出，
+    // 峰值与行数无关），再把该文件的字节 `addStream` 进归档条目。
+    // 改造前是 `formatXlsx` 在内存里拼出整份 xlsx（几万行时同时存在 sheet XML 与压缩字节），
+    // 而外层 ZIP 还要再持有它一次 —— 两次都跟行数线性。
+    const inner = partialPath(plan.outPath) + '.xlsx'
+    try {
+      await writeXlsxStream(inner, messageRows(msgs, username, mediaLinks), ctrl, msgs.length + 1)
+      await writeZipAtomic(plan.outPath, async (zip) => {
+        await writeSessionMediaArchive(zip, mediaArchive, ctrl)
+        await zip.addStream(plan.innerName, fileChunks(inner), ctrl)
+        await zip.addFile('record_media.json', buildSessionMediaManifest(
+          username, plan.now, msgs.length, mediaArchive, collectChatlogMedia(msgs),
+        ))
+      })
+    } finally {
+      // 内层临时 xlsx 是中间产物：成功/失败都不能留在用户的导出目录里。
+      try {
+        rmSync(inner, { force: true })
+      } catch {
+        /* 删不掉不致命（下次导出不会复用它） */
+      }
+    }
   } else {
     if (options.zip) {
       await writeZipAtomic(plan.outPath, async (zip) => {
         await writeSessionMediaArchive(zip, mediaArchive, ctrl)
-        const content = formatTextBody(plan.format, msgs, username, plan.now, mediaLinks)
-        await zip.addFile(plan.innerName, content)
+        // 逐块 addStream：不再先把整份文本拼成字符串（几万条时是十几 MB）再 addFile 整块 deflate。
+        await zip.addStream(plan.innerName, textBodyChunks(plan.format, msgs, username, plan.now, ctrl, mediaLinks), ctrl)
         await zip.addFile('record_media.json', buildSessionMediaManifest(
           username, plan.now, msgs.length, mediaArchive, collectChatlogMedia(msgs),
         ))
       })
     } else {
-      writeFileAtomicSync(plan.outPath, formatTextBody(plan.format, msgs, username, plan.now))
+      // 逐 chunk 写临时文件 → rename：原子性与 `writeFileAtomicSync` 相同，但不再要求
+      // 「整份内容已在内存里」，且每块之间能取消、能让出事件循环。
+      // 先按条数报一次 `collect`：写盘层的块数进度与「消息条数」不同量纲，而进度契约要求
+      // `done` 单调递增且末项等于条数（`export-progress-job.spec.ts`）—— 改前这条路径
+      // 在 collect 完成时就报过，chunk 化把它挪走了，这里补回来。
+      reportProgress(ctrl, 'collect', msgs.length, msgs.length)
+      await writeChunksAtomic(plan.outPath, textBodyChunks(plan.format, msgs, username, plan.now, ctrl), ctrl)
     }
   }
   reportProgress(ctrl, 'done', 1, 1)
@@ -375,7 +436,7 @@ export async function exportSessionMessagesStreamed(
 /**
  * Export a data category to CSV under the exports dir.
  * @param decryptedDir - decrypted data root.
- * @param kind - contacts | favorites | records | moments | privacy.
+ * @param kind - contacts | favorites | files | records | moments | privacy.
  * @param recordsKind - record category when kind=records.
  * @param dest - 用户在保存对话框里选定的**完整目标路径**。给定时直接写到那里；
  *   未给（例如自动化/旧调用方）则回退到 `<数据根>/exports/<kind>_<时间>.csv`。
@@ -393,104 +454,67 @@ export async function exportCsv(
 ): Promise<{ path: string; filename: string; count: number }> {
   // W2-8.2：取消与进度（与 exportAllSessions / exportMoments 同一套 StreamControl）。
   //
-  // 为什么检查点放两处：**拼行循环**里（每行一次，这里才是耗时所在），
+  // 为什么检查点放两处：**拼行**里（生成器每行一次，这里才是耗时所在），
   // 以及**写盘之前**（一次）—— 后者保证「取消」不会留下半张 CSV。
-  // 写盘本身是 `writeFileAtomicSync`（temp + rename），本来就不会有半张文件；
+  // 写盘本身是 `writeChunksAtomic`（temp + rename），本来就不会有半张文件；
   // 写前检查是为了让「取消」如实反映成「什么都没写」，而不是写完了才说取消。
   throwIfCancelled(ctrl?.signal)
   ctrl?.onProgress?.({ phase: 'collect', done: 0, total: 0 })
   const now = new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/[-:]/g, '')
   const stamp = now.slice(0, 8) + '_' + now.slice(9)
-  let header: string[] = []
-  let rows: string[][] = []
+  // 行源是**生成器**（`export-csv-rows.ts`），不再先攒成 `rows: string[][]`。
+  //
+  // 判据（本机真实库实测）：`files` 一条就 32,060 行 / 4.78MB / 拼串 **23.6ms** /
+  // 「行数组 + 整串」同时在内存里 **20.6MB**；其余五条 ≤ 390KB、拼串 ≤ 3.1ms。
+  // 所以这里只做「一行一行算」，块的大小与拼串交给 `csvChunks`。
+  //
+  // 每个分支都套一层 `cancellableCsvRows`：取消要**逐行**生效（3.2 万行的 `files`
+  // 必须能随时停），这一处检查就是 `export-cancel-82-wiring.spec.ts` 数的那个。
+  //
+  // 先判「是不是已知类型」：改前未知 kind 是走到末尾才 `throw`，这里保持同一个错误文案
+  // 与同一个时机（**在任何查询/落盘之前**），否则 `bogus` 会先去开数据库再报错。
+  if (!isExportCsvKind(kind)) throw new Error('未知导出类型: ' + kind)
+  let header: readonly string[]
+  let lazy: Generator<string[]>
   if (kind === 'contacts') {
-    // 列设计：以「能和微信界面对上」为准。
-    //  显示名  = 备注 > 昵称 > 用户名（界面卡片上显示的就是它）
-    //  备注/昵称 分开保留，便于在表格里按备注筛选
-    //  首字母/全拼 保留，便于排序与做搜索表
-    //  群成员数/群主/所在群 只有对应类目才有值，留空即可
-    header = ['显示名', '备注', '昵称', '微信号', '别名', '企业名称', '类型', '首字母', '全拼', '群成员数', '群主', '所在群']
-    const env = queryContacts(decryptedDir, category ? { category } : undefined)
-    for (const c of env.contacts) {
-      // 取消检查点：每行一次。CSV 的行数可以是几万（收藏上限 5000、记录 5000、
-      // 联系人可能上万），这是这条路径唯一耗时的地方。
-      throwIfCancelled(ctrl?.signal)
-      rows.push([
-        c.displayName ?? '',
-        c.remark ?? '',
-        c.nickName ?? '',
-        c.username ?? '',
-        c.alias ?? '',
-        c.enterpriseName ?? '',
-        c.localTypeLabel ?? c.category ?? '',
-        c.initial ?? '',
-        c.quanPin ?? '',
-        c.memberCount != null ? String(c.memberCount) : '',
-        c.owner ?? '',
-        c.groupName ?? '',
-      ])
-    }
+    header = CSV_CONTACTS_HEADER
+    // 取消检查点：逐行一次。行数可以是几万（联系人可能上万），这是这条路径唯一耗时的地方。
+    throwIfCancelled(ctrl?.signal)
+    lazy = cancellableCsvRows(contactCsvRows(decryptedDir, category), ctrl?.signal)
   } else if (kind === 'favorites') {
-    header = ['localId', '类型', '更新时间', '内容', '来源']
-    const env = queryFavorites(decryptedDir, 5000)
-    for (const f of env.favorites) {
-      // 取消检查点：每行一次。CSV 的行数可以是几万（收藏上限 5000、记录 5000、
-      // 联系人可能上万），这是这条路径唯一耗时的地方。
-      throwIfCancelled(ctrl?.signal)
-      rows.push([String(f.localId), String(f.type), String(f.updateTime), f.content, f.fromUsr])
-    }
+    header = CSV_FAVORITES_HEADER
+    throwIfCancelled(ctrl?.signal)
+    lazy = cancellableCsvRows(favoriteCsvRows(decryptedDir), ctrl?.signal)
   } else if (kind === 'files') {
-    // 文件面板的「导出清单」：只写索引元数据，不伪装成媒体文件包。
-    header = ['MD5', '文件名', '类目', '大小', '修改时间', '来源月份', '来源会话', '来源用户名']
-    let offset = 0
-    for (;;) {
-      throwIfCancelled(ctrl?.signal)
-      const env = queryFiles(decryptedDir, 500, offset)
-      for (const f of env.files) {
-        rows.push([
-          f.md5,
-          f.fileName,
-          f.category,
-          String(f.fileSize),
-          String(f.modifyTime),
-          f.sourceMonth ?? '',
-          f.sessionName ?? f.sourceTalker ?? '',
-          f.sessionUsername ?? f.sourceUsername ?? '',
-        ])
-      }
-      offset += env.files.length
-      if (env.files.length === 0 || offset >= env.total) break
-    }
+    header = CSV_FILES_HEADER
+    // 这一条最需要逐行取消：本机 32,060 行、65 页，整段跑完要几百毫秒。
+    throwIfCancelled(ctrl?.signal)
+    lazy = cancellableCsvRows(fileCsvRows(decryptedDir), ctrl?.signal)
   } else if (kind === 'records') {
-    header = ['字段']
-    const env = queryRecords(decryptedDir, recordsKind ?? 'revokes', 5000)
-    for (const it of env.items) {
-      // 取消检查点：每行一次。CSV 的行数可以是几万（收藏上限 5000、记录 5000、
-      // 联系人可能上万），这是这条路径唯一耗时的地方。
-      throwIfCancelled(ctrl?.signal)
-      rows.push(Object.values(it).map(v => String(v)))
-    }
+    header = CSV_RECORDS_HEADER
+    throwIfCancelled(ctrl?.signal)
+    lazy = cancellableCsvRows(recordCsvRows(decryptedDir, recordsKind ?? 'revokes'), ctrl?.signal)
   } else if (kind === 'moments') {
-    header = ['tid', '用户名', '作者', '时间', '内容', '媒体']
-    const env = queryMoments(decryptedDir, 0, 5000)
-    for (const m of env.moments) {
-      // 取消检查点：每行一次。CSV 的行数可以是几万（收藏上限 5000、记录 5000、
-      // 联系人可能上万），这是这条路径唯一耗时的地方。
-      throwIfCancelled(ctrl?.signal)
-      rows.push([m.tid, m.username, m.author, m.time, m.text, m.media_desc])
-    }
-  } else if (kind === 'privacy') {
-    header = ['类别', '会话', '联系人', '企业名称', '时间', '片段']
-    const env = await queryPrivacyScan(decryptedDir)
-    for (const c of env.categories) {
-      throwIfCancelled(ctrl?.signal)
-      for (const s of c.samples) {
-        rows.push([c.label, s.username, s.name, s.enterpriseName ?? '', s.time, s.snippet])
-      }
-    }
+    header = CSV_MOMENTS_HEADER
+    throwIfCancelled(ctrl?.signal)
+    lazy = cancellableCsvRows(momentCsvRows(decryptedDir), ctrl?.signal)
   } else {
-    throw new Error('未知导出类型: ' + kind)
+    // 只剩 privacy：`isExportCsvKind` 已把未知值挡在上面，这里不需要再兜一次。
+    header = CSV_PRIVACY_HEADER
+    // 扫描是 async 的（60 张分片、内部会让出）；扫描完再逐行产出，不再在内存里双重循环 push。
+    const env = await queryPrivacyScan(decryptedDir)
+    throwIfCancelled(ctrl?.signal)
+    lazy = cancellableCsvRows(privacyCsvRows(env.categories), ctrl?.signal)
   }
+  // 行数只有消费完才知道（`files` 是分页的），但返回值 `count` 与 `collect` 的收尾进度都要它。
+  // 就地包一层**惰性**计数 —— 绝不能「先数一遍再写」，那会把全表分页跑两遍。
+  let rows = 0
+  const counted = (function* (): Generator<string[]> {
+    for (const r of lazy) {
+      rows += 1
+      yield r
+    }
+  })()
   // 目标路径：用户选定优先；否则回退到数据根下的 exports/（保持旧行为可用）。
   const chosen = typeof dest === 'string' && dest.trim() !== '' ? dest.trim() : ''
   const filepath = chosen || join(join(dirname(decryptedDir), 'exports'), kind + '_' + stamp + '.csv')
@@ -502,12 +526,13 @@ export async function exportCsv(
   if (csvDenial !== null) throw new Error(csvDenial)
   if (chosen) grantRoot(dirname(filepath))
   mkdirSync(dirname(filepath), { recursive: true })
-  // buildCsv 会带 UTF-8 BOM（Excel 认 UTF-8 的唯一可靠信号，见其说明）。
-  writeFileAtomicSync(filepath, buildCsv(header, rows))
+  // csvChunks 会带 UTF-8 BOM（Excel 认 UTF-8 的唯一可靠信号，见其说明）。
+  // 逐块写出：峰值只留一块，不再是「所有行数组 + 整份字符串」两份同时在内存里。
+  await writeChunksAtomic(filepath, csvChunks(header, counted), ctrl)
   ctrl?.onProgress?.({ phase: 'write', done: 1, total: 1 })
-  ctrl?.onProgress?.({ phase: 'collect', done: rows.length, total: rows.length })
+  ctrl?.onProgress?.({ phase: 'collect', done: rows, total: rows })
   reportProgress(ctrl, 'done', 1, 1)
-  return { path: filepath, filename: basename(filepath), count: rows.length }
+  return { path: filepath, filename: basename(filepath), count: rows }
 }
 
 /** 安全字符串化。 */
@@ -780,102 +805,17 @@ export async function exportMoments(
   const ext = format
   const target = resolveExportTarget(base, opts?.filename, ext, 'wechat_moments_' + String(Date.now()))
   const name = target.filename
-  let content = ''
-  if (ext === 'json') {
-    content = JSON.stringify(filtered, null, 2)
-  } else if (ext === 'csv') {
-    const lines = ['时间,作者,内容,图片数,视频数,位置,链接标题,链接URL']
-    for (const m of filtered) {
-      throwIfCancelled(ctrl.signal)
-      lines.push(csvCell(m.time) + ',' + csvCell(m.author) + ',' + csvCell(m.text) + ',' + String(m.images.length) + ',' + String(m.videos.length) + ',' + csvCell(m.location) + ',' + csvCell(m.link_title) + ',' + csvCell(m.link_url ?? ''))
-    }
-    content = lines.join(NL)
-  } else if (ext === 'html') {
-    const parts: string[] = []
-    parts.push('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>微信朋友圈导出</title>')
-    parts.push('<style>body{background:#f2f2f2;font-family:sans-serif;margin:0;padding:24px 12px;color:#222}.wrap{max-width:680px;margin:0 auto}.hd{text-align:center;margin-bottom:18px}.card{background:#fff;border-radius:12px;padding:14px 16px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}.meta{color:#888;font-size:12px;margin-bottom:6px}.content{font-size:14px;line-height:1.6;white-space:pre-wrap}.tag{color:#576b95;font-size:12px;margin-top:6px}.divider{text-align:center;color:#bbb;font-size:12px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block}.grid.single{grid-template-columns:1fr;max-width:240px}</style></head><body><div class="wrap"><div class="hd"><h1>微信朋友圈</h1><p>共 ' + String(filtered.length) + ' 条动态</p></div>')
-    for (const m of filtered) {
-      throwIfCancelled(ctrl.signal)
-      parts.push('<div class="card"><div class="meta">' + htmlEscape(m.author) + ' · ' + htmlEscape(m.time) + '</div>')
-      if (m.text) parts.push('<div class="content">' + htmlEscape(m.text) + '</div>')
-      if (m.images.length > 0 && !mediaCtx) {
-        parts.push('<div class="tag">图片×' + String(m.images.length) + '（未内嵌，重新导出时请勾选“HTML 内嵌离线图片”）</div>')
-      } else if (m.images.length > 0) {
-        const single = m.images.length === 1 ? ' single' : ''
-        const imgs = (await Promise.all(m.images.map(async (im) => {
-          // 微信 CDN URL 指向加密流且会过期，不能直接交给浏览器当 <img>。
-          // 只嵌入经后端校验过的本地原图；失败时给明确占位，不产生破图图标。
-          let src = ''
-          if (mediaCtx) {
-            const r = await loadSnsImageOriginalBytes(
-              {
-                ...(mediaCtx.base ? { base: mediaCtx.base } : {}),
-                decodedDir: join(dirname(decryptedDir), 'decoded_images'),
-                ...(mediaCtx.aesKey ? { aesKey: mediaCtx.aesKey } : {}),
-                xorKey: mediaCtx.xorKey,
-              },
-              {
-                md5: im.md5,
-                ...(im.timelineId ? { timelineId: im.timelineId } : {}),
-                ...(im.id ? { mediaId: im.id } : {}),
-                ...(im.url ? { url: im.url } : {}),
-                ...(im.token ? { token: im.token } : {}),
-                ...(im.key ? { seed: im.key } : {}),
-                ...(im.originalWidth !== undefined ? { originalWidth: im.originalWidth } : {}),
-                ...(im.originalHeight !== undefined ? { originalHeight: im.originalHeight } : {}),
-                ...(im.originalBytes !== undefined ? { originalBytes: im.originalBytes } : {}),
-                ...(im.uhdUrl ? { uhdUrl: im.uhdUrl } : {}),
-                ...(im.uhdToken ? { uhdToken: im.uhdToken } : {}),
-                ...(im.uhdSeed ? { uhdSeed: im.uhdSeed } : {}),
-              },
-            )
-            if (r.bytes && r.format) {
-              const mime = r.format === 'jpg' ? 'jpeg' : r.format
-              src = `data:image/${mime};base64,${r.bytes.toString('base64')}`
-            }
-          }
-          return src
-            ? '<img src="' + htmlEscape(src) + '" loading="lazy" />'
-            : '<span class="tag">图片×1（原图未在本地解锁）</span>'
-        }))).join('')
-        parts.push('<div class="grid' + single + '">' + imgs + '</div>')
-      }
-      if (m.videos.length > 0) {
-        // 视频本体不内嵌；封面同样来自微信 CDN，直接写 <img> 只会得到破图。
-        parts.push('<div class="tag">视频×' + String(m.videos.length) + '（视频文件请用 ZIP 含媒体导出）</div>')
-      }
-      if (m.location) parts.push('<div class="tag">📍' + htmlEscape(m.location) + '</div>')
-      if (m.link_title) {
-        const link = m.link_url ? ' href="' + htmlEscape(m.link_url) + '" target="_blank" rel="noopener"' : ''
-        parts.push('<div class="tag"><a' + link + '>🔗' + htmlEscape(m.link_title) + '</a></div>')
-      }
-      if (m.likes.length > 0) parts.push('<div class="tag">❤ ' + htmlEscape(m.likes.map(l => l.nickname || l.username || '').join('、')) + '</div>')
-      if (m.comments.length > 0) {
-        parts.push('<div class="tag">💬 ' + String(m.comments.length) + ' 条评论</div>')
-        for (const c of m.comments) {
-          parts.push('<div class="tag" style="color:#555">' + htmlEscape((c.nickname || c.username) + (c.content ? '：' + c.content : '')) + '</div>')
-        }
-      }
-      parts.push('</div>')
-    }
-    parts.push('</div></body></html>')
-    content = parts.join('')
-  } else {
-    const lines: string[] = []
-    for (const m of filtered) {
-      throwIfCancelled(ctrl.signal)
-      lines.push(m.time + ' ' + m.author)
-      if (m.text) lines.push(m.text)
-      const tags: string[] = []
-      if (m.images.length > 0) tags.push('图片×' + String(m.images.length))
-      if (m.videos.length > 0) tags.push('视频×' + String(m.videos.length))
-      if (m.location) tags.push('📍' + m.location)
-      if (m.link_title) tags.push('🔗' + m.link_title + (m.link_url ? ' ' + m.link_url : ''))
-      if (tags.length > 0) lines.push(tags.join('  '))
-      lines.push('---')
-    }
-    content = lines.join(NL)
-  }
+  // 四条格式各自的渲染都在 `export-moments-render.ts`（逐字节复刻原实现）。
+  // 搬到那里的**唯一**原因是 HTML：默认格式 + 默认内嵌图片时，原实现会把
+  // decoded_images（实测 103,820 文件 / 15.72 GB）全部 base64 进一个数组再 join。
+  const chunks: AsyncIterable<string> | Iterable<string> = ext === 'json'
+    ? momentsJsonChunks(filtered)
+    : ext === 'csv'
+      ? momentsCsvChunks(filtered)
+      : ext === 'html'
+        ? momentsHtmlChunks(filtered, { ...(mediaCtx ? { media: mediaCtx } : {}), decodedDir: join(dirname(decryptedDir), 'decoded_images') })
+        : momentsTxtChunks(filtered)
+
   // W2-8.3：写盘那一段原先**一个进度事件都不发** —— collect 与 media 两段都报完了，
   // 进度条停在最后一个百分比然后就再也不动了，用户分不清「在写盘」与「卡住了」。
   // 顺带在写前补一次取消检查：拼内容那几秒是纯 CPU，此时点「停止」应当一个文件都不留。
@@ -886,7 +826,10 @@ export async function exportMoments(
   // 「停止」看起来像没反应。
   throwIfCancelled(ctrl.signal)
   const path = target.path
-  writeFileAtomicSync(path, content)
+  // 分块落盘：HTML 内嵌图片这一条在默认参数下能到 GB 级（见 export-moments-render.ts
+  // 的实测表），整份 `writeFileAtomicSync` 会把所有块同时留在内存里。
+  // `writeChunksAtomic` 只保留一块，原子性仍是同一条（temp + rename）。
+  await writeChunksAtomic(path, chunks, ctrl)
   reportProgress(ctrl, 'write', 1, 1)
   reportProgress(ctrl, 'done', 1, 1)
   return { path, filename: name, count: filtered.length }

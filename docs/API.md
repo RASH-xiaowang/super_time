@@ -4,7 +4,7 @@
 > `@Remote('name')` 装饰器**自动生成**，请勿手工编辑；改了 gateway 请重跑生成命令。
 > CI 的 `npm run docs:api:check` 会在文档与源码不一致时失败。
 
-当前共 **238** 个 Remote 方法。
+当前共 **242** 个 Remote 方法。
 
 渲染进程通过这些方法与后端通信（方法面分布在 `src/backend/wechat-data/src/gateway*.ts` 的多个网关壳里）：
 渲染层 → `preload.js` 的 `window.electronAPI.wechat.call(name, args)` → 主进程授权闸门 →
@@ -56,204 +56,208 @@
 | 38 | `deleteLocalTool` | 删除一条自定义工具。**内置工具不可删除**（只能停用）。 |
 | 39 | `deleteMessageListRule` | — |
 | 40 | `deleteNote` | Delete one knowledge note. |
-| 41 | `deleteSummaryRecord` | Delete one generated summary record. |
-| 42 | `deleteSummaryTask` | Delete a daily-summary task. |
-| 43 | `deleteTask` | — |
-| 44 | `deleteTaskInfo` | 删除任务配置。**关联触发记录保留**：记录里存了任务名/会话/对象快照，任务删了它仍是 已经发生过的事实，仍可用于列表查看。当前投递要求所属任务存在且已完善，因此删除后 的 pending / failed 记录不能… |
-| 45 | `deleteTaskInfos` | 批量删除任务配置。**关联触发记录保留**：与单条删除同一语义，记录里的任务/会话/ 对象快照仍可用于回看历史。 |
-| 46 | `deleteTaskTriggers` | 批量删除触发记录，并在同一事务里重算受影响任务的触发次数与最近触发时间。 |
-| 47 | `detectWechatAccounts` | Detect installed WeChat 4.x accounts. |
-| 48 | `dispatchTaskCallback` | 手动重投一条触发记录（面板上对失败记录点「重新投递」）。 |
-| 49 | `downloadWhisperModel` | Download one official whisper.cpp ggml model into the models dir (streamed, atomic publish; huggingface.co wi… |
-| 50 | `editChatMessage` | Edit one message content (records the original in the edit store). |
-| 51 | `evaluateRetrieval` | 跑离线召回评估（合成评测集），并给出「混合 vs 纯稀疏」的消融对比。 |
-| 52 | `exportAllSessions` | Export ALL sessions as a single txt ZIP archive (账号归档). |
-| 53 | `exportAnnualReport` | — |
-| 54 | `exportChatFile` | Save a chat file by resolving `(username, localId)` in the local message DB. |
-| 55 | `exportChatImage` | 把一条聊天图片按**原图**写到用户选定路径。 |
-| 56 | `exportChatVideo` | Save a chat video by copying the exact local `msg/video` file. |
-| 57 | `exportCsv` | Export a CSV table. |
-| 58 | `exportFavoriteFile` | Save a favorite attachment from the exact `business/favorite` cache. |
-| 59 | `exportFavoriteImage` | Save a favorite image only from its declared full-content MD5 tier. |
-| 60 | `exportFavoriteVideo` | Save a favorite video only from its declared full-content MD5 tier. |
-| 61 | `exportFileAttachment` | Save one non-media attachment from `msg/file` without transcoding. |
-| 62 | `exportFileImage` | Save one file-library image from its original (non-thumbnail) tier. |
-| 63 | `exportFileVideo` | Save one file-library video from the exact local `msg/video` entity. |
-| 64 | `exportMoments` | Export moments (朋友圈) with author + keyword + time filters. |
-| 65 | `exportSessionMessages` | Export a conversation messages to txt/csv/excel/html. |
-| 66 | `exportSnsImage` | 把一条朋友圈图片按**原图**写到用户选定路径。 |
-| 67 | `exportSnsVideo` | 把一条朋友圈视频（本机缓存优先，否则 CDN 取回+解密）写到用户选定路径。 |
-| 68 | `extractKbEntities` | 让模型读一遍本库的文件，抽出实体（推断层）。 |
-| 69 | `extractTasks` | — |
-| 70 | `fetchOriginalImagesBatch` | 批量取回原图（免登录直链）：全库那 16.6% 一次取完，**可续跑**（`<decoded>/.originals-index.json`）。 |
-| 71 | `generateAnnualNarrative` | 生成 AI 年报叙述（W2-8.6）：**分段**取材 → 逐段 LLM → 逐段进度。 |
-| 72 | `generateDailySummary` | — |
-| 73 | `generateKeysFile` | Verify all DBs in db_dir and write all_keys.json. |
-| 74 | `generatePeriodSummary` | — |
-| 75 | `getAnnual` | Annual years. |
-| 76 | `getAnnualReport` | — |
-| 77 | `getAnnualReview` | 年度回顾（看板）：15 张卡片所需的完整年度聚合。 |
-| 78 | `getArticleCover` | Resolve a 公众号 article cover (og:image) to a base64 data URL. |
-| 79 | `getArticleCovers` | 批量解析公众号文章封面（A1，2026-09-28 性能修复）。 |
-| 80 | `getAskHistory` | 读取问答历史（供「微信问答 → 历史记录」弹窗）。 |
-| 81 | `getAssetInsights` | — |
-| 82 | `getAvatar` | Resolve a user avatar (head_image.db data or contact URL). |
-| 83 | `getAvatarsLocal` | 批量读取头像(head_image.db 优先,未命中再用 contact 表 URL 兜底;一次 RPC)。 |
-| 84 | `getCalls` | — |
-| 85 | `getChatAiReplyDefaultWebhook` | 读取当前账号、当前会话的默认 Webhook；只返回脱敏端点。 |
-| 86 | `getChatAiReplyState` | 读取某个单聊的会话级 AI 回复状态。 |
-| 87 | `getChatAiReplyTrace` | 读取一条 AI 回复记录的过程留痕（只读）。 |
-| 88 | `getContact360` | — |
-| 89 | `getContacts` | Contact book. |
-| 90 | `getDailyCounts` | Per-day message counts for one month (chat calendar heatmap). |
-| 91 | `getDataRevision` | 实时同步修订（纯内存读，1s 级轮询可用）。 |
-| 92 | `getDbHealth` | — |
-| 93 | `getDbStatus` | Decrypted DB status summary. |
-| 94 | `getDecryptStatus` | Live decryption progress snapshot (polled by the settings panel). |
-| 95 | `getEmoticonDataUrl` | Resolve a custom emoticon (sticker) md5 to an offline base64 data URL. |
-| 96 | `getEmoticonDataUrls` | 批量取表情（E1，2026-09-28 性能修复）。 |
-| 97 | `getEmoticons` | Custom emoticons. |
-| 98 | `getExportHistory` | 读取导出历史（供「导出记录」弹窗）。 |
-| 99 | `getExportProgress` | Poll one export/backup job's latest progress (M3). |
-| 100 | `getFavoriteMediaDataUrl` | 收藏资源本地缓存解析。 |
-| 101 | `getFavorites` | Favorites list. |
-| 102 | `getFileImageDataUrl` | Resolve a file-library image to decoded-cache path / data URL. |
-| 103 | `getFileImageDataUrls` | 批量取文件库图片（2026-10-21：把「一屏 N 格 = N 次 RPC」收成 1 次；借鉴 Alpha 的批量 token）。 |
-| 104 | `getFiles` | Resource files. |
-| 105 | `getGraph` | Relationship graph. |
-| 106 | `getGroupInfo` | Group chat info (群聊信息): name/remark, announcement, own alias, member grid and local settings mirror. |
-| 107 | `getGroupInsights` | — |
-| 108 | `getHandoffReminds` | 保留理由：读 `general.db` 的 `handoff_remind_v0`（微信自带待办提醒）。本机实测**这张表不存在** （22 个库里没有任何 `handoff%` 表）⇒ 界面若直接接上去只会永远显示空… |
-| 109 | `getImageDataUrl` | Decode one message image to a base64 data URL. |
-| 110 | `getImageDataUrlsBatch` | Decode a whole batch of message images to base64 data URLs (N16)。 |
-| 111 | `getImageOriginal` | 取一条图片消息的**原图**，但只走消息里自带的免登录预签名直链（`<img tpurl=…/tphdurl=…>`）。 |
-| 112 | `getKbFileChunks` | 读某个文件解析出来的正文（分页）。界面上「就地展开看内容」走这一条。 |
-| 113 | `getKbFiles` | 一个知识库里的文件列表（新上传的在前）。 |
-| 114 | `getKbModelConfig` | 某个知识库的**模型设置**（三个角色的引用 + 各自实际生效的名字）。 |
-| 115 | `getKbVectorIndex` | 某个知识库的**向量索引状态**（面板的「语义索引」按钮与状态 chip 读这个）。 |
-| 116 | `getKbs` | Knowledge base list — the scope selector's data source. |
-| 117 | `getKnowledgeGraph` | Knowledge graph: note nodes, `[[…]]` edges, unresolved stubs, **plus the document entity layer** (registered … |
-| 118 | `getLedger` | — |
-| 119 | `getLocalToolConfig` | AI 回复工具的配置快照（天气数据源 / 使用方式 / 搜索服务 + 密钥是否已保存）。 |
-| 120 | `getLocalTools` | 本机全部可用工具的清单（问答检索 / AI 回复 / 出网触发 / 本机能力 + 自定义）。 |
-| 121 | `getMapGeoJson` | 公共地图 GeoJSON 的后端代理。 |
-| 122 | `getMediaAssets` | — |
-| 123 | `getMessageFile` | Resolve a received message file (msg/file) to a base64 data URL. |
-| 124 | `getMessageListWebhookInfo` | — |
-| 125 | `getMessages` | Messages of one talker. |
-| 126 | `getMoments` | Moments page. |
-| 127 | `getMomentsAuthors` | Full-history author activity counts (ranked desc). |
-| 128 | `getMomentsInsights` | — |
-| 129 | `getMomentsMonthly` | — |
-| 130 | `getNewMessages` | Incremental messages newer than a `(sort_seq, local_id)` watermark (real-time polling). |
-| 131 | `getNotes` | Knowledge notes list of **one** knowledge base. |
-| 132 | `getOfficialAssets` | — |
-| 133 | `getOperationLog` | — |
-| 134 | `getOriginalHarvestStatus` | 读原图自动收割的状态（纯内存，毫秒级）。 |
-| 135 | `getOverview` | — |
-| 136 | `getOverviewInsights` | One-screen data overview. |
-| 137 | `getPaymentStatus` | Authoritative transfer/redpacket status by message server_id. |
-| 138 | `getPortraitVolumes` | 批量读取联系人的聊天、图片和朋友圈条数，供好友目录按信息量排序。 |
-| 139 | `getPrivacyAuditRows` | — |
-| 140 | `getPrivacyScan` | Privacy scan. |
-| 141 | `getPrivacyState` | — |
-| 142 | `getRecords` | Records (revokes/transfers/redpackets/finder/miniprograms/friendverifications). |
-| 143 | `getRegionMap` | Friend-region map (世界板块地图): world → country → province → city → friends. |
-| 144 | `getRemoteImages` | 远程图片代理（M23）：一批 https 图片地址 → 后端取回并缓存 → data URL。 |
-| 145 | `getRetrievalStatus` | RAG 检索层状态：配置 + 向量库 + 反馈统计 + 当前调参权重 + 意图分类自评。 |
-| 146 | `getRevoked` | Revoked messages. |
-| 147 | `getSearchIndexStatus` | Search index status. |
-| 148 | `getSelfProfile` | 当前账号的展示信息（备注 > 昵称 > 微信号），供侧栏品牌位显示用户网名。 |
-| 149 | `getSelfUsername` | Return the current account's own WeChat username (user_name). |
-| 150 | `getSessions` | — |
-| 151 | `getSnsImageDataUrl` | Resolve one SNS (朋友圈) media to a base64 data URL —— **本地优先、CDN 兜底**。 |
-| 152 | `getSnsVideoCoverDataUrl` | 一条朋友圈视频封面 → data URL（W2-5.6 的单条入口保留；列表请走 `getSnsVideoCoversBatch`）。 |
-| 153 | `getSnsVideoCoversBatch` | — |
-| 154 | `getSnsVideoDataUrl` | Resolve one SNS (朋友圈) video body so it can be played inline. |
-| 155 | `getStorageStats` | Storage stats. |
-| 156 | `getVideoInfo` | Look up one video message: cover thumbnail + the on-disk video path. |
-| 157 | `getVoiceDataUrl` | Resolve one voice message to an inline-playable wav data URL. |
-| 158 | `getVoiceInfo` | Look up one voice message (silk decode degrades in Node). |
-| 159 | `getVoiceTranscript` | Cached transcript for one voice message (if already transcribed). |
-| 160 | `getWechatConfig` | WeChat config summary. |
-| 161 | `getWechatConfigFull` | Read the full WeChat config (incl. |
-| 162 | `getWechatKeysInfo` | Read all_keys.json info. |
-| 163 | `getWhisperStatus` | Whisper transcription configuration status: engine detection, CUDA presence, models dir + installed ggml bina… |
-| 164 | `getWordCloud` | — |
-| 165 | `getWxcdnQuota` | 读「第三方原图服务」的额度（`wxcdn.c3o.re`）。 |
-| 166 | `ingestMessageListWebhook` | — |
-| 167 | `insertMessageListRecord` | — |
-| 168 | `installWhisperEngine` | Download + install the whisper.cpp CLI engine into the models dir (`<modelsDir>/bin/whisper-cli.exe`), persis… |
-| 169 | `listBackups` | List local WeChat backups. |
-| 170 | `listChatCollectTasks` | 收集任务列表（最新在前；`readError` 与「确实没有任务」区分）。 |
-| 171 | `listEditedMessages` | List edited messages (optionally for one session). |
-| 172 | `listEnabledChatAiReplyStates` | 批量读取当前账号已开启 AI 回复的单聊。 |
-| 173 | `listLlmModels` | List the provider's configured models (from the "设置 → 模型" settings section), falling back to the provider cat… |
-| 174 | `listLlmProviders` | List the daily-summary model provider(s): the default model's provider (the one the user actually configured)… |
-| 175 | `listMessageListRecords` | — |
-| 176 | `listMessageListRules` | — |
-| 177 | `listRetrievalFeedback` | 列出最近的问答反馈 + 汇总统计。 |
-| 178 | `listRpaVendors` | 厂商目录（前端触发方式选择器 + 动态表单的唯一数据源，2026-10-21）。 |
-| 179 | `listSummaryRecords` | List generated summary records. |
-| 180 | `listSummaryTasks` | List daily-summary tasks. |
-| 181 | `listTaskInfos` | 任务列表（最新在前）。 |
-| 182 | `listTaskTriggers` | 触发记录列表（triggered_at 倒序，最新在前）。 |
-| 183 | `listTasks` | — |
-| 184 | `openConfig` | 保留理由：与「数据配置」面板现有那条路径等价 —— 界面用 `getWechatPathConfig()` 拿到路径后 再 `openPath()` 打开（Settings.tsx）。这里保留一份「直接打开 confi… |
-| 185 | `openPath` | Open an owned path (config/output dir/file) with the system default. |
-| 186 | `optimizeAskQuestion` | 提问优化：把用户问题改写为更利于本机检索的形式，并给出改进建议。 |
-| 187 | `originalHarvest` | 原图自动收割：监控微信 `msg/attach`，微信一落盘 `_h.dat` 就解进解码缓存。 |
-| 188 | `planOriginalFetch` | 盘点「每条图片消息的原图能不能拿到」——**纯本机扫描，不联网**。 |
-| 189 | `previewBackup` | Preview a backup's contents (bounded file list) before restore. |
-| 190 | `probeMessageListWebhook` | 对某条记录或规则里已保存的下游地址做 GET 健康检查。 |
-| 191 | `pruneExportHistory` | 按策略清理导出历史（按天数 / 保留最近 N 条 / 只清失效记录）。 |
-| 192 | `queryMessageListWebhookJob` | 查询某条记录对应的下游异步发送任务。 |
-| 193 | `regenerateChatAiReplyRecord` | 桌面端专用：重新生成一条空白失败的 AI 回复记录。 |
-| 194 | `renameKb` | Rename one knowledge base. |
-| 195 | `repairCorruptDbs` | 修复损坏的库：体检 → 只重解密损坏的那几个 → 复检（`query/db-repair.ts`）。 |
-| 196 | `resendMessageListRecord` | — |
-| 197 | `resetEditedMessage` | Restore a message to its original content. |
-| 198 | `resetRetrievalWeights` | 重置调参权重回默认值（丢弃反馈带来的偏移；反馈记录本身保留）。 |
-| 199 | `resolveChatHistory` | — |
-| 200 | `restoreBackup` | — |
-| 201 | `revealTaskTriggerSecret` | 编辑抽屉「眼睛」：按需回读某任务已保存的凭据原文（桌面端本机专用）。 |
-| 202 | `runSummaryTask` | — |
-| 203 | `saveChatAiReplyDefaultWebhook` | 保存默认 Webhook，并立即绑定缺失的精确规则、回填 AI pending 记录。 |
-| 204 | `saveLocalTool` | 新建或更新一条自定义工具。 |
-| 205 | `saveLocalToolConfig` | 保存 AI 回复工具的配置。 |
-| 206 | `saveMessageListRule` | 保存消息列表规则。 |
-| 207 | `saveNote` | Create (no `id`) or update (`id` given) one knowledge note. |
-| 208 | `saveRetrievalConfig` | 保存检索参数（阈值/权重/容量）。 |
-| 209 | `saveSummaryTask` | Save (insert/update) a daily-summary task. |
-| 210 | `saveTaskInfo` | 新建 / 更新任务配置（`options.id` 缺省 = 新建）。 |
-| 211 | `saveWechatConfig` | Save the WeChat config (merge patch). |
-| 212 | `scanChatAiReplyNow` | 立即扫描一次已开启的会话。 |
-| 213 | `scanTaskTriggers` | 立即扫描一次（面板「立即检查」/ 调试用；常驻扫描见 {@link scanTaskTriggersBackground}）。 |
-| 214 | `searchKb` | 在某个知识库里做检索 —— 稀疏（FTS5 bm25）+ 稠密（向量余弦）两路，RRF 名次融合。 |
-| 215 | `searchMembers` | Contact / group-member search. |
-| 216 | `searchMessages` | Full-text search over text messages (index first, scan fallback). |
-| 217 | `searchUnified` | 跨消息、联系人、朋友圈等资源域执行全局搜索。 |
-| 218 | `setChatAiReplyEnabled` | 开启或关闭某个会话的 AI 回复。 |
-| 219 | `setChatAiReplyPersona` | 保存某个单聊的 AI 回复人格与知识库参与设置。 |
-| 220 | `setKbFileRag` | 切换一个文件是否参与向量化（出网）。 |
-| 221 | `setKbModelConfig` | 写某个知识库的模型覆盖（只改传进来的那几项；传空串 = 取消覆盖、回到继承）。 |
-| 222 | `setLocalToolEnabled` | 启用/停用一个工具（内置或自定义）。 |
-| 223 | `setPrivacyState` | — |
-| 224 | `setTaskInfoStatus` | 标记任务「待完善 / 已完善」。 |
-| 225 | `setTaskStatus` | — |
-| 226 | `stageMessageListAttachment` | 桌面端选择附件后，把它复制到本机受控 spool。 |
-| 227 | `submitAskFeedback` | 提交问答反馈（目标 5 的闭环入口）。 |
-| 228 | `suggestKbLinks` | 笔记编辑器里的「模型建议的链接」—— 返回候选，**不写任何东西**。 |
-| 229 | `suggestReplies` | 「推荐回复」：按**当前会话**的上下文（+ 用户选中的知识库）给出候选回复。 |
-| 230 | `summarizeKbFile` | 用模型给某个知识库文件生成摘要。**这是一条出网调用**，与问答同一套闸门。 |
-| 231 | `syncHandoffTasks` | — |
-| 232 | `toggleSummaryTask` | Toggle a daily-summary task enabled state. |
-| 233 | `transcribeVoiceBatch` | Batch-transcribe the most recent voice messages: silk → WAV (bundled wx_silk) → whisper-cli with the selected… |
-| 234 | `transcribeVoiceMessage` | Transcribe one voice message on demand (chat bubble 语音转文字). |
-| 235 | `upgradeDecodedImages` | 升级老解码缓存：把 `<decoded>/<md5>.<ext>` 里由低档 `.dat`（聊天版 / 缩略图）解出来的图， 用本机现存最好的一档（`_h` 原图，含 wxgf 转码）重解一遍。**不联网**。 |
-| 236 | `verifyDatabaseKey` | Verify a database key (SQLCipher PBKDF2 + AES + HMAC). |
-| 237 | `verifyImageKey` | — |
-| 238 | `wechatImageAutoDownload` | 微信原图自动下载（实验）：`start` 打开开关并让微信开始下载新图片的原图 / `stop` 关闭并还原微信进程 / `status` 只读状态（界面轮询用）。 |
+| 41 | `deleteScheduledJob` | 删除一条定时任务。 |
+| 42 | `deleteSummaryRecord` | Delete one generated summary record. |
+| 43 | `deleteSummaryTask` | Delete a daily-summary task. |
+| 44 | `deleteTask` | — |
+| 45 | `deleteTaskInfo` | 删除任务配置。**关联触发记录保留**：记录里存了任务名/会话/对象快照，任务删了它仍是 已经发生过的事实，仍可用于列表查看。当前投递要求所属任务存在且已完善，因此删除后 的 pending / failed 记录不能… |
+| 46 | `deleteTaskInfos` | 批量删除任务配置。**关联触发记录保留**：与单条删除同一语义，记录里的任务/会话/ 对象快照仍可用于回看历史。 |
+| 47 | `deleteTaskTriggers` | 批量删除触发记录，并在同一事务里重算受影响任务的触发次数与最近触发时间。 |
+| 48 | `detectWechatAccounts` | Detect installed WeChat 4.x accounts. |
+| 49 | `dispatchTaskCallback` | 手动重投一条触发记录（面板上对失败记录点「重新投递」）。 |
+| 50 | `downloadWhisperModel` | Download one official whisper.cpp ggml model into the models dir (streamed, atomic publish; huggingface.co wi… |
+| 51 | `editChatMessage` | Edit one message content (records the original in the edit store). |
+| 52 | `evaluateRetrieval` | 跑离线召回评估（合成评测集），并给出「混合 vs 纯稀疏」的消融对比。 |
+| 53 | `exportAllSessions` | Export ALL sessions as a single txt ZIP archive (账号归档). |
+| 54 | `exportAnnualReport` | — |
+| 55 | `exportChatFile` | Save a chat file by resolving `(username, localId)` in the local message DB. |
+| 56 | `exportChatImage` | 把一条聊天图片按**原图**写到用户选定路径。 |
+| 57 | `exportChatVideo` | Save a chat video by copying the exact local `msg/video` file. |
+| 58 | `exportCsv` | Export a CSV table. |
+| 59 | `exportFavoriteFile` | Save a favorite attachment from the exact `business/favorite` cache. |
+| 60 | `exportFavoriteImage` | Save a favorite image only from its declared full-content MD5 tier. |
+| 61 | `exportFavoriteVideo` | Save a favorite video only from its declared full-content MD5 tier. |
+| 62 | `exportFileAttachment` | Save one non-media attachment from `msg/file` without transcoding. |
+| 63 | `exportFileImage` | Save one file-library image from its original (non-thumbnail) tier. |
+| 64 | `exportFileVideo` | Save one file-library video from the exact local `msg/video` entity. |
+| 65 | `exportMoments` | Export moments (朋友圈) with author + keyword + time filters. |
+| 66 | `exportSessionMessages` | Export a conversation messages to txt/csv/excel/html. |
+| 67 | `exportSnsImage` | 把一条朋友圈图片按**原图**写到用户选定路径。 |
+| 68 | `exportSnsVideo` | 把一条朋友圈视频（本机缓存优先，否则 CDN 取回+解密）写到用户选定路径。 |
+| 69 | `extractKbEntities` | 让模型读一遍本库的文件，抽出实体（推断层）。 |
+| 70 | `extractTasks` | — |
+| 71 | `fetchOriginalImagesBatch` | 批量取回原图（免登录直链）：全库那 16.6% 一次取完，**可续跑**（`<decoded>/.originals-index.json`）。 |
+| 72 | `generateAnnualNarrative` | 生成 AI 年报叙述（W2-8.6）：**分段**取材 → 逐段 LLM → 逐段进度。 |
+| 73 | `generateDailySummary` | — |
+| 74 | `generateKeysFile` | Verify all DBs in db_dir and write all_keys.json. |
+| 75 | `generatePeriodSummary` | — |
+| 76 | `getAnnual` | Annual years. |
+| 77 | `getAnnualReport` | — |
+| 78 | `getAnnualReview` | 年度回顾（看板）：15 张卡片所需的完整年度聚合。 |
+| 79 | `getArticleCover` | Resolve a 公众号 article cover (og:image) to a base64 data URL. |
+| 80 | `getArticleCovers` | 批量解析公众号文章封面（A1，2026-09-28 性能修复）。 |
+| 81 | `getAskHistory` | 读取问答历史（供「微信问答 → 历史记录」弹窗）。 |
+| 82 | `getAssetInsights` | — |
+| 83 | `getAvatar` | Resolve a user avatar (head_image.db data or contact URL). |
+| 84 | `getAvatarsLocal` | 批量读取头像(head_image.db 优先,未命中再用 contact 表 URL 兜底;一次 RPC)。 |
+| 85 | `getCalls` | — |
+| 86 | `getChatAiReplyDefaultWebhook` | 读取当前账号、当前会话的默认 Webhook；只返回脱敏端点。 |
+| 87 | `getChatAiReplyState` | 读取某个单聊的会话级 AI 回复状态。 |
+| 88 | `getChatAiReplyTrace` | 读取一条 AI 回复记录的过程留痕（只读）。 |
+| 89 | `getContact360` | — |
+| 90 | `getContacts` | Contact book. |
+| 91 | `getDailyCounts` | Per-day message counts for one month (chat calendar heatmap). |
+| 92 | `getDataRevision` | 实时同步修订（纯内存读，1s 级轮询可用）。 |
+| 93 | `getDbHealth` | — |
+| 94 | `getDbStatus` | Decrypted DB status summary. |
+| 95 | `getDecryptStatus` | Live decryption progress snapshot (polled by the settings panel). |
+| 96 | `getEmoticonDataUrl` | Resolve a custom emoticon (sticker) md5 to an offline base64 data URL. |
+| 97 | `getEmoticonDataUrls` | 批量取表情（E1，2026-09-28 性能修复）。 |
+| 98 | `getEmoticons` | Custom emoticons. |
+| 99 | `getExportHistory` | 读取导出历史（供「导出记录」弹窗）。 |
+| 100 | `getExportProgress` | Poll one export/backup job's latest progress (M3). |
+| 101 | `getFavoriteMediaDataUrl` | 收藏资源本地缓存解析。 |
+| 102 | `getFavorites` | Favorites list. |
+| 103 | `getFileImageDataUrl` | Resolve a file-library image to decoded-cache path / data URL. |
+| 104 | `getFileImageDataUrls` | 批量取文件库图片（2026-10-21：把「一屏 N 格 = N 次 RPC」收成 1 次；借鉴 Alpha 的批量 token）。 |
+| 105 | `getFiles` | Resource files. |
+| 106 | `getGraph` | Relationship graph. |
+| 107 | `getGroupInfo` | Group chat info (群聊信息): name/remark, announcement, own alias, member grid and local settings mirror. |
+| 108 | `getGroupInsights` | — |
+| 109 | `getHandoffReminds` | 保留理由：读 `general.db` 的 `handoff_remind_v0`（微信自带待办提醒）。本机实测**这张表不存在** （22 个库里没有任何 `handoff%` 表）⇒ 界面若直接接上去只会永远显示空… |
+| 110 | `getImageDataUrl` | Decode one message image to a base64 data URL. |
+| 111 | `getImageDataUrlsBatch` | Decode a whole batch of message images to base64 data URLs (N16)。 |
+| 112 | `getImageOriginal` | 取一条图片消息的**原图**，但只走消息里自带的免登录预签名直链（`<img tpurl=…/tphdurl=…>`）。 |
+| 113 | `getKbFileChunks` | 读某个文件解析出来的正文（分页）。界面上「就地展开看内容」走这一条。 |
+| 114 | `getKbFiles` | 一个知识库里的文件列表（新上传的在前）。 |
+| 115 | `getKbModelConfig` | 某个知识库的**模型设置**（三个角色的引用 + 各自实际生效的名字）。 |
+| 116 | `getKbVectorIndex` | 某个知识库的**向量索引状态**（面板的「语义索引」按钮与状态 chip 读这个）。 |
+| 117 | `getKbs` | Knowledge base list — the scope selector's data source. |
+| 118 | `getKnowledgeGraph` | Knowledge graph: note nodes, `[[…]]` edges, unresolved stubs, **plus the document entity layer** (registered … |
+| 119 | `getLedger` | — |
+| 120 | `getLocalToolConfig` | AI 回复工具的配置快照（天气数据源 / 使用方式 / 搜索服务 + 密钥是否已保存）。 |
+| 121 | `getLocalTools` | 本机全部可用工具的清单（问答检索 / AI 回复 / 出网触发 / 本机能力 + 自定义）。 |
+| 122 | `getMapGeoJson` | 公共地图 GeoJSON 的后端代理。 |
+| 123 | `getMediaAssets` | — |
+| 124 | `getMessageFile` | Resolve a received message file (msg/file) to a base64 data URL. |
+| 125 | `getMessageListWebhookInfo` | — |
+| 126 | `getMessages` | Messages of one talker. |
+| 127 | `getMoments` | Moments page. |
+| 128 | `getMomentsAuthors` | Full-history author activity counts (ranked desc). |
+| 129 | `getMomentsInsights` | — |
+| 130 | `getMomentsMonthly` | — |
+| 131 | `getNewMessages` | Incremental messages newer than a `(sort_seq, local_id)` watermark (real-time polling). |
+| 132 | `getNotes` | Knowledge notes list of **one** knowledge base. |
+| 133 | `getOfficialAssets` | — |
+| 134 | `getOperationLog` | — |
+| 135 | `getOriginalHarvestStatus` | 读原图自动收割的状态（纯内存，毫秒级）。 |
+| 136 | `getOverview` | — |
+| 137 | `getOverviewInsights` | One-screen data overview. |
+| 138 | `getPaymentStatus` | Authoritative transfer/redpacket status by message server_id. |
+| 139 | `getPortraitVolumes` | 批量读取联系人的聊天、图片和朋友圈条数，供好友目录按信息量排序。 |
+| 140 | `getPrivacyAuditRows` | — |
+| 141 | `getPrivacyScan` | Privacy scan. |
+| 142 | `getPrivacyState` | — |
+| 143 | `getRecords` | Records (revokes/transfers/redpackets/finder/miniprograms/friendverifications). |
+| 144 | `getRegionMap` | Friend-region map (世界板块地图): world → country → province → city → friends. |
+| 145 | `getRemoteImages` | 远程图片代理（M23）：一批 https 图片地址 → 后端取回并缓存 → data URL。 |
+| 146 | `getRetrievalStatus` | RAG 检索层状态：配置 + 向量库 + 反馈统计 + 当前调参权重 + 意图分类自评。 |
+| 147 | `getRevoked` | Revoked messages. |
+| 148 | `getSearchIndexStatus` | Search index status. |
+| 149 | `getSelfProfile` | 当前账号的展示信息（备注 > 昵称 > 微信号），供侧栏品牌位显示用户网名。 |
+| 150 | `getSelfUsername` | Return the current account's own WeChat username (user_name). |
+| 151 | `getSessions` | — |
+| 152 | `getSnsImageDataUrl` | Resolve one SNS (朋友圈) media to a base64 data URL —— **本地优先、CDN 兜底**。 |
+| 153 | `getSnsVideoCoverDataUrl` | 一条朋友圈视频封面 → data URL（W2-5.6 的单条入口保留；列表请走 `getSnsVideoCoversBatch`）。 |
+| 154 | `getSnsVideoCoversBatch` | — |
+| 155 | `getSnsVideoDataUrl` | Resolve one SNS (朋友圈) video body so it can be played inline. |
+| 156 | `getStorageStats` | Storage stats. |
+| 157 | `getVideoInfo` | Look up one video message: cover thumbnail + the on-disk video path. |
+| 158 | `getVoiceDataUrl` | Resolve one voice message to an inline-playable wav data URL. |
+| 159 | `getVoiceInfo` | Look up one voice message (silk decode degrades in Node). |
+| 160 | `getVoiceTranscript` | Cached transcript for one voice message (if already transcribed). |
+| 161 | `getWechatConfig` | WeChat config summary. |
+| 162 | `getWechatConfigFull` | Read the full WeChat config (incl. |
+| 163 | `getWechatKeysInfo` | Read all_keys.json info. |
+| 164 | `getWhisperStatus` | Whisper transcription configuration status: engine detection, CUDA presence, models dir + installed ggml bina… |
+| 165 | `getWordCloud` | — |
+| 166 | `getWxcdnQuota` | 读「第三方原图服务」的额度（`wxcdn.c3o.re`）。 |
+| 167 | `ingestMessageListWebhook` | — |
+| 168 | `insertMessageListRecord` | — |
+| 169 | `installWhisperEngine` | Download + install the whisper.cpp CLI engine into the models dir (`<modelsDir>/bin/whisper-cli.exe`), persis… |
+| 170 | `listBackups` | List local WeChat backups. |
+| 171 | `listChatCollectTasks` | 收集任务列表（最新在前；`readError` 与「确实没有任务」区分）。 |
+| 172 | `listEditedMessages` | List edited messages (optionally for one session). |
+| 173 | `listEnabledChatAiReplyStates` | 批量读取当前账号已开启 AI 回复的单聊。 |
+| 174 | `listLlmModels` | List the provider's configured models (from the "设置 → 模型" settings section), falling back to the provider cat… |
+| 175 | `listLlmProviders` | List the daily-summary model provider(s): the default model's provider (the one the user actually configured)… |
+| 176 | `listMessageListRecords` | — |
+| 177 | `listMessageListRules` | — |
+| 178 | `listRetrievalFeedback` | 列出最近的问答反馈 + 汇总统计。 |
+| 179 | `listRpaVendors` | 厂商目录（前端触发方式选择器 + 动态表单的唯一数据源，2026-10-21）。 |
+| 180 | `listScheduledJobs` | 列出本机保存的定时任务（含已暂停的），按「启用优先 + 时间升序」排。 |
+| 181 | `listSummaryRecords` | List generated summary records. |
+| 182 | `listSummaryTasks` | List daily-summary tasks. |
+| 183 | `listTaskInfos` | 任务列表（最新在前）。 |
+| 184 | `listTaskTriggers` | 触发记录列表（triggered_at 倒序，最新在前）。 |
+| 185 | `listTasks` | — |
+| 186 | `openConfig` | 保留理由：与「数据配置」面板现有那条路径等价 —— 界面用 `getWechatPathConfig()` 拿到路径后 再 `openPath()` 打开（Settings.tsx）。这里保留一份「直接打开 confi… |
+| 187 | `openPath` | Open an owned path (config/output dir/file) with the system default. |
+| 188 | `optimizeAskQuestion` | 提问优化：把用户问题改写为更利于本机检索的形式，并给出改进建议。 |
+| 189 | `originalHarvest` | 原图自动收割：监控微信 `msg/attach`，微信一落盘 `_h.dat` 就解进解码缓存。 |
+| 190 | `planOriginalFetch` | 盘点「每条图片消息的原图能不能拿到」——**纯本机扫描，不联网**。 |
+| 191 | `previewBackup` | Preview a backup's contents (bounded file list) before restore. |
+| 192 | `probeMessageListWebhook` | 对某条记录或规则里已保存的下游地址做 GET 健康检查。 |
+| 193 | `pruneExportHistory` | 按策略清理导出历史（按天数 / 保留最近 N 条 / 只清失效记录）。 |
+| 194 | `queryMessageListWebhookJob` | 查询某条记录对应的下游异步发送任务。 |
+| 195 | `regenerateChatAiReplyRecord` | 桌面端专用：重新生成一条空白失败的 AI 回复记录。 |
+| 196 | `renameKb` | Rename one knowledge base. |
+| 197 | `repairCorruptDbs` | 修复损坏的库：体检 → 只重解密损坏的那几个 → 复检（`query/db-repair.ts`）。 |
+| 198 | `resendMessageListRecord` | — |
+| 199 | `resetEditedMessage` | Restore a message to its original content. |
+| 200 | `resetRetrievalWeights` | 重置调参权重回默认值（丢弃反馈带来的偏移；反馈记录本身保留）。 |
+| 201 | `resolveChatHistory` | — |
+| 202 | `restoreBackup` | — |
+| 203 | `revealTaskTriggerSecret` | 编辑抽屉「眼睛」：按需回读某任务已保存的凭据原文（桌面端本机专用）。 |
+| 204 | `runScheduledJobNow` | 立刻执行一次，不等它自己的时间（面板上的「立即运行」）。 |
+| 205 | `runSummaryTask` | — |
+| 206 | `saveChatAiReplyDefaultWebhook` | 保存默认 Webhook，并立即绑定缺失的精确规则、回填 AI pending 记录。 |
+| 207 | `saveLocalTool` | 新建或更新一条自定义工具。 |
+| 208 | `saveLocalToolConfig` | 保存 AI 回复工具的配置。 |
+| 209 | `saveMessageListRule` | 保存消息列表规则。 |
+| 210 | `saveNote` | Create (no `id`) or update (`id` given) one knowledge note. |
+| 211 | `saveRetrievalConfig` | 保存检索参数（阈值/权重/容量）。 |
+| 212 | `saveScheduledJob` | 新建或更新一条定时任务（`id` 为空是新建成，否则按 id 覆盖）。 |
+| 213 | `saveSummaryTask` | Save (insert/update) a daily-summary task. |
+| 214 | `saveTaskInfo` | 新建 / 更新任务配置（`options.id` 缺省 = 新建）。 |
+| 215 | `saveWechatConfig` | Save the WeChat config (merge patch). |
+| 216 | `scanChatAiReplyNow` | 立即扫描一次已开启的会话。 |
+| 217 | `scanTaskTriggers` | 立即扫描一次（面板「立即检查」/ 调试用；常驻扫描见 {@link scanTaskTriggersBackground}）。 |
+| 218 | `searchKb` | 在某个知识库里做检索 —— 稀疏（FTS5 bm25）+ 稠密（向量余弦）两路，RRF 名次融合。 |
+| 219 | `searchMembers` | Contact / group-member search. |
+| 220 | `searchMessages` | Full-text search over text messages (index first, scan fallback). |
+| 221 | `searchUnified` | 跨消息、联系人、朋友圈等资源域执行全局搜索。 |
+| 222 | `setChatAiReplyEnabled` | 开启或关闭某个会话的 AI 回复。 |
+| 223 | `setChatAiReplyPersona` | 保存某个单聊的 AI 回复人格与知识库参与设置。 |
+| 224 | `setKbFileRag` | 切换一个文件是否参与向量化（出网）。 |
+| 225 | `setKbModelConfig` | 写某个知识库的模型覆盖（只改传进来的那几项；传空串 = 取消覆盖、回到继承）。 |
+| 226 | `setLocalToolEnabled` | 启用/停用一个工具（内置或自定义）。 |
+| 227 | `setPrivacyState` | — |
+| 228 | `setTaskInfoStatus` | 标记任务「待完善 / 已完善」。 |
+| 229 | `setTaskStatus` | — |
+| 230 | `stageMessageListAttachment` | 桌面端选择附件后，把它复制到本机受控 spool。 |
+| 231 | `submitAskFeedback` | 提交问答反馈（目标 5 的闭环入口）。 |
+| 232 | `suggestKbLinks` | 笔记编辑器里的「模型建议的链接」—— 返回候选，**不写任何东西**。 |
+| 233 | `suggestReplies` | 「推荐回复」：按**当前会话**的上下文（+ 用户选中的知识库）给出候选回复。 |
+| 234 | `summarizeKbFile` | 用模型给某个知识库文件生成摘要。**这是一条出网调用**，与问答同一套闸门。 |
+| 235 | `syncHandoffTasks` | — |
+| 236 | `toggleSummaryTask` | Toggle a daily-summary task enabled state. |
+| 237 | `transcribeVoiceBatch` | Batch-transcribe the most recent voice messages: silk → WAV (bundled wx_silk) → whisper-cli with the selected… |
+| 238 | `transcribeVoiceMessage` | Transcribe one voice message on demand (chat bubble 语音转文字). |
+| 239 | `upgradeDecodedImages` | 升级老解码缓存：把 `<decoded>/<md5>.<ext>` 里由低档 `.dat`（聊天版 / 缩略图）解出来的图， 用本机现存最好的一档（`_h` 原图，含 wxgf 转码）重解一遍。**不联网**。 |
+| 240 | `verifyDatabaseKey` | Verify a database key (SQLCipher PBKDF2 + AES + HMAC). |
+| 241 | `verifyImageKey` | — |
+| 242 | `wechatImageAutoDownload` | 微信原图自动下载（实验）：`start` 打开开关并让微信开始下载新图片的原图 / `stop` 关闭并还原微信进程 / `status` 只读状态（界面轮询用）。 |
 
 ## 明细
 
@@ -293,10 +297,10 @@ analyzeMessage(options: MessageAnalysisInput): Promise<MessageAnalysisResult>
 ### `analyzePortraitPersonality`
 
 ```ts
-async analyzePortraitPersonality(options: { username: string }): Promise<PortraitPersonalityResult>
+async analyzePortraitPersonality(options: { username: string; refresh?: boolean; cacheOnly?: boolean }): Promise<PortraitPersonalityResult>
 ```
 
-根据一位好友的图片、聊天和朋友圈，推测人物性格。
+根据一位好友的图片、聊天和朋友圈，推测人物性格。 本机已有存档时直接返回；`refresh` 为 true 时重新分析并覆盖存档。
 
 - @param options - `username` 为好友的微信 id。
 - @returns 四段阅读；材料不足或没配模型时 `ok` 为 false，并在 `text` 里说明原因。
@@ -669,6 +673,17 @@ Delete one knowledge note.  `kbId` 不是「附加信息」而是**守卫**：�
 - @param kbId - expected owner; a row belonging to another kb is **not** deleted.
 - @param options - Note id.
 - @returns NoteMutationResult.
+
+### `deleteScheduledJob`
+
+```ts
+deleteScheduledJob(options: { id: number }): ScheduledJobMutation
+```
+
+删除一条定时任务。  只删这张表里的行：已经写进消息列表的记录、已经产生的任务触发记录都不动。
+
+- @param options.id - 任务 id；非正整数直接判不存在的。
+- @returns `ok`；id 不存在时 `ok: false`。
 
 ### `deleteSummaryRecord`
 
@@ -1639,7 +1654,7 @@ Authoritative transfer/redpacket status by message server_id.
 ### `getPortraitVolumes`
 
 ```ts
-getPortraitVolumes(options: { usernames: string[] }): PortraitVolume[]
+async getPortraitVolumes(options: { usernames: string[] }): Promise<PortraitVolume[]>
 ```
 
 批量读取联系人的聊天、图片和朋友圈条数，供好友目录按信息量排序。
@@ -2032,6 +2047,16 @@ listRpaVendors(): RpaVendorCatalog
 
 - @returns RpaVendorCatalog：`items`（顺序即 UI 顺序）+ `registryVersion`。
 
+### `listScheduledJobs`
+
+```ts
+listScheduledJobs(): ScheduledJobSnapshot
+```
+
+列出本机保存的定时任务（含已暂停的），按「启用优先 + 时间升序」排。  表在 `wechat_task_center.db` 的 `scheduled_jobs`，与「任务信息」同库不同表。 读失败不抛：返回 `items: []` 并带上 `readError`，让面板能显示原因而不是空白页。
+
+- @returns `items` 全量列表；库打不开时附带 `readError`。
+
 ### `listSummaryRecords`
 
 ```ts
@@ -2258,6 +2283,17 @@ revealTaskTriggerSecret(options: { id: number }): TaskTriggerSecretRevealResult
 - @param options.id - 任务 id。
 - @returns 触发方式 + 凭据字段原文；任务不存在时 `ok=false` + 可读错误。
 
+### `runScheduledJobNow`
+
+```ts
+async runScheduledJobNow(options: { id: number }): Promise<ScheduledJobRunResult>
+```
+
+立刻执行一次，不等它自己的时间（面板上的「立即运行」）。  与到点执行走**同一条** `runScheduledJob`：成功会写消息列表或派任务触发并广播 `message-list/updated`；失败的 `lastStatus` / `lastError` 也会落库，供面板显示。 `repeat: 'once'` 执行成功后会把自己停用，和后台到点执行一致。
+
+- @param options.id - 任务 id。
+- @returns 执行结果；任务不存在返回 `ok: false`。
+
 ### `runSummaryTask`
 
 ```ts
@@ -2326,6 +2362,17 @@ saveRetrievalConfig(options?: { patch?: RetrievalConfigPatch } | RetrievalConfig
 
 - @param options - 形如 `{ patch: {...} }`，或直接给字段子集。
 - @returns 落盘后的完整配置。
+
+### `saveScheduledJob`
+
+```ts
+saveScheduledJob(options: ScheduledJobInput): ScheduledJobMutation
+```
+
+新建或更新一条定时任务（`id` 为空是新建成，否则按 id 覆盖）。  校验全在 `query/scheduled-jobs.ts#validate`：时间必须 24 小时制 `HH:mm`； 群消息必须指定收件成员（否则不知道该 @ 谁）；`api` 源必须是 https； `task` 源必须指向一条存在的「任务信息」。
+
+- @param options.id - 要更新的任务 id；省略即新建。
+- @returns `ok` 与写入后的 `id`；校验失败带可读中文 `error`。
 
 ### `saveSummaryTask`
 

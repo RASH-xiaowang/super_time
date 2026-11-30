@@ -146,6 +146,17 @@ export function desktopAction(): boolean {
   return caps.isBrowser && caps.desktopEquivalent !== true
 }
 
+/**
+ * 当前界面能不能做桌面端那套功能。
+ *
+ * 电脑上的 Electron 窗口，以及「打开网页」交接会话（浏览器里代理这台电脑），都算能做。
+ * 没带交接标记的普通浏览器仍走 {@link desktopAction} 的降级。
+ */
+export function desktopSession(): boolean {
+  const caps = runtimeCapabilities()
+  return caps.isDesktop === true || caps.desktopEquivalent === true
+}
+
 /** 禁用态下显示给用户的那句话（`title` 与 `aria-label` 共用）。 */
 export const DESKTOP_ACTION_WHY = '这一步要在电脑上完成'
 

@@ -37,16 +37,30 @@ export function wechatMediaHttpUrl(relPath: string): string {
   return '/api/media/' + protocolUrl.slice(WECHAT_MEDIA_SCHEME.length + 3)
 }
 
-/** 当前渲染环境是否支持 `wechat-media://`（由调用方按页面协议判定，纯函数不碰宿主）。 */
+/**
+ * 当前页面是不是普通浏览器（http/https）。
+ *
+ * Electron 窗口是 `file:`，继续用 `wechat-media://`。网页交接是 `http:`，
+ * 浏览器没有这个自定义协议，`<img>` 会以 `net::ERR_UNKNOWN_URL_SCHEME` 失败。
+ */
+export function pageUsesHttpMedia(): boolean {
+  return typeof window !== 'undefined'
+    && (window.location.protocol === 'http:' || window.location.protocol === 'https:')
+}
+
+/** 按当前页面选择可渲染地址：浏览器走 `/api/media`，桌面端走自定义协议。 */
+export function renderableMediaUrl(relPath: string): string {
+  return pageUsesHttpMedia() ? wechatMediaHttpUrl(relPath) : wechatMediaUrl(relPath)
+}
 
 /**
  * 有落盘路径就优先用可渲染 URL：桌面端走协议、浏览器走 HTTP；否则保留 data URL。
  * 不修改入参对象，返回浅拷贝以便既有 `toEqual` 断言看到新字段。
  * @param row - 含 `file`/`url` 的图片结果。
- * @param useHttp - 浏览器（http/https 页面）没有自定义协议，传 true 走 `/api/media`。
+ * @param useHttp - 显式指定。省略时按当前页面协议决定。
  * @returns 同形状结果，`url` 已替换为可渲染地址。
  */
-export function preferMediaUrl<T extends { file?: string; url?: string }>(row: T, useHttp = false): T {
+export function preferMediaUrl<T extends { file?: string; url?: string }>(row: T, useHttp = pageUsesHttpMedia()): T {
   if (row === null || row === undefined) return row
   if (typeof row.file !== 'string' || row.file === '') return row
   const url = useHttp ? wechatMediaHttpUrl(row.file) : wechatMediaUrl(row.file)

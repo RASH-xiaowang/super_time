@@ -72,8 +72,13 @@ function importSources(sf: ts.SourceFile): string[] {
   return out
 }
 
-const HELPER_NAMES = ['wiring-kit.ts', 'chats-source.ts', 'settings-source.ts'] as const
-const HELPER_RE = /from '[^']*(?:wiring-kit|chats-source|settings-source)\.ts'/
+/**
+ * 读盘辅助的白名单。`module-source.ts` 是「大文件拆小」那一轮加的第四份：
+ * 拆完之后守卫不能再只读入口那一份（入口往往只剩出口转发），要按
+ * `<前缀>(-<子名>)?.ts` 把同一模块的全部实现文件拼起来读 —— 它同样只允许 spec 引用。
+ */
+const HELPER_NAMES = ['wiring-kit.ts', 'chats-source.ts', 'settings-source.ts', 'module-source.ts'] as const
+const HELPER_RE = /from '[^']*(?:wiring-kit|chats-source|settings-source|module-source)\.ts'/
 
 describe('测试辅助的位置纪律（P3-16）', () => {
   const pages = pageSources(join(CLIENT, 'pages'))
@@ -90,9 +95,16 @@ describe('测试辅助的位置纪律（P3-16）', () => {
     }
   })
 
-  it('test-helpers/ 里就是那三份辅助、两份联合读取器和它们的自检 spec', () => {
+  it('test-helpers/ 里就是那几份辅助（含按前缀读取拆分模块的 module-source）和它们的自检 spec', () => {
     const names = readdirSync(HERE).sort()
-    expect(names).toEqual(['chats-source.ts', 'placement.spec.ts', 'settings-source.ts', 'wiring-kit.spec.ts', 'wiring-kit.ts'])
+    expect(names).toEqual([
+      'chats-source.ts',
+      'module-source.ts', // 按前缀读同一模块的全部实现文件（拆分后的守卫用）
+      'placement.spec.ts',
+      'settings-source.ts',
+      'wiring-kit.spec.ts',
+      'wiring-kit.ts',
+    ])
     for (const h of HELPER_NAMES) expect(names).toContain(h)
   })
 

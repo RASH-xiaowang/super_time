@@ -102,7 +102,29 @@ function buildHandoffBridge(): Partial<ElectronApi> {
       listLlmModels: (options: unknown) => envelope('llm-models', { opts: options }) as never,
       testLlmConnection: (options: unknown) => envelope('llm-test', { opts: options }) as never,
       getLlmBalance: (options: unknown) => envelope('llm-balance', { opts: options }) as never,
+      ocrImage: (source: string) => envelope('ocr-image', { source }) as never,
+      imageAiJson: (source: string) => envelope('image-ai-json', { source }) as never,
     } as never,
+    apps: {
+      summary: () => native('apps', { op: 'summary' }) as never,
+      create: (input: unknown) => native('apps', { op: 'create', input }) as never,
+      update: (input: unknown) => native('apps', { op: 'update', input }) as never,
+      remove: (input: unknown) => native('apps', { op: 'remove', input }) as never,
+      deploy: (input: unknown) => native('apps', { op: 'deploy', input }) as never,
+      start: (input: unknown) => native('apps', { op: 'start', input }) as never,
+      stop: (input: unknown) => native('apps', { op: 'stop', input }) as never,
+      restart: (input: unknown) => native('apps', { op: 'restart', input }) as never,
+      status: (input: unknown) => native('apps', { op: 'status', input }) as never,
+      logs: (input: unknown) => native('apps', { op: 'logs', input }) as never,
+      openDir: (input: unknown) => native('apps', { op: 'openDir', input }) as never,
+      seedCaps: (input: unknown) => native('apps', { op: 'seedCaps', input }) as never,
+      pushTicket: (input: unknown) => native('apps', { op: 'pushTicket', input }) as never,
+      webhookTargets: () => native('apps', { op: 'webhookTargets' }) as never,
+      saveAiReplyWebhook: (input: unknown) => native('apps', { op: 'saveAiReplyWebhook', input }) as never,
+      proxy: (input: unknown) => native('apps', { op: 'proxy', input }) as never,
+      saveRule: (input: unknown) => native('apps', { op: 'saveRule', input }) as never,
+      onEvent: () => () => undefined,
+    },
     license: {
       status: () => native('license-status') as never,
       exportRequest: () => native('license-export-request') as never,
@@ -123,17 +145,26 @@ function buildHandoffBridge(): Partial<ElectronApi> {
       install: () => native('update-install') as never,
       skip: (version: string) => envelope('update-skip', { version }) as never,
       retry: () => envelope('update-retry') as never,
-      // 交接态的更新事件没有主进程广播通道：用 2s 状态轮询喂给与桌面端同一个订阅者。
-      // 这样更新进度/下载完成/错误在浏览器里也会刷新，而不是只有手动检查那一次。
+      // 交接态没有主进程推送。空闲时 30 秒看一次是否开始检查；
+      // 正在检查、下载或重试时改成 1 秒，进度才跟得上。
       onEvent: ((listener: (next: unknown) => void) => {
         let stopped = false
+        let timer: ReturnType<typeof setTimeout> | null = null
+        const waitFor = (phase: string | undefined): number => (
+          phase === 'checking' || phase === 'downloading' || phase === 'retrying' ? 1000 : 30_000
+        )
         const tick = async (): Promise<void> => {
-          const r = await envelope('update-state') as { ok?: boolean, value?: unknown }
-          if (!stopped && r.ok === true) listener(r.value)
+          if (stopped) return
+          const r = await envelope('update-state') as { ok?: boolean, value?: { phase?: string } }
+          if (stopped) return
+          if (r.ok === true) listener(r.value)
+          timer = setTimeout(() => { void tick() }, waitFor(r.ok === true ? r.value?.phase : undefined))
         }
-        const timer = setInterval(() => { void tick() }, 2000)
         void tick()
-        return () => { stopped = true; clearInterval(timer) }
+        return () => {
+          stopped = true
+          if (timer !== null) clearTimeout(timer)
+        }
       }) as never,
     },
     remoteAccess: {

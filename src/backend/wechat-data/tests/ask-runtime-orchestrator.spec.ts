@@ -167,7 +167,12 @@ describe('askWithRuntime：profile 与工具边界', () => {
     }), { question: '合同尾款', source: 'session' })
 
     expect(out.status).toBe('blocked')
-    expect(out.answer).toContain('没法开始检索')
+    // 2026-11-29：文案从「没法开始检索」改成更明确的一句 ——
+    // 原文案没说清是**哪个前提**缺了，用户看到会把问题当成检索功能坏了。
+    // 断言改成钉「说清了原因」，而不是钉某一句历史措辞。
+    expect(out.answer, '要说清为什么被拦住（缺当前会话），而不是一句笼统的"没法检索"')
+      .toContain('会话内问答缺少当前会话')
+    expect(out.answer).toContain('已阻止检索')
     expect(runTurn).not.toHaveBeenCalled()
   })
 

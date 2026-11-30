@@ -70,6 +70,9 @@ const MIGRATED: ReadonlyArray<{ file: string; hook: string; render: string; flas
   { file: 'Tasks.tsx', hook: 'useTransientNotice()', render: 'notice', flash: 1, hold: 0 },
   // KbRail 的这条不是「迁移」而是**新增**：删库成功以前一句话都不说。
   { file: 'KbRail.tsx', hook: 'useTransientNotice()', render: 'notice', flash: 1, hold: 0 },
+  // 2026-11-29：定时任务面板。保存 / 立即运行 / 删除三处成功回执都走 flash(4000)，
+  // 以前「删掉了」和「没删掉」在界面上长得一模一样（只清 error 不说话）。
+  { file: 'SchedulePanel.tsx', hook: 'useTransientNotice(4000)', render: 'notice', flash: 1, hold: 0 },
 ]
 
 /** 旧写法的形状：`setTimeout(() => { setNotice(null) }, N)`（含 `window.` 前缀与 `() =>{` 变体）。 */

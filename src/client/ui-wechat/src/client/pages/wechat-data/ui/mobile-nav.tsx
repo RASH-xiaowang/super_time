@@ -24,6 +24,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { NAV_GROUPS, type NavItem, type WechatTab } from '../nav-config.ts'
+import { desktopSession } from './desktop-only.tsx'
 import { BugReportDialog } from '../panels/BugReportDialog.tsx'
 import { PHONE_QUERY, useMediaQuery } from './use-media-query.ts'
 import css from './mobile-nav.module.css'
@@ -78,6 +79,7 @@ const PHONE_HIDDEN: Readonly<Record<string, string>> = Object.freeze({
   // 2026-10-27：消息列表的规则写入、手动插入、重发与带令牌 Webhook 地址同样只开桌面端。
   // 手机端虽然能只读记录，但没有可执行动作的台账不值得占「更多」里的固定一格。
   messagelist: '消息列表的写规则、手动插入、重发与 Webhook 地址只允许桌面端；手机端即使能读记录也无法处理，故整项不进手机导航',
+  schedule: '定时任务会写入消息列表或触发本机任务，到点执行和编辑都只在桌面端，手机上看不到下游配置，故整项不进手机导航',
   // 2026-11-24：本地工具是只读清单，但它是给「排查某个能力为什么没生效」用的 ——
   // 要对照调用名、参数与源文件，而手机档没有源码可对照，也没有日志入口。
   // 卡片网格在 360px 视口里会被压成一列很长的清单，读起来还不如桌面侧栏方便。
@@ -98,8 +100,11 @@ const ITEM_BY_TAB: ReadonlyMap<WechatTab, NavItem> = new Map(
  * 过滤口径：跳过 hidden、跳过 settings（它单独一组）、**只留 {@link PHONE_KEEP} 里的**。
  * 分组名沿用桌面侧栏那套（`NAV_GROUPS` 的 label），两边找东西的路径一致。
  */
-function sheetGroups(): ReadonlyArray<{ label: string, items: ReadonlyArray<NavItem> }> {
+function sheetGroups(includeDesktopPanels: boolean): ReadonlyArray<{ label: string, items: ReadonlyArray<NavItem> }> {
   const keep = new Set<WechatTab>(PHONE_KEEP)
+  if (includeDesktopPanels) {
+    for (const tab of Object.keys(PHONE_HIDDEN)) keep.add(tab as WechatTab)
+  }
   const out: Array<{ label: string, items: ReadonlyArray<NavItem> }> = []
   for (const g of NAV_GROUPS) {
     const items = g.items.filter((it) => !it.hidden && it.tab !== 'settings' && keep.has(it.tab))
@@ -184,7 +189,7 @@ export function MobileNav({
   const sheetRef = useRef<HTMLDivElement | null>(null)
   /** 记录 sheet 是否真的打开过，避免首次挂载时把页面焦点抢到「更多」。 */
   const wasMoreOpenRef = useRef(false)
-  const groups = sheetGroups()
+  const groups = sheetGroups(desktopSession())
   const settingsItem = ITEM_BY_TAB.get('settings')
 
   // 从「更多」里选完就关掉 sheet； Esc 也能关（手机上更常见的是点遮罩，两个都给）。

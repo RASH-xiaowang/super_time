@@ -107,7 +107,10 @@ const typeInto = (input: HTMLInputElement | null, next: string): void => {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
-const TILE = 'button[class*="memberTile"]'
+// 2026-11-29：成员方块从 `<button>` 改成了 `<div>`（悬停资料卡要挂 mouseenter，
+// 而按钮里不能再嵌头像按钮）。选择器跟着放宽到「任何带 memberTile 类的元素」，
+// 但**仍然排除**那颗死控件 —— 它同样有 memberTile 类，靠 `data-disabled` 区分。
+const TILE = '[class*="memberTile"]:not([data-disabled="true"])'
 const MORE = 'button[class*="memberMore"]'
 /** 名称那一行。`class*=` 是子串匹配，容器 `groupInfoRows` 与堆叠行 `groupInfoRowStack` 都要排掉。 */
 
@@ -226,7 +229,9 @@ describe('悬停出资料卡', () => {
 describe('那颗故意的死控件', () => {
   it('「＋ 添加」不是 button：不进键盘/焦点，也没有任何点击接线', () => {
     show()
-    const tile = need(q('div[class*="memberTile"]'), '「＋ 添加」方块')
+    // 按 `data-disabled` 精确定位那颗死控件 —— 成员方块与它共用 memberTile 类，
+    // 只用类名会取到第一位成员（这正是 2026-11-29 把它改红的原因）。
+    const tile = need(q('div[class*="memberTile"][data-disabled="true"]'), '「＋ 添加」方块')
     expect(tile.tagName).toBe('DIV')
     expect(tile.getAttribute('aria-disabled')).toBe('true')
     expect(tile.getAttribute('title')).toBe('暂不支持邀请')
@@ -240,7 +245,8 @@ describe('那颗故意的死控件', () => {
   it('搜索结果里不出现「＋ 添加」（对着过滤后的名单加人是误导）', () => {
     const one = MEMBERS.slice(0, 1)
     show({ memberQuery: '成员0', filteredMembers: one, shownMembers: one })
-    expect(q('div[class*="memberTile"]')).toBeNull()
+    // 钉的是**那颗死控件**不在，不是"一个方块都没有" —— 过滤后照常渲染那 1 位成员。
+    expect(q('div[class*="memberTile"][data-disabled="true"]')).toBeNull()
   })
 })
 

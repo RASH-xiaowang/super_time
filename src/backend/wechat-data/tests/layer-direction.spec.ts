@@ -96,6 +96,9 @@ const QUERY_GLUE_ALLOW = new Set([
   'types.ts', 'types-rpa.ts', 'types-analysis.ts',
   // 2026-11-24：本地工具清单的契约（`query/local-tools.ts` 只读它，不反向依赖任何上层）。
   'types-local-tools.ts',
+  // 2026-11-29：定时任务的契约。与上面几份同性质 —— 只有 `interface`/`type`，
+  // 不 import 任何上层模块；`query/scheduled-jobs*.ts` 读它，方向仍是向下。
+  'types-schedule.ts',
   'net/fetch-retry.ts', 'net/rpa-media.ts', 'net/webhook-endpoint.ts',
 ])
 

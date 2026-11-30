@@ -37,14 +37,14 @@ function ctx(decryptedDir: string): ToolContext {
 }
 
 describe('get_social_summary', () => {
-  it('索引不存在时说明还不能统计，而不是假装没有联系人', () => {
+  it('索引不存在时说明还不能统计，而不是假装没有联系人', async () => {
     const { decrypted } = tempRoot()
-    const result = getSocialSummaryTool.run({}, ctx(decrypted))
+    const result = await getSocialSummaryTool.run({}, ctx(decrypted))
     expect(result.ok).toBe(false)
     expect(result.errorCode).toBe('not_configured')
   })
 
-  it('按消息数排出最熟的人，并把同一备注编号收成圈子', () => {
+  it('按消息数排出最熟的人，并把同一备注编号收成圈子', async () => {
     process.env['DSH_WECHAT_SELF_WXID'] = 'wxid_me'
     const { root, decrypted } = tempRoot()
     makeDb(join(root, 'wechat_search.db'), (db) => {
@@ -63,7 +63,7 @@ describe('get_social_summary', () => {
       insert.run('wxid_b', '宜州一中404李四', '李四')
       insert.run('wxid_c', '朋友', '王五')
     })
-    const result = getSocialSummaryTool.run({}, ctx(decrypted))
+    const result = await getSocialSummaryTool.run({}, ctx(decrypted))
     expect(result.ok).toBe(true)
     expect(result.hits.map(hit => hit.name)).toEqual(['张三', '李四', '王五', '宜州一中404'])
     expect(result.hits[0]?.snippet).toContain('5 条消息')
@@ -72,7 +72,7 @@ describe('get_social_summary', () => {
     expect(result.facts?.some(fact => fact.title === '备注圈子')).toBe(true)
   })
 
-  it('query 只留下名字对得上的人和圈子', () => {
+  it('query 只留下名字对得上的人和圈子', async () => {
     process.env['DSH_WECHAT_SELF_WXID'] = 'wxid_me'
     const { root, decrypted } = tempRoot()
     makeDb(join(root, 'wechat_search.db'), (db) => {
@@ -85,12 +85,12 @@ describe('get_social_summary', () => {
       db.prepare('INSERT INTO contact (username, remark, nick_name) VALUES (?, ?, ?)').run('wxid_a', '宜州一中404张三', '张三')
       db.prepare('INSERT INTO contact (username, remark, nick_name) VALUES (?, ?, ?)').run('wxid_b', '', '李四')
     })
-    const result = getSocialSummaryTool.run({ query: '李四' }, ctx(decrypted))
+    const result = await getSocialSummaryTool.run({ query: '李四' }, ctx(decrypted))
     expect(result.ok).toBe(true)
     expect(result.hits.map(hit => hit.name)).toEqual(['李四'])
   })
 
-  it('多级备注去掉姓名后成圈，不同办事处不并在一起', () => {
+  it('多级备注去掉姓名后成圈，不同办事处不并在一起', async () => {
     process.env['DSH_WECHAT_SELF_WXID'] = 'wxid_me'
     const { root, decrypted } = tempRoot()
     makeDb(join(root, 'wechat_search.db'), (db) => {
@@ -107,7 +107,7 @@ describe('get_social_summary', () => {
       insert.run('wxid_b', '法院_梧州万秀_出纳小李', '小李')
       insert.run('wxid_c', '法院_来宾市区_会计小王', '小王')
     })
-    const result = getSocialSummaryTool.run({}, ctx(decrypted))
+    const result = await getSocialSummaryTool.run({}, ctx(decrypted))
     expect(result.ok).toBe(true)
     const circles = result.hits.filter(hit => hit.key.startsWith('social:circle:')).map(hit => hit.name)
     expect(circles).toEqual(['法院_梧州万秀'])

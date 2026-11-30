@@ -64,7 +64,9 @@ describe('聊天内容完整性', () => {
     expect(thumb).toContain('rememberImage(username, localId')
     expect(thumb).toContain('withThumbWidth(src, CHAT_IMAGE_THUMB_WIDTH)')
 
-    const emojiStart = MEDIA.indexOf('export function MessageEmoticon')
+    // 定位锚点随「媒体块改为 memo 包装」同步：`export const X = memo(function X(…)` 仍是
+    // 同一个组件的同一段实现，下面几条断言强度不变。
+    const emojiStart = MEDIA.indexOf('export const MessageEmoticon')
     const emoji = MEDIA.slice(emojiStart)
     // keep-alive 隐藏时释放 data URL：依赖里必须带 keepAliveActive 才能触发释放分支。
     expect(emoji).toContain('}, [md5, emojiUrl, keepAliveActive])')
@@ -72,7 +74,7 @@ describe('聊天内容完整性', () => {
 
   it('聊天气泡使用 480px 缩略档，查看器加载原图', () => {
     expect(MEDIA).toContain('export const CHAT_IMAGE_THUMB_WIDTH = 480')
-    const imageStart = MEDIA.indexOf('export function MessageImage')
+    const imageStart = MEDIA.indexOf('export const MessageImage')
     const image = MEDIA.slice(imageStart)
     expect(image).toContain('const displaySrc = withThumbWidth(src, CHAT_IMAGE_THUMB_WIDTH)')
     expect(image).toContain('src={displaySrc}')

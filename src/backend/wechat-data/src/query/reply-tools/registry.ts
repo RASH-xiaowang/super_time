@@ -4,10 +4,14 @@ import { replyToolError } from './types.ts'
 import { calculateReplyExpression, convertReplyUnits, replyDate, resolveReplyDate, REPLY_UNIT_NAMES } from './local.ts'
 import { readReplyPublicHttps, throwIfReplyAborted } from './public-http.ts'
 import { replyWeather } from './weather.ts'
+import { HOTBOARD_TYPES, replyHotboard } from './hotboard.ts'
+import { replyHoliday } from './holiday.ts'
 const str = (maxLength: number): Record<string, unknown> => ({ type: 'string', minLength: 1, maxLength })
 const schema = (name: string, description: string, properties: Record<string, unknown>, required: string[]): ToolSchema => ({ name, description, parameters: { type: 'object', properties, required, additionalProperties: false } })
 export const REPLY_TOOL_SCHEMAS: ToolSchema[] = [
-  schema('weather', '查目标消息中城市的当前天气/未来7天预报。date用today/tomorrow/日期。必须用工具数据回答实时天气；无数据不得猜。城市歧义需询问，勿假定位置。', { city: str(40), date: str(10), mode: { type: 'string', enum: ['current', 'forecast'] }, region: str(40), countryCode: { ...str(2), pattern: '^[A-Z]{2}$' } }, ['city', 'date']),
+  schema('weather', '查目标消息中城市的当前天气和未来7天预报。date用today/tomorrow/日期。必须用工具返回的天气、温度和降雨概率回答；没返回的数字不要猜。', { city: str(40), date: str(10), mode: { type: 'string', enum: ['current', 'forecast'] }, region: str(40), countryCode: { ...str(2), pattern: '^[A-Z]{2}$' } }, ['city', 'date']),
+  schema('hotboard', '查实时热榜前几条。只在目标消息提到热搜或热榜时调用。type：微博weibo、知乎zhihu、抖音douyin、哔哩哔哩bilibili、百度baidu、头条toutiao、快手kuaishou、贴吧tieba、澎湃thepaper、少数派sspai、IT之家ithome、掘金juejin、36氪36kr、网易云netease-music、微信读书weread、地震earthquake、天气预警weatheralarm。没说平台就用weibo。不要传关键词或历史时间。', { type: { type: 'string', enum: [...HOTBOARD_TYPES] } }, ['type']),
+  schema('holiday', '查某一天是否法定休假或调休上班，以及农历、节日、节气。date用today/tomorrow或YYYY-MM-DD。只在消息提到放假、农历、调休、节气、节假日或万年历时调用。region只在消息写了香港时用HK。', { date: str(10), region: { type: 'string', enum: ['CN', 'HK'] } }, ['date']),
   schema('search_web', '公开网页搜索。只提取当前目标消息明确提出的公共关键词，不得发送会话/联系人/知识库/凭据。未配API会返回不可用。', { query: str(80) }, ['query']),
   schema('current_datetime', '查当前日期时间/星期/时区，或相对今天偏移天数。默认Asia/Shanghai。', { timezone: str(60), offsetDays: { type: 'integer', minimum: -36500, maximum: 36500 } }, []),
   schema('resolve_date', '把目标消息里写出的相对日期换成具体日期和星期。只接受今天/明天/后天/大后天/昨天/前天/本周X/这周X/上周X/下周X，或消息里的 YYYY-MM-DD。不能猜消息里没写的日子。', { expression: str(40), timezone: str(60) }, ['expression']),
@@ -83,6 +87,8 @@ export async function executeReplyTool(name: string, args: unknown, ctx: ReplyTo
   try {
     const now = (ctx.now ?? (() => new Date()))()
     if (name === 'weather') return await replyWeather(args, ctx)
+    if (name === 'hotboard') return await replyHotboard(args, ctx)
+    if (name === 'holiday') return await replyHoliday(args, ctx)
     if (name === 'calculate') return { ok: true, data: { result: calculateReplyExpression(String(args['expression'])) } }
     if (name === 'convert_units') return { ok: true, data: { value: convertReplyUnits(Number(args['value']), String(args['from']), String(args['to'])), unit: args['to'] } }
     if (name === 'current_datetime') {

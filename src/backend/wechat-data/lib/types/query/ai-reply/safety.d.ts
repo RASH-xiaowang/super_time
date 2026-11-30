@@ -26,6 +26,14 @@ export declare function decideChatAiReplySafety(input: {
     reply?: string;
     kbEnabled: boolean;
     kbSnippets?: readonly string[];
+    /**
+     * 知识库**检索失败**（不是"没命中"）。
+     *
+     * 这两种情况的处置必须分开：检索成功但没命中 ⇒ 答不上来该转人工；
+     * 检索失败 ⇒ 我们不知道有没有材料，属于基础设施故障，应降级成普通回复。
+     * 把后者也判成 kb_miss，一次向量库抖动就能让无人值守的回复整体变成 handoff 文案。
+     */
+    kbUnavailable?: boolean;
     allowedText: string;
     handoff: string;
     blocked: string;

@@ -1,3 +1,18 @@
+/**
+ * SNS 媒体池的**无框架**部分：并发排空泵与在途请求合并。
+ *
+ * 为什么放在 `src/client` 这一层而不是面板文件里：
+ * 这两个函数只做并发调度，不碰 React / DOM / 本机数据，所以**可以被 Node 里的基准直接测**。
+ * 但"可以被测"不等于"后端可以 import 它" —— `layer-direction.spec.ts` 明令禁止
+ * 后端/宿主指进 `src/client`。那份性能基准（`src/backend/wechat-data/tests/
+ * sns-image-performance.spec.ts`）原先正是这么干的，2026-11-29 改成由**前端这一层**
+ * 自己带一份等价的行为用例（`moments-media-scheduler.spec.ts`），基准只测后端那半边。
+ *
+ * 结论：实现留在这里（前端专用），跨层的那条边不建立。
+ *
+ * @module moments-media-scheduler
+ */
+
 /** SNS-only pool: keep a wake handle while work runs, never exceed the existing slot cap. */
 export async function drainSnsWorkPool<T>(
   queue: T[], limit: number, cancelled: () => boolean, work: (item: T) => Promise<void>,

@@ -119,7 +119,7 @@ describe('键规则：DOM 契约只能有一份实现', () => {
     const owners = readdirSync(HERE)
       .filter((f) => /^moments.*\.(ts|tsx)$/.test(f) && !f.includes('.spec.'))
       .filter((f) => readFileSync(join(HERE, f), 'utf8').includes("'v:' +"))
-    expect(owners).toEqual(['moments-media.ts'])
+    expect(owners, '视频键的实现已随拆分搬到 moments-media-spec.ts；判据不变：全仓只有一处拼前缀').toEqual(['moments-media-spec.ts'])
   })
 
   it('collectMediaKeys 把三类媒体的键都收齐且去重', () => {
@@ -1054,7 +1054,7 @@ describe('视频号链接卡：不再把 finderFeed 当九宫格图片', () => {
 
 describe('接线：面板只从这一层拿媒体状态', () => {
   const panel = readFileSync(join(HERE, 'moments-panel.tsx'), 'utf8')
-  const mediaLayer = readFileSync(join(HERE, 'moments-media.ts'), 'utf8')
+  const mediaLayer = readdirSync(HERE).filter((f) => /^moments-media(-[a-z-]+)?\.ts$/.test(f)).sort().map((f) => readFileSync(join(HERE, f), 'utf8')).join('\n') // 拆分后读整族（本文件只许变短，故不引 helper）
 
   it('面板走 useMomentsMedia，且不再自己持有媒体状态', () => {
     expect(panel).toContain('useMomentsMedia')

@@ -33,13 +33,17 @@ import { dirname } from 'node:path'
 import { withWritableDb } from './db-open.ts'
 import type { DatabaseSync } from './db-open.ts'
 import { queryMessages } from './messages.ts'
-import { contactMeta } from './meta.ts'
 import { canonicalChatReference, isMessageTableHash } from './message-identity.ts'
 import { ensureTaskMessageListRule } from './message-list-store-rules.ts'
 import { findVendor } from './rpa/registry.ts'
 import { storeExists, taskDbPath } from './task-db.ts'
 // 触发记录的 images/texts 解析在兄弟文件（M21 行数上限：主文件只留 CRUD 与校验）。
-import { parseTriggerImages, parseTriggerTexts } from './task-center-trigger-parse.ts'
+// 同时从那里取「列表取列清单」与「本页身份 memo」——它们是同一件事（列表怎么读一行）。
+import {
+  chatRef, enrichTaskIdentities, parseTriggerImages, parseTriggerTexts,
+  TASK_INFO_LIST_COLUMNS, TRIGGER_LIST_COLUMNS,
+  type ChatRefMemo,
+} from './task-center-trigger-parse.ts'
 import {
   applySecretInput,
   defaultConfigFor,
@@ -273,10 +277,12 @@ function parseStringArray(raw: unknown): string[] {
   }
 }
 
-/** `task_triggers` 行 → 契约里的 `TaskTriggerRecord`。 */
+/** `task_triggers` 行 → 契约里的 `TaskTriggerRecord`。列见 {@link TRIGGER_LIST_COLUMNS}；
+ * `memo` 是本页身份缓存（缺省 = 逐次解析），见 {@link ChatRefMemo}。 */
 export function rowToTrigger(
   r: Record<string, unknown>,
   decryptedDir = '',
+  memo?: ChatRefMemo,
 ): TaskTriggerRecord {
   const statusText = taskCellStr(r['callback_status'])
   const callbackStatus: TaskTriggerCallbackStatus =
@@ -306,30 +312,15 @@ export function rowToTrigger(
   const externalTaskId = taskCellStr(r['external_task_id'])
   if (externalTaskId !== '') record.externalTaskId = externalTaskId
   if (decryptedDir !== '') {
-    const chat = canonicalChatReference(decryptedDir, record.chatUsername, '触发记录会话')
+    const chat = chatRef(memo, decryptedDir, record.chatUsername, '触发记录会话')
     record.chatUsername = chat.error === undefined ? chat.username : ''
     if ((record.chatName === '' || isMessageTableHash(record.chatName)) && chat.error === undefined) {
       record.chatName = chat.displayName
     }
-    const target = canonicalChatReference(decryptedDir, record.targetUsername, '触发对象')
+    const target = chatRef(memo, decryptedDir, record.targetUsername, '触发对象')
     record.targetUsername = target.error === undefined ? target.username : ''
   }
   return record
-}
-
-/** 给任务/触发记录补只用于展示的企业名称，不修改持久化快照。 */
-function enrichTaskIdentities(
-  decryptedDir: string,
-  items: Array<TaskInfo | TaskTriggerRecord>,
-): void {
-  if (items.length === 0) return
-  const enterpriseNames = contactMeta(decryptedDir).enterpriseNames
-  for (const item of items) {
-    const chatEnterpriseName = enterpriseNames.get(item.chatUsername)?.trim()
-    const targetEnterpriseName = enterpriseNames.get(item.targetUsername)?.trim()
-    if (chatEnterpriseName) item.chatEnterpriseName = chatEnterpriseName
-    if (targetEnterpriseName) item.targetEnterpriseName = targetEnterpriseName
-  }
 }
 
 // ---------------------------------------------------------------- 校验
@@ -405,10 +396,12 @@ function configTextOf(config: RpaTriggerConfig, key: string): string {
   return typeof value === 'string' ? value : ''
 }
 
-/** `task_info` 行 → 契约里的 `TaskInfo`（`last_scan_seq` 是扫描内部状态，不进契约）。 */
+/** `task_info` 行 → 契约里的 `TaskInfo`（`last_scan_seq` 是扫描内部状态，不进契约）。
+ * 列表场景的取列见 {@link TASK_INFO_LIST_COLUMNS}；`memo` 是本页身份缓存。 */
 export function rowToTask(
   r: Record<string, unknown>,
   decryptedDir = '',
+  memo?: ChatRefMemo,
 ): TaskInfo {
   const triggerMethod = normalizeTriggerMethod(r['trigger_method'])
   const triggerConfig = rowTriggerConfig(r, triggerMethod)
@@ -444,13 +437,13 @@ export function rowToTask(
     task.lastTriggeredAt = taskCellNum(r['last_triggered_at'])
   }
   if (decryptedDir !== '') {
-    const chat = canonicalChatReference(decryptedDir, task.chatUsername, '任务会话')
+    const chat = chatRef(memo, decryptedDir, task.chatUsername, '任务会话')
     task.chatUsername = chat.error === undefined ? chat.username : ''
     task.chatType = chat.error === undefined ? chat.type : task.chatType
     if ((task.chatName === '' || isMessageTableHash(task.chatName)) && chat.error === undefined) {
       task.chatName = chat.displayName
     }
-    const target = canonicalChatReference(decryptedDir, task.targetUsername, '任务触发对象')
+    const target = chatRef(memo, decryptedDir, task.targetUsername, '任务触发对象')
     task.targetUsername = target.error === undefined ? target.username : ''
   }
   return task
@@ -490,8 +483,15 @@ export function listTaskInfos(decryptedDir: string): TaskInfoSnapshot {
   if (!storeExists(decryptedDir)) return { items: [], total: 0 }
   try {
     return withWritableDb(taskDbPath(decryptedDir), (db) => {
-      const rows = db.prepare('SELECT * FROM task_info ORDER BY id DESC').all() as Array<Record<string, unknown>>
-      const items = rows.map((row) => rowToTask(row, decryptedDir))
+      // 2026-11-30：同 `listTaskTriggers` —— 显式列清单遇到老库缺列会 `no such column`，
+      // 所以读路径也要先补齐（`TASK_INFO_LIST_COLUMNS` 含 `text_limit` 等后加列）。
+      ensureTaskSchema(db)
+      // BQ-9：不再 `SELECT *`（只差 `last_scan_seq` 那列内部水位）；身份解析在本页 memo 一次。
+      const rows = db.prepare(
+        'SELECT ' + TASK_INFO_LIST_COLUMNS + ' FROM task_info ORDER BY id DESC',
+      ).all() as Array<Record<string, unknown>>
+      const memo: ChatRefMemo = new Map()
+      const items = rows.map((row) => rowToTask(row, decryptedDir, memo))
       enrichTaskIdentities(decryptedDir, items)
       return { items, total: items.length }
     })
@@ -525,6 +525,12 @@ export function listTaskTriggers(decryptedDir: string, query?: TaskTriggerQuery)
   if (cursor !== undefined && (cursorAt <= 0 || cursorId <= 0)) return { items: [], total: 0 }
   try {
     return withWritableDb(taskDbPath(decryptedDir), (db) => {
+      // 2026-11-30：列表现在按**显式列清单**读（BQ-9 不再 `SELECT *`），而老库的
+      // `task_triggers` 可能没有 `texts` / `external_task_id` 这些后加的列 ——
+      // 不先补齐会直接 `no such column: texts`，整个列表变成空 + 一条 warn。
+      // 这条读路径原来靠 `SELECT *` 天然容忍缺列，换成列清单后必须显式 ensure
+      // （与 `:825` / `:907` 那些写路径同一个口径）。
+      ensureTaskSchema(db)
       const whereTask = taskId > 0 ? ' AND task_id = ?' : ''
       const taskArg = taskId > 0 ? [taskId] : []
       const whereSearch = search === ''
@@ -542,16 +548,16 @@ export function listTaskTriggers(decryptedDir: string, query?: TaskTriggerQuery)
       let rows: Array<Record<string, unknown>>
       if (cursor === undefined || cursorAt <= 0) {
         rows = db.prepare(
-          'SELECT * FROM task_triggers' + where + ' ORDER BY triggered_at DESC, id DESC LIMIT ?',
+          'SELECT ' + TRIGGER_LIST_COLUMNS + ' FROM task_triggers' + where + ' ORDER BY triggered_at DESC, id DESC LIMIT ?',
         ).all(...whereArg, limit) as Array<Record<string, unknown>>
       } else {
         // 复合排序里，同一时间戳的记录全部排在更早时间之前，因此必须先吃边界这一段。
         const sameTimestamp = db.prepare(
-          'SELECT * FROM task_triggers WHERE 1 = 1 AND triggered_at = ? AND id < ?' + whereTask + whereSearch + ' ORDER BY id DESC LIMIT ?',
+          'SELECT ' + TRIGGER_LIST_COLUMNS + ' FROM task_triggers WHERE 1 = 1 AND triggered_at = ? AND id < ?' + whereTask + whereSearch + ' ORDER BY id DESC LIMIT ?',
         ).all(cursorAt, cursorId, ...whereArg, limit) as Array<Record<string, unknown>>
         const older = sameTimestamp.length < limit
           ? db.prepare(
-            'SELECT * FROM task_triggers WHERE 1 = 1 AND triggered_at < ?' + whereTask + whereSearch + ' ORDER BY triggered_at DESC, id DESC LIMIT ?',
+            'SELECT ' + TRIGGER_LIST_COLUMNS + ' FROM task_triggers WHERE 1 = 1 AND triggered_at < ?' + whereTask + whereSearch + ' ORDER BY triggered_at DESC, id DESC LIMIT ?',
           ).all(cursorAt, ...whereArg, limit - sameTimestamp.length) as Array<Record<string, unknown>>
           : []
         rows = [...sameTimestamp, ...older]
@@ -563,7 +569,10 @@ export function listTaskTriggers(decryptedDir: string, query?: TaskTriggerQuery)
         if (at !== bt) return bt - at
         return taskCellNum(b['id']) - taskCellNum(a['id'])
       })
-        const items = rows.map((row) => rowToTrigger(row, decryptedDir))
+      // 身份解析按 username 在本页 memo 一次（BQ-9）：一页 200 条约 400 次 ≈ 16ms，
+      // 是取数 SQL 的 40 倍，而同一会话会重复很多次。缓存只活这一次调用（跨请求是另一个语义）。
+      const memo: ChatRefMemo = new Map()
+      const items = rows.map((row) => rowToTrigger(row, decryptedDir, memo))
       enrichTaskIdentities(decryptedDir, items)
       const last = items[items.length - 1]
       const hasMore = last !== undefined && db.prepare(

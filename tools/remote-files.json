@@ -27,6 +27,7 @@
     "api-config.ts",
     "api-status.ts",
     "api-task-center.ts",
+    "api-schedule.ts",
     "api-message-list.ts"
   ]
 }

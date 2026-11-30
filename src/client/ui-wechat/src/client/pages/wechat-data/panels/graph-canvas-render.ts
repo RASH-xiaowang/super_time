@@ -132,6 +132,34 @@ function paintCommunityHalos(ctx: CanvasRenderingContext2D, scene: Scene): void 
   ctx.restore()
 }
 
+/**
+ * 每帧都会重建的派生集合：`stubIds`（哪些节点是未创建的笔记）与 `communityById`（id → 圈子）。
+ *
+ * 它们只取决于**节点数组本身**，与相机、悬停、主题都无关；而 `drawScene` 是每帧入口
+ * （拖动时每秒上百次），每帧各建一个 Set + 一个 Map 在 800 节点量级上是纯浪费 ——
+ * 这两份表在悬停/拖拽/平移期间逐帧内容完全一样。
+ *
+ * 缓存键取数组**引用**：`buildGraph` 每次重建图都是新数组，因此结构变化必然失效；
+ * 反过来说引用相同就意味着内容相同，不需要哈希或长度校验。
+ *
+ * 只留一格（不是 WeakMap）：屏上同一时刻只有一张图，多留反而变成内存驻留。
+ */
+let derivedCache: { nodes: readonly GNode[]; stubIds: Set<string>; communityById: Map<string, number> } | null = null
+
+function derivedOf(nodes: readonly GNode[]): { stubIds: Set<string>; communityById: Map<string, number> } {
+  if (derivedCache && derivedCache.nodes === nodes) {
+    return { stubIds: derivedCache.stubIds, communityById: derivedCache.communityById }
+  }
+  const stubIds = new Set<string>()
+  const communityById = new Map<string, number>()
+  for (const node of nodes) {
+    if (node.stub === true || node.kind === 'stub') stubIds.add(node.id)
+    communityById.set(node.id, node.community)
+  }
+  derivedCache = { nodes, stubIds, communityById }
+  return { stubIds, communityById }
+}
+
 function bridgeEdge(edge: GEdge, communityById: ReadonlyMap<string, number>): boolean {
   const left = communityById.get(edge.source) ?? -1
   const right = communityById.get(edge.target) ?? -1
@@ -151,7 +179,8 @@ function strokeGraphEdges(
   const revealMap = scene.reveal ?? null
   ctx.save()
   ctx.lineCap = 'round'
-  const communityById = new Map(scene.nodes.map((node) => [node.id, node.community]))
+  // 逐帧扫描的产物（见 `derivedOf` 的说明）：悬停/拖拽期间内容不变，不必每帧重建。
+  const communityById = derivedOf(scene.nodes).communityById
   if (revealMap == null && hoverId == null && !settings.showArrows) {
     const batches = new Map<string, { color: string; width: number; dash: number[]; alpha: number; pts: number[] }>()
     for (const edge of edges) {
@@ -243,7 +272,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: Scene): { labels
   const { camera: cam, size, settings, dark } = scene
   const theme = graphTheme(dark)
   const k = cam.k
-  const stubIds = new Set(scene.nodes.filter(n => n.stub === true || n.kind === 'stub').map(n => n.id))
+  // stubIds 与 communityById 是逐帧扫描的产物，内容只随节点数组变（见 `derivedOf`）。
+  const { stubIds } = derivedOf(scene.nodes)
   const hoverId = scene.hoverNodeId
   const pack = scene.edgesToDraw ? { drawn: scene.edgesToDraw, spokes: new Map<string, GEdge>() } : frameEdges(scene.edges, scene.nodes)
   const focus = hoverId ?? scene.selectedId

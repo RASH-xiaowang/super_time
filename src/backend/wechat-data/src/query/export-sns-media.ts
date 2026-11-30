@@ -363,6 +363,28 @@ export function productionMomentsMediaResolver(ctx: SnsMediaContext): MomentsMed
   }
 }
 
+/**
+ * 流式写出「已解密好的媒体字节」时每块多大（`subarray` 视图，不拷贝）。
+ *
+ * 为什么不做成 `addFile(path, resolved.bytes)`：`addFile` 先 `Buffer.from(data)`
+ * 复制**整条**内容、再 `deflateRaw` 整块压 —— 峰值 = 原始字节 + 一份完整拷贝 + 压缩输出。
+ * 朋友圈视频动辄几百 MB，等于同一份媒体在堆里同时存在三份，上不封顶。
+ * `addStream` 只要求「一块 + 一个句柄」在内存里（压缩结果先落临时文件），
+ * 与单会话媒体那条路（`export-media.ts:608`）用的是同一个写法。
+ *
+ * 仍有一份无法在这里消掉：`resolved.bytes` 本身（解析器的返回契约，解密结果是内存字节）。
+ * 因此本条路径的内存上界从「单条最大媒体 × 3」降到「单条最大媒体 + 1 块」，
+ * 真正的「与条目大小无关」需要解析器改成给源文件路径，属于另一轮。
+ */
+const MEDIA_STREAM_CHUNK = 1 << 20
+
+/** 把一段字节切成定长块（视图，不复制内容）。 */
+function* byteChunks(bytes: Uint8Array): Generator<Uint8Array> {
+  for (let at = 0; at < bytes.length; at += MEDIA_STREAM_CHUNK) {
+    yield bytes.subarray(at, at + MEDIA_STREAM_CHUNK)
+  }
+}
+
 function safeKey(value: string | undefined, fallback: string): string {
   const key = String(value ?? '').trim().toLowerCase()
   if (/^[a-f0-9]{32}$/.test(key)) return key
@@ -536,7 +558,11 @@ export async function writeMomentsMediaArchive(
           ))
         } else {
           const path = archivePath(task, id, media, safeKey(task.input.md5, task.pairId ?? id))
-          await zip.addFile(path, resolved.bytes)
+          // 逐块流式压缩：解出来的条目字节与 `addFile` 完全一致（CRC/长度/条目名都由
+          // addStream 现场算出并写进本地头，不引入 data descriptor），只是不再需要
+          // 「整条内容的第二份拷贝 + 整块 deflate 输出」同时驻留。
+          // 仍有一份无法避免：`resolved.bytes` 本身（见 `MEDIA_STREAM_CHUNK` 的说明）。
+          await zip.addStream(path, byteChunks(resolved.bytes), ctrl)
           resources.push({
             id,
             kind: task.kind,

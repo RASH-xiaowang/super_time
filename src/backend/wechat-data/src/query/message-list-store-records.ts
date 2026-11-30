@@ -95,7 +95,8 @@ function whereRecords(
     clauses.push('status = ?')
     params.push(status)
   }
-  if (query.source === 'first_trigger' || query.source === 'webhook' || query.source === 'manual' || query.source === 'ai_reply') {
+  if (query.source === 'first_trigger' || query.source === 'webhook' || query.source === 'manual'
+    || query.source === 'ai_reply' || query.source === 'schedule') {
     clauses.push('source = ?')
     params.push(query.source)
   }
@@ -362,6 +363,32 @@ export function insertMessageListRecord(
   decryptedDir: string,
   input: MessageListRecordInput,
 ): MessageListRecordResult {
+  return insertOutboundRecord(decryptedDir, input, 'manual')
+}
+
+/**
+ * 插入一条**定时任务**产生的消息（来源固定 `schedule`）。
+ *
+ * 为什么不复用 `insertMessageListRecord`：那个入口是 Remote 面，来源被服务端
+ * 强制成 `manual` —— 允许调用方自带来源，远程会话就能把记录伪装成 `ai_reply`。
+ * 定时任务是本机内部调用，所以另开一个入口、来源在代码里写死，不经过入参。
+ * @param decryptedDir - 解密数据根。
+ * @param input - 正文与目标（与手动插入同形）。
+ * @returns 新记录；无匹配规则时仍成功落库，状态 pending。
+ */
+export function insertScheduledMessageListRecord(
+  decryptedDir: string,
+  input: MessageListRecordInput,
+): MessageListRecordResult {
+  return insertOutboundRecord(decryptedDir, input, 'schedule')
+}
+
+/** 手动/定时两个入口共用的落库实现；`source` 由调用方写死，不从入参取。 */
+function insertOutboundRecord(
+  decryptedDir: string,
+  input: MessageListRecordInput,
+  source: MessageListSource,
+): MessageListRecordResult {
   const targetName = textOf(input?.targetName, NAME_MAX)
   if (targetName === '') return { ok: false, error: '请填写触发对象' }
   const text = textOf(input?.text, TEXT_MAX)
@@ -384,7 +411,7 @@ export function insertMessageListRecord(
         text,
         images,
         triggeredAt,
-        source: 'manual',
+        source,
         note: textOf(input?.note, NOTE_MAX),
         chatUsername,
         targetUsername,

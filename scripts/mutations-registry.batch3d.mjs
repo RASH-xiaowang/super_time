@@ -43,14 +43,6 @@ export const MUTATIONS_BATCH3D = [
   // ── 评论图：批处理放行 CDN 三件套（最容易回归的一处）────────────────────────────
  // 2026-11-13：锚点跟随 批处理改成按 kind 选 RPC（评论图走图片分支） 更新。
   {
-    id: "M420-comment-cdn-triple-gated-to-img",
-    why: "把判据从「不是视频」写回「是 img」⇒ 评论图（kind='comment'）又被关在门外。这正是修复前的原样，且**不会**让任何单测变红：所有断言都不走真实批处理。",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
-    from: "            const rpc = () => (it.kind === 'video'\n              ? apiGetSnsVideoCoverDataUrl(videoOpts)\n              : apiGetSnsImageDataUrl(imageOpts))",
-    to: "            const rpc = () => (it.kind === 'video'\n              ? apiGetSnsVideoCoverDataUrl(videoOpts)\n              : it.kind === 'img'\n                ? apiGetSnsImageDataUrl(imageOpts)\n                : Promise.resolve({ url: '' }))",
-    spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
-  },
-  {
     id: "M421-comment-spec-token-dropped-in-card",
     why: "卡片登记评论图时不填 token ⇒ 后端拿不到地址，只能按 md5 找本机，而本机没有评论图文件 ⇒ 卡片里的评论图恒显示 [图]。",
     file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-card.tsx",
@@ -71,7 +63,7 @@ export const MUTATIONS_BATCH3D = [
   {
     id: "M423-observe-query-narrowed-to-scroll-root",
     why: "补观察只在滚动容器 root 里查 [data-sns-key] ⇒ 详情浮层与灯箱都 portal 到 document.body，里面的格子永远扫不到，评论图登记了 spec 也没人触发取图。",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-queue.ts",
     from: "Array.from(document.querySelectorAll<HTMLElement>('[data-sns-key]'))",
     to: "Array.from(root.querySelectorAll<HTMLElement>('[data-sns-key]'))",
     spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
@@ -79,7 +71,7 @@ export const MUTATIONS_BATCH3D = [
   {
     id: "M424-detail-key-dropped-from-observe-deps",
     why: "依赖数组里去掉 detailKey ⇒ 打开浮层不重扫，而列表本身没变、moments 依赖也不会触发 ⇒ 浮层里新渲染的格子仍然没人观察。",
-    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media.ts",
+    file: "src/client/ui-wechat/src/client/pages/wechat-data/panels/moments-media-hook.ts",
     from: "  }, [moments, detailKey])",
     to: "  }, [moments])",
     spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",
@@ -149,7 +141,7 @@ export const MUTATIONS_BATCH3D = [
   {
     id: "M432-cover-cdn-branch-ignores-offline",
     why: "远端分支不判 offline ⇒ 无网时照样发请求；这条判据是「先网后本」在封面这路的唯一落点，去掉它整套口径就只剩图片那半边。",
-    file: "src/backend/wechat-data/src/remotes/media.ts",
+    file: "src/backend/wechat-data/src/remotes/media-sns-cover.ts",
     from: "  if (!offline && remote !== '' && /^https?:\\/\\//i.test(remote)) {",
     to: "  if (remote !== '' && /^https?:\\/\\//i.test(remote)) {",
     spec: "src/backend/wechat-data/tests/sns-image-integrity-guard.spec.ts",

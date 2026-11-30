@@ -14,6 +14,7 @@ import type { MomentItem, WechatMessage } from '../types.ts'
 import { queryMessages } from './messages.ts'
 import { writeZipAtomic } from './export-io.ts'
 import type { ExportMediaEntry, ExportMediaLinks } from './export-media.ts'
+import { paced } from './export-format-chunks.ts'
 
 /** Format a unix timestamp as YYYY-MM-DD HH:MM. */
 export function fmtFull(ts: number): string {
@@ -215,10 +216,30 @@ export const UTF8_BOM = '\uFEFF'
  * @returns 可直接写盘的完整 CSV 文本（含 BOM）。
  */
 export function buildCsv(header: readonly string[], rows: ReadonlyArray<readonly string[]>): string {
-  const lines = [header.map(csvCell).join(',')]
-  for (const r of rows) lines.push(r.map(c => csvCell(c ?? '')).join(','))
-  // CRLF：Excel 与 RFC 4180 的规范行结束符（LF 也能读，但 CRLF 兼容性最好）。
-  return UTF8_BOM + lines.join('\r\n') + '\r\n'
+  return Array.from(csvChunks(header, rows)).join('')
+}
+
+/**
+ * `buildCsv` 的**分块**版：块与块之间补 `'\r\n'`，拼起来与 `buildCsv` 逐字节相同。
+ *
+ * 为什么需要它：`buildCsv` 先把所有行 join 成一个整串（对 `rows` 的二次拷贝），
+ * 几万行的联系人 CSV 会同时存在「所有行数组」+「整份字符串」。这里只留一块。
+ *
+ * @param header - 表头各列。
+ * @param rows - 数据行源。
+ */
+export function* csvChunks(header: readonly string[], rows: Iterable<readonly string[]>): Generator<string> {
+  yield UTF8_BOM + header.map(csvCell).join(',')
+  let buf: string[] = []
+  for (const r of rows) {
+    buf.push(r.map(c => csvCell(c ?? '')).join(','))
+    if (buf.length < TXT_CHUNK_MSGS) continue
+    // CRLF：Excel 与 RFC 4180 的规范行结束符（LF 也能读，但 CRLF 兼容性最好）。
+    yield '\r\n' + buf.join('\r\n')
+    buf = []
+  }
+  if (buf.length > 0) yield '\r\n' + buf.join('\r\n')
+  yield '\r\n'
 }
 
 /** HTML-escape a string. */
@@ -368,8 +389,13 @@ export async function* formatTxtChunksAsync(
   let since = 0
   for (const m of msgs) {
     const r = rowOf(m, username)
-    buf.push(r.time + ' ' + r.sender, r.typeLabel + ': ' + r.text, '')
+    // ⚠️ 顺序必须与 `formatTxt` 完全一致：时间行 → 正文行 → 资源行 → 空行。
+    // 这里原先把 `''` 提前 push 了（资源行落在空行**之后**），带媒体时与同步版不是同一个
+    // 字节序列 —— `exportAllSessions` 不传媒体所以一直没暴露，`export-stream-equal.spec.ts`
+    // 的「TXT（带媒体）」那条把它抓出来了。不传媒体时两种写法产物相同，故不改既有出口。
+    buf.push(r.time + ' ' + r.sender, r.typeLabel + ': ' + r.text)
     for (const entry of contentMedia(mediaByMessage, m.localId)) buf.push(resourceText(entry))
+    buf.push('')
     since += 1
     if (since >= TXT_CHUNK_MSGS) {
       since = 0
@@ -383,37 +409,74 @@ export async function* formatTxtChunksAsync(
   void ctrl
 }
 
-/** csv export body. */
-export function formatCsv(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string {
-  const rows = msgs.map((m) => {
-    const r = rowOf(m, username)
-    return mediaByMessage
-      ? [r.time, r.sender, r.typeLabel, r.text, contentMedia(mediaByMessage, m.localId).map(resourceText).join('\n')]
-      : [r.time, r.sender, r.typeLabel, r.text]
-  })
-  return buildCsv(mediaByMessage ? ['时间', '发送者', '类型', '内容', '资源'] : ['时间', '发送者', '类型', '内容'], rows)
+/** CSV 表头各列（同步/流式共用，两条路的列不许漂成两份）。 */
+function csvHeaderCells(mediaByMessage?: ExportMediaLinks): string[] {
+  return mediaByMessage ? ['时间', '发送者', '类型', '内容', '资源'] : ['时间', '发送者', '类型', '内容']
 }
 
-/** html chat-log export body (date dividers + bubbles). */
-export function formatHtml(msgs: WechatMessage[], username: string, now: string, mediaByMessage?: ExportMediaLinks): string {
-  let body = ''
-  let lastDay = ''
-  for (const m of msgs) {
-    const r = rowOf(m, username)
-    const day = r.time.split(' ')[0] || ''
-    if (day !== lastDay) {
-      lastDay = day
-      body += '<div class="date-divider"><span>' + htmlEscape(day) + '</span></div>'
-    }
-    const side = m.isSender === 1 ? 'right' : 'left'
-    const entries = contentMedia(mediaByMessage, m.localId)
-    const content = m.type === 3 && entries.length === 0 ? '<span class="muted">[图片]</span>' : htmlEscape(r.text)
-    const attachment = mediaHtml(entries)
-    body += '<div class="row ' + side + '"><div class="bubble"><div class="sender">' + htmlEscape(r.sender) + '</div>'
-      + (content ? '<div class="content">' + content + '</div>' : '')
-      + attachment
-      + '<div class="time">' + htmlEscape(r.time) + '</div></div></div>'
-  }
+/** 一条消息 → CSV 的一行各列（未转义）。 */
+function csvRowOf(m: WechatMessage, username: string, mediaByMessage?: ExportMediaLinks): string[] {
+  const r = rowOf(m, username)
+  return mediaByMessage
+    ? [r.time, r.sender, r.typeLabel, r.text, contentMedia(mediaByMessage, m.localId).map(resourceText).join('\n')]
+    : [r.time, r.sender, r.typeLabel, r.text]
+}
+
+/** 会话消息 → 行源（惰性，一条一条算；不先 `map` 出一整个 rows 数组）。 */
+function* csvRowSource(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string[]> {
+  for (const m of msgs) yield csvRowOf(m, username, mediaByMessage)
+}
+
+/** 会话消息 → CSV 的分块（同步源；流式版只是给它套上让出与取消）。 */
+export function* csvMessageChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string> {
+  yield* csvChunks(csvHeaderCells(mediaByMessage), csvRowSource(msgs, username, mediaByMessage))
+}
+
+/** csv export body. */
+export function formatCsv(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string {
+  return Array.from(csvMessageChunks(msgs, username, mediaByMessage)).join('')
+}
+
+/**
+ * `formatCsv` 的**流式**版本：逐块产出，拼起来与 `formatCsv(...)` **逐字节相同**。
+ *
+ * 逐字节等价是结构性的：两边都是 `csvMessageChunks` 的消费者，只是这里多了块间让出与
+ * 每块一次的取消检查（原先几万行是一整段同步循环，取消要等它跑完）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表（决定列数与资源列）。
+ */
+export async function* formatCsvChunksAsync(
+  msgs: WechatMessage[],
+  username: string,
+  ctrl?: StreamControl,
+  mediaByMessage?: ExportMediaLinks,
+): AsyncGenerator<string> {
+  yield* paced(csvMessageChunks(msgs, username, mediaByMessage), ctrl)
+}
+
+/** 一条消息 → HTML 里的「日期分界线 + 气泡」。同步/流式两条路共用同一份拼装。 */
+function htmlPartsOf(m: WechatMessage, username: string, lastDay: string, mediaByMessage?: ExportMediaLinks): {
+  day: string
+  divider: string
+  bubble: string
+} {
+  const r = rowOf(m, username)
+  const day = r.time.split(' ')[0] || ''
+  const divider = day !== lastDay ? '\u003cdiv class="date-divider"\u003e\u003cspan\u003e' + htmlEscape(day) + '\u003c/span\u003e\u003c/div\u003e' : ''
+  const side = m.isSender === 1 ? 'right' : 'left'
+  const entries = contentMedia(mediaByMessage, m.localId)
+  const content = m.type === 3 && entries.length === 0 ? '\u003cspan class="muted"\u003e[图片]\u003c/span\u003e' : htmlEscape(r.text)
+  const bubble = '\u003cdiv class="row ' + side + '"\u003e\u003cdiv class="bubble"\u003e\u003cdiv class="sender"\u003e' + htmlEscape(r.sender) + '\u003c/div\u003e'
+    + (content ? '\u003cdiv class="content"\u003e' + content + '\u003c/div\u003e' : '')
+    + mediaHtml(entries)
+    + '\u003cdiv class="time"\u003e' + htmlEscape(r.time) + '\u003c/div\u003e\u003c/div\u003e\u003c/div\u003e'
+  return { day, divider, bubble }
+}
+
+/** HTML 的头部（`\u003cdiv class="wrap"\u003e` 之后、第一条消息之前）—— 两条路径必须拼出同一份。 */
+function htmlHead(count: number, now: string, mediaByMessage?: ExportMediaLinks): string {
   const stats = mediaStats(mediaByMessage)
   const resourceLine = stats.ok + stats.missing > 0
     ? ' · 资源 ' + String(stats.ok) + ' 个' + (stats.missing > 0 ? '，缺失 ' + String(stats.missing) + ' 个' : '')
@@ -430,39 +493,127 @@ export function formatHtml(msgs: WechatMessage[], username: string, now: string,
     + '.media-missing{padding:8px 10px;border-radius:7px;background:#fff5e8;color:#8a5a19;font-size:12px}'
     + '@media(max-width:560px){body{padding:12px 6px}.bubble{max-width:88%}.hd h1{font-size:17px}.media-video video{max-height:300px}}'
   return '<!DOCTYPE html>\n<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>微信聊天记录导出</title><style>'
-    + style + '</style></head><body><div class="wrap"><div class="hd"><h1>微信聊天记录</h1><p>共 ' + String(msgs.length) + ' 条消息 · 导出时间 ' + htmlEscape(now) + resourceLine + '</p></div>'
-    + body + '</div></body></html>'
+    + style + '</style></head><body><div class="wrap"><div class="hd"><h1>微信聊天记录</h1><p>共 ' + String(count) + ' 条消息 · 导出时间 ' + htmlEscape(now) + resourceLine + '</p></div>'
+}
+
+/** HTML 的尾部。 */
+const HTML_TAIL = '</div></body></html>'
+
+/** 会话消息 → HTML 的分块（同步源）。 */
+export function* htmlBodyChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string> {
+  let lastDay = ''
+  for (const m of msgs) {
+    const part = htmlPartsOf(m, username, lastDay, mediaByMessage)
+    lastDay = part.day
+    if (part.divider) yield part.divider
+    yield part.bubble
+  }
+}
+
+/** html chat-log export body (date dividers + bubbles). */
+export function formatHtml(msgs: WechatMessage[], username: string, now: string, mediaByMessage?: ExportMediaLinks): string {
+  return htmlHead(msgs.length, now, mediaByMessage) + Array.from(htmlBodyChunks(msgs, username, mediaByMessage)).join('') + HTML_TAIL
+}
+
+/**
+ * `formatHtml` 的**流式**版本：逐块产出，拼起来与 `formatHtml(...)` **逐字节相同**。
+ *
+ * 为什么需要：`formatHtml` 用 `body += ...` 把整个会话拼成一整份字符串（几万条时十几 MB）
+ * 才交给写盘，峰值内存与消息数线性。这里只留一块。
+ *
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param now - 导出时间（与 `formatHtml` 同一个字符串）。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表（决定资源行与附件块）。
+ */
+export async function* formatHtmlChunksAsync(
+  msgs: WechatMessage[],
+  username: string,
+  now: string,
+  ctrl?: StreamControl,
+  mediaByMessage?: ExportMediaLinks,
+): AsyncGenerator<string> {
+  yield htmlHead(msgs.length, now, mediaByMessage)
+  // 同步源已经把每条拆成「分界线 / 气泡」两个块，这里按块让出：
+  // 一块 ≈ 200 条消息，与 CSV/TXT 的块大小同量级。
+  let buf: string[] = []
+  for await (const part of paced(htmlBodyChunks(msgs, username, mediaByMessage), ctrl, TXT_CHUNK_MSGS * 2)) {
+    buf.push(part)
+    if (buf.length < TXT_CHUNK_MSGS * 2) continue
+    yield buf.join('')
+    buf = []
+  }
+  if (buf.length > 0) yield buf.join('')
+  yield HTML_TAIL
 }
 
 /** markdown chat-log export body (date dividers + bullets). */
 export function formatMarkdown(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string {
-  const lines = ['# 微信聊天记录导出', '', '> 共 ' + String(msgs.length) + ' 条消息 · 导出时间 ' + new Date().toLocaleString(), '']
+  return Array.from(markdownLines(msgs, username, mediaByMessage)).join('\n')
+}
+
+/**
+ * Markdown 的行序列（同步/流式两条路共用，逐字节兼容的关键）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export function* markdownLines(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string> {
+  yield* ['# 微信聊天记录导出', '', '> 共 ' + String(msgs.length) + ' 条消息 · 导出时间 ' + new Date().toLocaleString(), '']
   let lastDay = ''
   for (const m of msgs) {
     const r = rowOf(m, username)
     const day = r.time.split(' ')[0] || ''
     if (day !== lastDay) {
       lastDay = day
-      lines.push('## ' + day, '')
+      yield* ['## ' + day, '']
     }
-    lines.push('**' + r.time + ' ' + r.sender + '**  ', r.typeLabel + '：' + r.text.replace(/\r?\n/g, '  '))
+    yield '**' + r.time + ' ' + r.sender + '**  '
+    yield r.typeLabel + '：' + r.text.replace(/\r?\n/g, '  ')
     for (const entry of contentMedia(mediaByMessage, m.localId)) {
       if (entry.status !== 'ok' || !entry.archivePath) {
-        lines.push('_' + resourceText(entry) + '_')
+        yield '_' + resourceText(entry) + '_'
       } else if (entry.kind === 'image' || entry.kind === 'sticker') {
-        lines.push('![' + entry.label + '](' + entry.archivePath + ')')
+        yield '![' + entry.label + '](' + entry.archivePath + ')'
       } else {
-        lines.push('[' + entry.label + '](' + entry.archivePath + ')')
+        yield '[' + entry.label + '](' + entry.archivePath + ')'
       }
     }
-    lines.push('')
+    yield ''
   }
-  return lines.join('\n')
 }
 
-/** SQL export body (CREATE TABLE + INSERTs). */
-export function formatSql(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string {
-  const q = (v: string): string => "'" + v.replace(/'/g, "''") + "'"
+/**
+ * `formatMarkdown` 的**流式**版本：逐块产出，拼起来与 `formatMarkdown(...)` **逐字节相同**。
+ *
+ * ⚠️ 导语里的 `new Date().toLocaleString()`：同步与流式各自取一次，跨秒可能不同
+ * （请求级契约；spec 里用假时钟把两侧钉在同一毫秒）。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export async function* formatMarkdownChunksAsync(
+  msgs: WechatMessage[],
+  username: string,
+  ctrl?: StreamControl,
+  mediaByMessage?: ExportMediaLinks,
+): AsyncGenerator<string> {
+  let buf: string[] = []
+  let first = true
+  for await (const line of paced(markdownLines(msgs, username, mediaByMessage), ctrl, TXT_CHUNK_MSGS * 2)) {
+    buf.push(first ? line : '\n' + line)
+    first = false
+    if (buf.length < TXT_CHUNK_MSGS * 2) continue
+    yield buf.join('')
+    buf = []
+  }
+  if (buf.length > 0) yield buf.join('')
+}
+
+/** SQL 的 CREATE TABLE 段（同步/流式共用）。 */
+function sqlHead(mediaByMessage?: ExportMediaLinks): string {
   const lines = [
     'CREATE TABLE IF NOT EXISTS chat_messages (',
     '  id INTEGER PRIMARY KEY AUTOINCREMENT,',
@@ -476,35 +627,127 @@ export function formatSql(msgs: WechatMessage[], username: string, mediaByMessag
     ');',
     '',
   ]
-  for (const m of msgs) {
-    const r = rowOf(m, username)
-    const resources = contentMedia(mediaByMessage, m.localId).map(resourceText).join('\n')
-    lines.push(mediaByMessage
-      ? 'INSERT INTO chat_messages (chatroom, create_time, sender, type_label, content, local_id, resources) VALUES (' + q(username) + ', ' + q(r.time) + ', ' + q(r.sender) + ', ' + q(r.typeLabel) + ', ' + q(r.text) + ', ' + String(m.localId) + ', ' + q(resources) + ');'
-      : 'INSERT INTO chat_messages (chatroom, create_time, sender, type_label, content, local_id) VALUES (' + q(username) + ', ' + q(r.time) + ', ' + q(r.sender) + ', ' + q(r.typeLabel) + ', ' + q(r.text) + ', ' + String(m.localId) + ');')
-  }
   return lines.join('\n')
+}
+
+/** 一条消息 → 一条 INSERT（含转义）。 */
+function sqlInsertOf(m: WechatMessage, username: string, mediaByMessage?: ExportMediaLinks): string {
+  const q = (v: string): string => "'" + v.replace(/'/g, "''") + "'"
+  const r = rowOf(m, username)
+  const resources = contentMedia(mediaByMessage, m.localId).map(resourceText).join('\n')
+  return mediaByMessage
+    ? 'INSERT INTO chat_messages (chatroom, create_time, sender, type_label, content, local_id, resources) VALUES (' + q(username) + ', ' + q(r.time) + ', ' + q(r.sender) + ', ' + q(r.typeLabel) + ', ' + q(r.text) + ', ' + String(m.localId) + ', ' + q(resources) + ');'
+    : 'INSERT INTO chat_messages (chatroom, create_time, sender, type_label, content, local_id) VALUES (' + q(username) + ', ' + q(r.time) + ', ' + q(r.sender) + ', ' + q(r.typeLabel) + ', ' + q(r.text) + ', ' + String(m.localId) + ');'
+}
+
+/** 会话消息 → SQL 的 INSERT 分块（同步源）。 */
+export function* sqlInsertChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string> {
+  for (const m of msgs) yield '\n' + sqlInsertOf(m, username, mediaByMessage)
+}
+
+/** SQL export body (CREATE TABLE + INSERTs). */
+export function formatSql(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string {
+  return sqlHead(mediaByMessage) + Array.from(sqlInsertChunks(msgs, username, mediaByMessage)).join('')
+}
+
+/**
+ * `formatSql` 的**流式**版本：逐块产出，拼起来与 `formatSql(...)` **逐字节相同**。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export async function* formatSqlChunksAsync(
+  msgs: WechatMessage[],
+  username: string,
+  ctrl?: StreamControl,
+  mediaByMessage?: ExportMediaLinks,
+): AsyncGenerator<string> {
+  yield sqlHead(mediaByMessage)
+  let buf: string[] = []
+  for await (const insert of paced(sqlInsertChunks(msgs, username, mediaByMessage), ctrl)) {
+    buf.push(insert)
+    if (buf.length < TXT_CHUNK_MSGS) continue
+    yield buf.join('')
+    buf = []
+  }
+  if (buf.length > 0) yield buf.join('')
+}
+
+/** 一条消息 → JSON 导出的对象。 */
+function jsonItemOf(m: WechatMessage, username: string, mediaByMessage?: ExportMediaLinks): Record<string, unknown> {
+  const r = rowOf(m, username)
+  const item: Record<string, unknown> = {
+    localId: m.localId,
+    sortSeq: m.sortSeq ?? 0,
+    time: r.time,
+    sender: r.sender,
+    type: m.type,
+    typeLabel: r.typeLabel,
+    content: r.text,
+  }
+  if (m.rich) item.rich = m.rich
+  const resources = contentMedia(mediaByMessage, m.localId).map(resourceJson)
+  if (resources.length > 0) item.resources = resources
+  return item
 }
 
 /** JSON export body. */
 export function formatJson(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): string {
-  const items = msgs.map((m) => {
-    const r = rowOf(m, username)
-    const item: Record<string, unknown> = {
-      localId: m.localId,
-      sortSeq: m.sortSeq ?? 0,
-      time: r.time,
-      sender: r.sender,
-      type: m.type,
-      typeLabel: r.typeLabel,
-      content: r.text,
-    }
-    if (m.rich) item.rich = m.rich
-    const resources = contentMedia(mediaByMessage, m.localId).map(resourceJson)
-    if (resources.length > 0) item.resources = resources
-    return item
-  })
-  return JSON.stringify(items, null, 2)
+  if (msgs.length === 0) return '[]'
+  return '[\n' + Array.from(jsonItemChunks(msgs, username, mediaByMessage)).join('') + '\n]'
+}
+
+/**
+ * 一条消息的 JSON 片段（数组元素，缩进已按 `JSON.stringify(..., null, 2)` 的层级补好）。
+ *
+ * `JSON.stringify(items, null, 2)` 对数组元素的做法是「把对象各自缩进 2 空格、元素间 `,\n`」，
+ * 所以这里可以逐条产出而**不**改变一个字节 —— 这正是流式化能保住逐字节等价的原因。
+ * @param m - 一条消息。
+ * @param username - 会话用户名。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export function jsonItemChunk(m: WechatMessage, username: string, mediaByMessage?: ExportMediaLinks): string {
+  return '  ' + JSON.stringify(jsonItemOf(m, username, mediaByMessage), null, 2).replace(/\n/g, '\n  ')
+}
+
+/** 会话消息 → JSON 的分块（同步源）。 */
+export function* jsonItemChunks(msgs: WechatMessage[], username: string, mediaByMessage?: ExportMediaLinks): Generator<string> {
+  let first = true
+  for (const m of msgs) {
+    yield (first ? '' : ',\n') + jsonItemChunk(m, username, mediaByMessage)
+    first = false
+  }
+}
+
+/**
+ * `formatJson` 的**流式**版本：逐块产出，拼起来与 `formatJson(...)` **逐字节相同**。
+ * @param msgs - 会话消息。
+ * @param username - 会话用户名。
+ * @param ctrl - 可选的进度/取消。
+ * @param mediaByMessage - 媒体链接表。
+ */
+export async function* formatJsonChunksAsync(
+  msgs: WechatMessage[],
+  username: string,
+  ctrl?: StreamControl,
+  mediaByMessage?: ExportMediaLinks,
+): AsyncGenerator<string> {
+  // 空数组也要与 `JSON.stringify([], null, 2)` 一致（就是 `[]`，没有内层换行）。
+  if (msgs.length === 0) {
+    yield '[]'
+    return
+  }
+  yield '[\n'
+  let buf: string[] = []
+  for await (const item of paced(jsonItemChunks(msgs, username, mediaByMessage), ctrl)) {
+    buf.push(item)
+    if (buf.length < TXT_CHUNK_MSGS) continue
+    yield buf.join('')
+    buf = []
+  }
+  if (buf.length > 0) yield buf.join('')
+  yield '\n]'
 }
 
 /** XML-escape a value for OOXML. */

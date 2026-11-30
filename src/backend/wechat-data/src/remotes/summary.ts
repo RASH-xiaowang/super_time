@@ -10,7 +10,7 @@ import { buildSummaryPrompt, type SummaryFormat } from '../query/summary-prompt.
 import { deleteSummaryTask as delTask, listSummaryTasks as listTasks, saveSummaryRecord as saveRec, saveSummaryTask as saveTask, toggleSummaryTask as toggleTask, updateSummaryTaskRunState } from '../query/summary-tasks.ts'
 import { pushSummaryToWebhook } from '../query/summary-webhook.ts'
 import { redactWebhookEndpoint } from '../net/webhook-endpoint.ts'
-import { OperationCategory, OperationStatus, SummaryRecord, SummaryTask, SummaryTaskInput, SummaryTaskMutationResult, SummaryTaskRunResult, SummaryTaskSnapshot } from '../types.ts'
+import type { OperationCategory, OperationStatus, SummaryRecord, SummaryTask, SummaryTaskInput, SummaryTaskMutationResult, SummaryTaskRunResult, SummaryTaskSnapshot } from '../types.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PrivacyGateFn } from '../gateway-privacy.ts'
 import { BlockAssembler, GenerateOptions, createUserMessage } from '@deepseek-ai/dsh-llm'

@@ -102,6 +102,7 @@ const REMOTE_SAFE_BY_FAMILY = {
     // 2026-10-21：多 RPA 厂商的触发方式目录也是纯读（注册表描述符，不含凭据），
     // 只读面板要靠它渲染「触发方式」选择器与动态表单。
     'listTaskInfos', 'listTaskTriggers', 'listRpaVendors',
+    'listScheduledJobs',
     // 消息列表的纯读视图：手机端可以查看记录与规则，但写规则、手动插入、重发和
     // 带令牌的 Webhook 地址读取都在下面的本机写侧 / D 族。
     'listMessageListRecords', 'listMessageListRules',
@@ -188,6 +189,7 @@ const LOCAL_ONLY_BY_FAMILY = {
     // 2026-10-19：任务信息是「用户显式创建 + 本机落库」的配置，与待办/摘要任务同族；
     // 扫描会把命中记录写进本机库（并且可能触发下一族的回调投递），远程端不该驱动它。
     'saveTaskInfo', 'deleteTaskInfo', 'deleteTaskInfos', 'deleteTaskTriggers',
+    'saveScheduledJob', 'deleteScheduledJob', 'runScheduledJobNow',
     'setTaskInfoStatus', 'scanTaskTriggers',
     // 消息列表写侧：规则与手动插入都落本机库；重发会让内容再次出网。
     'saveMessageListRule', 'deleteMessageListRule', 'insertMessageListRecord',

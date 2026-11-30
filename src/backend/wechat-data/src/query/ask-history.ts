@@ -22,6 +22,7 @@
 import { DatabaseSync } from './db-open.ts'
 import { contactMeta } from './meta.ts'
 import { normalizeHistoryRuntimeTrace } from './ask-history-trace.ts'
+import { askHistoryCounts } from './ask-history-aggregate.ts'
 import { dirname, join } from 'node:path'
 import type {
   AskCitation,
@@ -577,12 +578,16 @@ export function listAskHistory(decryptedDir: string, query: AskHistoryQuery = {}
       ).all(...params, limit, offset) as Array<Record<string, unknown>>
       const total = Number((db.prepare(`SELECT COUNT(*) AS c FROM ask_history${where}`).get(...params) as { c?: number } | undefined)?.c ?? 0)
       // 聚合计数按未分页的命中集合算，否则页签数字会随翻页变化。
-      const statusRows = db.prepare(`SELECT status, COUNT(*) AS c FROM ask_history${where} GROUP BY status`).all(...params) as Array<{ status: string; c: number }>
-      const sourceRows = db.prepare(`SELECT source, COUNT(*) AS c FROM ask_history${where} GROUP BY source`).all(...params) as Array<{ source: string; c: number }>
-      const statusCounts: Record<string, number> = {}
-      for (const r of statusRows) statusCounts[cleanText(r.status)] = Number(r.c ?? 0)
-      const sourceCounts: Record<string, number> = {}
-      for (const r of sourceRows) sourceCounts[cleanText(r.source)] = Number(r.c ?? 0)
+      // 两族计数由**一条** `GROUP BY status, source` 出（见 ask-history-aggregate.ts）：
+      // 原先是两条各自全表扫描的聚合，20 万行实测占整次翻页 99% 的时间。
+      // 归一化沿用本文件的 `cleanText` —— 聚合键必须与行读取同一把尺子，否则页签和列表会对不上。
+      const { statusCounts, sourceCounts } = askHistoryCounts({
+        db,
+        dbFile: dbPath(decryptedDir),
+        where,
+        params,
+        normalizeKey: cleanText,
+      })
       const enterpriseNames = contactMeta(decryptedDir).enterpriseNames
       return {
         items: rows.map(row => rowToEntry(row, enterpriseNames)),

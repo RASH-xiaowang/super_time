@@ -392,6 +392,19 @@ export async function apiOpenFileDialog(opts?: {
 }
 
 /**
+ * 拖进浏览器的 `File` → 本机绝对路径（只有桌面端的桥能给出）。
+ *
+ * 为什么放在传输层而不是组件里：`capabilities.wiring.spec.ts` 的判据 ① 要求
+ * **环境判据只有一处**。面板自己写 `window.electronAPI?.kbFiles` 就是在判环境；
+ * 而这里返回 `undefined` 只是一次"这条通道在当前环境不存在"的事实查询，
+ * 调用方据此降级，不需要知道自己是桌面还是浏览器。
+ * @returns 解析函数；非桌面环境（浏览器交接态）返回 undefined。
+ */
+export function kbUploadPathForFile(): ((file: File) => string) | undefined {
+  return window.electronAPI?.kbFiles?.getPathForFile
+}
+
+/**
  * 文件变了：清本库的文件缓存（`kb-files:<id>`），**并且**让库列表失效。
  *
  * 为什么必须连库列表一起清：`KbMeta.fileCount` 不是文件库自己的字段，而是 `getKbs`

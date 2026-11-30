@@ -2,8 +2,8 @@
  * 图片消息的微信原生 OCR 入口与结果弹窗。
  *
  * 这里只负责界面与有界内存缓存；真正的 OCR 由主进程调用本机微信
- * `WeChatOcr` 插件完成。入口在桌面端才渲染，手机浏览器和网页交接态不出现
- * 一个点了没反应的按钮。
+ * `WeChatOcr` 插件完成。桌面窗口和「打开网页」交接会话都会显示入口，
+ * 识别仍在这台电脑上执行。没有交接标记的浏览器不显示这个按钮。
  */
 import { createPortal } from 'react-dom'
 import { useEffect, useRef, useState } from 'react'
@@ -65,7 +65,7 @@ export function ImageOcrAction({ source, username, localId, layout }: {
   localId: number
   layout: 'side' | 'overlay'
 }): React.JSX.Element | null {
-  const desktop = runtimeCapabilities().isDesktop
+  const desktop = runtimeCapabilities().isDesktop || runtimeCapabilities().desktopEquivalent === true
   const [open, setOpen] = useState(false)
   const [phase, setPhase] = useState<OcrPhase>({ kind: 'idle' })
   const [copyNotice, setCopyNotice] = useState<string | null>(null)

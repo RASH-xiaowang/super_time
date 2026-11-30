@@ -30,6 +30,10 @@ import { createTaskCenterRemotes } from './remotes/task-center.ts'
 import { rawWechatBase } from './gateway-support.ts'
 import { resolveImageKeyPair } from './query/image-key.ts'
 import { GatewayChatAiReply } from './gateway-chat-ai-reply.ts'
+import { deleteScheduledJob as removeScheduledJob, listScheduledJobs as readScheduledJobs, saveScheduledJob as writeScheduledJob } from './query/scheduled-jobs.ts'
+import { runDueScheduledJobs, runScheduledJob as executeScheduledJob, scheduledJobById } from './query/scheduled-jobs-run.ts'
+import { generateScheduledText } from './query/scheduled-jobs-text.ts'
+import type { ScheduledJobInput, ScheduledJobMutation, ScheduledJobRunResult, ScheduledJobSnapshot } from './types-schedule.ts'
 import { getConfig } from './config/wechat-config.ts'
 import { pickLanIPv4 } from './net/lan-ipv4.ts'
 import {
@@ -228,6 +232,100 @@ export abstract class GatewayTaskCenter extends GatewayChatAiReply {
   @Remote('dispatchTaskCallback')
   async dispatchTaskCallback(options: { triggerId: number }): Promise<TaskCallbackDispatchResult> {
     return this.taskCenterRemotes().dispatchTaskCallback(options)
+  }
+
+  /**
+   * 列出本机保存的定时任务（含已暂停的），按「启用优先 + 时间升序」排。
+   *
+   * 表在 `wechat_task_center.db` 的 `scheduled_jobs`，与「任务信息」同库不同表。
+   * 读失败不抛：返回 `items: []` 并带上 `readError`，让面板能显示原因而不是空白页。
+   * @returns `items` 全量列表；库打不开时附带 `readError`。
+   */
+  @Remote('listScheduledJobs')
+  listScheduledJobs(): ScheduledJobSnapshot {
+    return readScheduledJobs(this._dirs.decrypted)
+  }
+
+  /**
+   * 新建或更新一条定时任务（`id` 为空是新建成，否则按 id 覆盖）。
+   *
+   * 校验全在 `query/scheduled-jobs.ts#validate`：时间必须 24 小时制 `HH:mm`；
+   * 群消息必须指定收件成员（否则不知道该 @ 谁）；`api` 源必须是 https；
+   * `task` 源必须指向一条存在的「任务信息」。
+   * @param options.id - 要更新的任务 id；省略即新建。
+   * @returns `ok` 与写入后的 `id`；校验失败带可读中文 `error`。
+   */
+  @Remote('saveScheduledJob')
+  saveScheduledJob(options: ScheduledJobInput): ScheduledJobMutation {
+    return writeScheduledJob(this._dirs.decrypted, options)
+  }
+
+  /**
+   * 删除一条定时任务。
+   *
+   * 只删这张表里的行：已经写进消息列表的记录、已经产生的任务触发记录都不动。
+   * @param options.id - 任务 id；非正整数直接判不存在的。
+   * @returns `ok`；id 不存在时 `ok: false`。
+   */
+  @Remote('deleteScheduledJob')
+  deleteScheduledJob(options: { id: number }): ScheduledJobMutation {
+    return removeScheduledJob(this._dirs.decrypted, options?.id)
+  }
+
+  /**
+   * 立刻执行一次，不等它自己的时间（面板上的「立即运行」）。
+   *
+   * 与到点执行走**同一条** `runScheduledJob`：成功会写消息列表或派任务触发并广播
+   * `message-list/updated`；失败的 `lastStatus` / `lastError` 也会落库，供面板显示。
+   * `repeat: 'once'` 执行成功后会把自己停用，和后台到点执行一致。
+   * @param options.id - 任务 id。
+   * @returns 执行结果；任务不存在返回 `ok: false`。
+   */
+  @Remote('runScheduledJobNow')
+  async runScheduledJobNow(options: { id: number }): Promise<ScheduledJobRunResult> {
+    const job = scheduledJobById(this._dirs.decrypted, options?.id)
+    if (job === undefined) return { ok: false, error: '这条定时任务已经不在了' }
+    const result = await executeScheduledJob(this._dirs.decrypted, job, this.scheduleRunDeps())
+    if (!result.ok) return result
+    // 「发消息」这一类只是落了一条 pending 记录，必须当场推一次投递 ——
+    // 否则要等下一次有人扫描（最长 10s）或者面板里手动重发，用户看到的就是
+    // 「点了立即运行却一直卡在待发送」。
+    this.emitMessageListUpdated(1, 0)
+    if (job.kind === 'message') void this.scheduleMessageListDispatch()
+    return result
+  }
+
+  /**
+   * 后台到点执行（由 `GatewayCore` 的 10s tick 驱动，不对外暴露）。
+   *
+   * 每一次跑完都补推一次消息列表投递：定时任务只负责把内容**写进**消息列表，
+   * 真正的出网由已配置的 Webhook / 托管应用完成。不在这里推，用户就得等到
+   * 下一次有人手动重发才看得到消息发出去。
+   */
+  protected override async runScheduledJobsBackground(): Promise<void> {
+    const ran = await runDueScheduledJobs(this._dirs.decrypted, this.scheduleRunDeps())
+    if (ran <= 0) return
+    this.emitMessageListUpdated(ran, 0)
+    // 单飞 + 合并：tick 每 10s 来一次，这里不会堆出第二条并发投递。
+    void this.scheduleMessageListDispatch()
+  }
+
+  private scheduleRunDeps(): { generateText: (prompt: string) => Promise<string>; dispatchTrigger: (triggerId: number) => Promise<{ ok: boolean; error?: string }> } {
+    return {
+      generateText: async (prompt: string) => {
+        const host = this as unknown as {
+          llm: { stream: (options: unknown) => AsyncIterable<unknown> }
+          agentDefaultModel?: { currentSelection?: () => { provider?: string; model?: string } }
+        }
+        const sel = host.agentDefaultModel?.currentSelection?.()
+        const selection = sel?.provider && sel.model ? { provider: sel.provider, model: sel.model } : undefined
+        return generateScheduledText(host.llm, selection, prompt)
+      },
+      dispatchTrigger: async (triggerId: number) => {
+        const result = await this.taskCenterRemotes().dispatchTaskCallback({ triggerId })
+        return { ok: result.ok, ...(result.error === undefined ? {} : { error: result.error }) }
+      },
+    }
   }
 
   /**

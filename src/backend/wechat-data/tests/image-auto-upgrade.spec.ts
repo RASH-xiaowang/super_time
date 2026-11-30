@@ -13,13 +13,16 @@
  * | 失败要记 TTL | 虚拟列表滚动会反复挂载同一张图，每次都重试就是持续白烧 |
  */
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { __testing as autoUpgradeTesting, autoUpgradeMemorySize, clearAutoUpgradeMemory } from '../src/query/image-auto-upgrade.ts'
+import { readModuleSources } from './helpers/module-source.ts'
 
 const HERE = import.meta.dirname
 const SRC = readFileSync(join(HERE, '..', 'src', 'query', 'image-auto-upgrade.ts'), 'utf8')
-const MEDIA = readFileSync(join(HERE, '..', 'src', 'remotes', 'media.ts'), 'utf8')
+// 媒体域已按 M21 拆成 media-*.ts 一族（入口只剩 Remote 签名表）；
+// 算法体在 media-chat-image.ts，所以要读整族。读盘 helper 用后端自己那份，别跨层引前端。
+const MEDIA = readModuleSources(join(HERE, '..', 'src', 'remotes'), 'media.ts')
 
 /** 剥掉注释再断言：注释里写着历史成因与被否掉的旧值，直接搜会误判。 */
 function stripComments(s: string): string {

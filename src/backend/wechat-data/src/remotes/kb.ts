@@ -2,7 +2,7 @@
 /**
  * 知识库域的 @Remote 处理器（M21 第 38 刀自 `gateway.ts` 搬出）。
  *
- * 为什么这么切：`gateway.ts` 是 238 个 `@Remote` 方法的巨型类，而 KB 域是**一口气自洽的一族**
+ * 为什么这么切：`gateway.ts` 是 242 个 `@Remote` 方法的巨型类，而 KB 域是**一口气自洽的一族**
  * （建库 / 文件 / 检索 / 向量索引 / 模型配置）。类里保留 Remote 装饰器与签名 —— 协议层要按名字
  * 枚举 —— 方法体改成一行转发；真正的逻辑搬到这里，依赖由 `ctx` 显式给出（原来靠 `this` 拿）。
  */
@@ -12,14 +12,16 @@ import { normalizeKbTopK, searchKb as searchKbRows } from '../query/kb-search.ts
 import { kbBuildIndexIn } from './kb.kbindex.ts'
 import { buildKbVectorIndex, kbVectorIndexStatus, searchKbDense } from '../query/kb-vectors.ts'
 import { extractFileEntities, kbEntitySummary, readDocEntities } from '../query/kb/extract.ts'
-import { KbModelRole, ResolvedModel, kbModelOverrideCounts, kbModelsOnKbDelete, readKbModelSettings, touchKbEntitiesAt, writeKbModelSettings } from '../query/kb/model-config.ts'
+import { kbModelOverrideCounts, kbModelsOnKbDelete, readKbModelSettings, touchKbEntitiesAt, writeKbModelSettings } from '../query/kb/model-config.ts'
+import type { KbModelRole, ResolvedModel } from '../query/kb/model-config.ts'
 import { SUGGEST_POOL_MAX, rankLinkCandidates } from '../query/kb/suggest.ts'
 import { createKb as createKbRow, deleteKb as deleteKbRow, listKbs, listNotes, renameKb as renameKbRow } from '../query/notes.ts'
 import { loadRetrievalConfig } from '../query/retrieval/config.ts'
-import { EmbedFn } from '../query/retrieval/embedding.ts'
-import { FusedKbHit, fuseKbHits } from '../query/retrieval/kb-channel.ts'
-import { KbDeleteAction, KbFileAddResult, KbFileChunkPage, KbFileListSnapshot, KbFileMutationResult, KbFileRegisterResult, KbListSnapshot, KbMutationResult, KbSearchResult, KbSummaryResult, OperationCategory, OperationStatus } from '../types.ts'
-import { KbExtractResult, KbLinkSuggestResult, KbModelConfigResult, KbModelConfigView, KbVectorBuildWireResult, KbVectorIndexView } from '../types-kb-wire.ts'
+import type { EmbedFn } from '../query/retrieval/embedding.ts'
+import { fuseKbHits } from '../query/retrieval/kb-channel.ts'
+import type { FusedKbHit } from '../query/retrieval/kb-channel.ts'
+import type { KbDeleteAction, KbFileAddResult, KbFileChunkPage, KbFileListSnapshot, KbFileMutationResult, KbFileRegisterResult, KbListSnapshot, KbMutationResult, KbSearchResult, KbSummaryResult, OperationCategory, OperationStatus } from '../types.ts'
+import type { KbExtractResult, KbLinkSuggestResult, KbModelConfigResult, KbModelConfigView, KbVectorBuildWireResult, KbVectorIndexView } from '../types-kb-wire.ts'
 import { Context } from '@deepseek-ai/cordis'
 import { BlockAssembler, GenerateOptions, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { PrivacyGateFn } from '../gateway-privacy.ts'

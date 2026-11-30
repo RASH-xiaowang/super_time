@@ -15,7 +15,6 @@ import {
   datTierOf,
   datTierRank,
   decodeDatPayload,
-  findDatFiles,
   isThumbTier,
   msgTableName,
   renderWxgfTranscode,
@@ -24,6 +23,7 @@ import {
   type DecodeDatPayload,
   type ImageResourceHint,
 } from './media-image.ts'
+import { lookupDatFiles } from './media-dat-index.ts'
 import { resolveTalkerUsername } from './message-identity.ts'
 import { transcodeWxgfAsync, type WxgfTranscoderAsync } from './wxam-image.ts'
 
@@ -183,7 +183,9 @@ export async function decodeImageDataUrlAsync(
   const hasHevc = md5 ? await pathExists(join(decodedDir, canonical, md5 + '.hevc')) : false
   if (wechatBaseDir && md5) {
     const attach = join(wechatBaseDir, 'msg', 'attach', msgTableName(canonical).replace(/^Msg_/, ''))
-    const dats = findDatFiles(attach, md5)
+    // 走进程内索引（md5 → 路径）；索引不可用时内部自动回落 `findDatFiles`，
+    // 所以这里的结果集合与原实现完全一致（见 `media-dat-index.ts` 的等价性说明）。
+    const dats = await lookupDatFiles(attach, md5)
     if (dats.length > 0) {
       const aesBytes = normalizeAesKey(aesKey)
       const ordered = [...dats].sort((a, b) => datTierRank(a) - datTierRank(b))

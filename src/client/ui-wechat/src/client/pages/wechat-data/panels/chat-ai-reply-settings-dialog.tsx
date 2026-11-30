@@ -125,7 +125,7 @@ async function persistWebhook(input: WebhookPersistInput): Promise<WebhookPersis
   }
   const saver = input.onSaveWebhook !== undefined
     ? (webhookUrl: string) => input.onSaveWebhook!({ ...scope, webhookUrl })
-    : runtimeCapabilities().isDesktop === true
+    : (runtimeCapabilities().isDesktop === true || runtimeCapabilities().desktopEquivalent === true)
       ? (webhookUrl: string) => apiSaveChatAiReplyDefaultWebhook({ ...scope, webhookUrl })
       : undefined
   if (saver === undefined) {
@@ -183,7 +183,8 @@ function useChatAiReplyWebhookConfig(input: ChatAiReplyWebhookConfigInput): {
   const canConfigure = input.chatUsername.trim() !== ''
     && (input.onLoadWebhook !== undefined
       || input.onSaveWebhook !== undefined
-      || runtimeCapabilities().isDesktop === true)
+      || runtimeCapabilities().isDesktop === true
+      || runtimeCapabilities().desktopEquivalent === true)
 
   // 托管实例清单只在弹窗打开时拉一次：关闭态不该为了一个下拉去打 IPC。
   useEffect(() => {
@@ -225,7 +226,7 @@ function useChatAiReplyWebhookConfig(input: ChatAiReplyWebhookConfigInput): {
     }
     const loader = input.onLoadWebhook !== undefined
       ? () => input.onLoadWebhook!(scope)
-      : runtimeCapabilities().isDesktop === true
+      : (runtimeCapabilities().isDesktop === true || runtimeCapabilities().desktopEquivalent === true)
         ? () => apiGetChatAiReplyDefaultWebhook(scope)
         : undefined
     if (loader === undefined) {

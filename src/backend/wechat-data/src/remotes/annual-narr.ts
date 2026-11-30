@@ -19,7 +19,8 @@
  * @module remotes/annual-narr
  */
 import { collectAnnualSegments } from '../query/annual-segments.ts'
-import { StreamControl, throwIfCancelled } from '../query/zip.ts'
+import { throwIfCancelled } from '../query/zip.ts'
+import type { StreamControl } from '../query/zip.ts'
 import type { ManagedStreamControl } from '../gateway-jobs.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PrivacyGateFn } from '../gateway-privacy.ts'

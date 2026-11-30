@@ -94,6 +94,8 @@ describe('回复工具的就绪状态跟着本机配置走', () => {
     const search = snapshot.items.find((item) => item.callName === 'search_web')
     expect(weather?.status).toBe('needs-config')
     expect(weather?.statusNote ?? '').toContain('天气')
+    expect(snapshot.items.find((item) => item.callName === 'hotboard')?.status).toBe('needs-config')
+    expect(snapshot.items.find((item) => item.callName === 'holiday')?.status).toBe('needs-config')
     expect(search?.status).toBe('needs-config')
     expect(search?.statusNote ?? '').toContain('搜索')
   })
@@ -110,6 +112,8 @@ describe('回复工具的就绪状态跟着本机配置走', () => {
     expect(search?.statusNote ?? '').toContain('Key')
     const weather = snapshot.items.find((item) => item.callName === 'weather')
     expect(weather?.status).toBe('ready')
+    expect(snapshot.items.find((item) => item.callName === 'hotboard')?.status).toBe('ready')
+    expect(snapshot.items.find((item) => item.callName === 'holiday')?.status).toBe('ready')
     for (const name of ['current_datetime', 'resolve_date', 'calculate', 'convert_units', 'read_public_url']) {
       expect(snapshot.items.find((item) => item.callName === name)?.status).toBe('ready')
     }
