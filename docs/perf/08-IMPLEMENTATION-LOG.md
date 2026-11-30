@@ -129,9 +129,16 @@
 - **隔离实测**：`overview` 98.3→96.4ms；`insights` 369.9→361.6ms（**+2%**）。明确不宣称更大收益：moments 段仍以字符串扫描为主（44–47ms）。
 
 ### N · file-names 整树扫描的跨启动落盘缓存（第九轮，Lead）
-- **为什么换目标**：第七轮的磁盘缓存因 `fileSig` 含 SQLite change counter（启动 WAL checkpoint 会自增）在真实启动中必然 miss。本轮选**签名不依赖 SQLite** 的目标：`getStorageStats` 里 `msg/file` 名称树的逐文件 stat（上万个文件）。
-- **可命中原理**：该签名 = `msg/file` 各月份目录 mtime/size，启动 checkpoint 只改库文件、不碰这棵树 ⇒ 数据没新增文件时连续启动签名稳定。
-- **实现**：`loadFileNamesBySize` 加一层 `sig-disk-cache`（`<数据根>/cache/file-names.v1.json`，原子写/损坏退化/签名逐字比对；进程内 10s TTL 与磁盘层互不放大陈旧窗口）+ 源码级接线守卫。
+- **为什么换目标**：第七轮的磁盘缓存因 `fileSig` 含 mtime 在真实启动中必然 miss（见下方勘误）。本轮选**签名不依赖易变量**的目标：`getStorageStats` 里 `msg/file` 名称树的逐文件 stat（上万个文件）。
+- **可命中原理**：该签名 = `msg/file` 各月份目录 mtime/size，启动只改库文件、不碰这棵树 ⇒ 数据没新增文件时连续启动签名稳定。
+- **实现**：`loadFileNamesBySize` 加一层 `sig-disk-cache`（`<数据根>/cache/file-names.v2.json`，原子写/损坏退化/签名逐字比对；进程内 10s TTL 与磁盘层互不放大陈旧窗口）+ 源码级接线守卫。
+
+> **勘误（2026-11-30 实测）**：本节原文写「启动 WAL checkpoint 会自增 change counter」，**该说法不成立**。
+> 对 7 个库执行 `PRAGMA wal_checkpoint(TRUNCATE)` 后 change counter **全部不变**（`checkpointed: 0`）。
+> 让签名失效的是 **mtime** —— checkpoint 把 WAL 合并回主库会重写文件（mtime 变），
+> 而 change counter 只在事务提交写主库头时递增。
+> 另：`file-names` 缓存已升版到 **v2**（原 v1 用 `size` 作键会互相覆盖，本机 10,524 个文件里 59.2% 受影响）。
+> 复跑脚本：`.tmp/perf/verify-checkpoint-sig.mjs`。
 - **实测**（harness 2 样本、同一数据根、`SUPERTIME_STORAGE_TRACE=1`）：sample1 file-names 段 108→311ms（**203ms**，n=2844）；sample2 108→109ms（**~1ms**，n=2844）⇒ **首个真实命中的跨启动缓存，重复启动省 ~200ms**（getStorageStats 约 −40%）。
 - 剩余大头：large-files 段 91ms（100 条大文件逐条 `resolveFileTitle`，冷 OS 缓存）。
 

@@ -118,7 +118,9 @@
 | 第二次启动、签名命中（隔离、无写入） | **<1ms** | **83ms（4.5×）** |
 | 真实应用连续两次启动（有同步写入） | 345ms（miss） | 448ms（miss） |
 
-**负结果证据**：`fileSig` 含 mtimeNs+size+SQLite change counter+WAL，而应用启动的 WAL checkpoint 会自增 change counter ⇒ 每次启动签名都变，磁盘缓存必然 miss；miss 成本仅一次 fs 读（≈1–2ms）。要稳定命中需换「内容稳定」版本键（如 sync-state 指纹）并验证失效语义，本轮不做。
+**负结果证据**：`fileSig` 含 mtimeNs+size+SQLite change counter+WAL，而其**中的 mtime 在文件被重写时必变** ⇒ 每次启动若库被同步重写，签名就变，磁盘缓存必然 miss；miss 成本仅一次 fs 读（≈1–2ms）。要稳定命中需换「内容稳定」版本键（如 sync-state 指纹）并验证失效语义。
+
+> **勘误 + 后续（2026-11-30）**：本节原文称「应用启动的 WAL checkpoint 会自增 change counter」，**该说法实测不成立** —— 对 7 个库执行 `PRAGMA wal_checkpoint(TRUNCATE)` 后 counter 全部不变（`checkpointed: 0`）。让签名失效的是 **mtime**（checkpoint 合并 WAL 会重写文件）。当时据此判「本轮不做」的**稳定性问题，已在 2026-11-30 的性能专项中解决**：`meta.ts` 新增 `stableFileSigOf`（去掉 mtime，只留 size + change counter + walSize），`overview` 进一步按依赖来源拆成 `overview-stable.v1.json` / `overview-volatile.v1.json` 两份缓存（实测 171.5 → 81.4ms，−53%）。复跑脚本：`.tmp/perf/verify-checkpoint-sig.mjs`。
 
 ## 4.9 insights 分片扫描的页缓存实验 + 微优化（第八轮）
 
