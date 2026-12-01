@@ -12,8 +12,8 @@ GitHub Pages 直接发布本目录（见 `.github/workflows/pages.yml`，会先 
 
 当前页面口径（更新时请再核对一次公开 Release）：
 
-- 公开可下载版本：**1.4.2**（`Super-Time-Setup-1.4.2.exe`，发布于 2026-11-27）
-- 本机产品版本：**1.4.3**（尚未作为 GitHub Release 发布，下载入口仍指向 1.4.2）
+- 公开可下载版本：**1.4.3**（`Super-Time-Setup-1.4.3.exe`，发布于 2026-12-01）
+- 本机产品版本：**1.4.3**（与当前公开 Release 一致）
 
 ## 使用场景数据
 
