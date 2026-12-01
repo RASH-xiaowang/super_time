@@ -362,9 +362,7 @@ async function runBuildVectorIndex(
     const done = new Set<number>()
     // reset 时不能把旧行当成「已有向量」：它们马上要被删掉，全库都要重算。
     if (!reset) {
-      // 同样用游标：`.all()` 会先把整张 vectors 表物化成数组，而这里只是要建一个 Set
-      // （20 万行时那是几十 MB 的多余副本）。注意本函数体内**不得再出现 `.all()`**，
-      // 由 `vector-build-read.spec.ts` 的源码守卫钉住。
+      // 游标迭代替代 .all()，避免全量物化带来的内存峰值 (N8/W10)
       for (const row of db.prepare('SELECT fts_rowid FROM vectors').iterate() as Iterable<{ fts_rowid: number }>) {
         done.add(Number(row.fts_rowid))
       }

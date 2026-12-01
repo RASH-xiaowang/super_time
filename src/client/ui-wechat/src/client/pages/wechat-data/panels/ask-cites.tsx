@@ -37,8 +37,8 @@ function CiteFacts({ c, index }: { c: CiteItem; index: number }): React.JSX.Elem
   return (
     <>
       <span className={css.citeIdx}>[{index}]</span>
-      <IdentityName className={css.citeName} name={c.name} username={c.username ?? ''} size={18}>
-        {identityLabel(c)}
+      <IdentityName className={css.citeName} name={c.name || c.username} username={c.username ?? ''} size={18}>
+        {c.name && c.name !== c.username ? c.name : identityLabel(c)}
       </IdentityName>
       <span className={css.citeTime}>{c.time}</span>
       <span className={css.citeSnippet}>{c.snippet}</span>

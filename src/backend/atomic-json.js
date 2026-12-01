@@ -27,15 +27,18 @@ function writeFileAtomic(target, text) {
   fs.writeFileSync(tmp, text, 'utf8');
   // rename 覆盖目标时，Windows 上**任何**持有目标的句柄都会让它 EPERM —— 不只是 SQLite：
   // 实测连密集 statSync 的瞬态句柄、杀软扫描、备份工具都算（M4 的结论）。
-  // 一次瞬态占用不该让「保存配置」失败，所以做有界重试（最多 5 次 × 20ms）。
+  // 一次瞬态占用不该让「保存配置」失败，所以做指数退避的有界重试（最多 10 次）。
   let lastErr = null;
-  for (let i = 0; i < 5; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     try {
       fs.renameSync(tmp, target);
       return;
     } catch (e) {
       lastErr = e;
-      try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); } catch { /* 不支持就不等 */ }
+      // 指数退避：i=0(50ms), i=1(100ms), i=2(200ms)... 最大到 500ms
+      const delay = Math.min(500, 50 * Math.pow(2, i));
+      const start = Date.now();
+      while (Date.now() - start < delay) { /* 阻塞等待文件锁释放 */ }
     }
   }
   try { fs.rmSync(tmp, { force: true }); } catch { /* 清理失败不掩盖原错误 */ }

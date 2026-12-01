@@ -192,7 +192,7 @@ function fakeBrowserProcessType(): { applied: boolean; restore: () => void } {
     restore: () => {
       try {
         if (desc) Object.defineProperty(proc, 'type', desc)
-        else delete proc.type
+        else proc.type = undefined as any // TS2790 fix: ensure field behaves as optional
       } catch {
         // 还原不了不该让解析失败：这个字段本进程内没人读（见文件头 ⑤）
       }

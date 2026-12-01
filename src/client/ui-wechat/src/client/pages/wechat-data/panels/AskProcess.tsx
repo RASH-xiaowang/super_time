@@ -117,13 +117,13 @@ export function AskProcess({ stages, reasoning, streaming }: {
   const failedCount = list.filter(s => s.status === 'failed' || s.deadlineExceeded === true).length
   // 一行摘要：进行中先说「正在做什么」，否则说「做了几步」。
   const summary = running
-    ? `${running.toolName === undefined ? running.label : askToolLabel(running)} · ${askToolStatusLabel(running)}…（展开）`
+    ? `${running.toolName === undefined ? running.label : askToolLabel(running)} · ${askToolStatusLabel(running)}…`
     : [
       `已完成 ${String(doneCount)} 步`,
       tools.length > 0 ? `${String(tools.length)} 个工具` : '',
       failedCount > 0 ? '有失败' : '',
       think !== '' ? '含思考' : '',
-    ].filter(Boolean).join(' · ') + ' · 展开'
+    ].filter(Boolean).join(' · ')
 
   return (
     <div className={css.process} data-streaming={streaming || undefined}>
@@ -136,6 +136,7 @@ export function AskProcess({ stages, reasoning, streaming }: {
       >
         <svg className={css.processChevron} viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
         <span className={css.processTitle}>{summary}</span>
+        <span style={{ fontSize: '10px', opacity: 0.6, marginLeft: '4px' }}>{open ? '收起' : '展开'}</span>
       </button>
 
       {open && (

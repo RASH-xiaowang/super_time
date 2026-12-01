@@ -36,6 +36,8 @@ export async function withDeadline<T>(
     ])
   } finally {
     if (timer !== undefined) clearTimeout(timer)
+    // 确保在超时后清理可能的 pending 工作
+    work.catch(() => undefined)
   }
 }
 

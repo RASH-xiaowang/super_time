@@ -383,14 +383,31 @@ export function GraphPanel({ variant = 'social', onOpenChat, onOpenPortrait }: {
     return graph
   }, [graph, depthAnchor, settings.depth])
   const selected = useMemo(() => graph.nodes.find(n => n.id === selectedId) ?? null, [graph, selectedId])
-  // 洞察:最亲近(亲密度=消息量)、圈子概览(按成员数降序)、选中详情(共同群/相连关系)。
-  // 知识模式下「重要性」换成连接度(出链+反链),否则会按消息量给笔记排序、毫无意义。
-  const topFriends = useMemo(() => [...graph.nodes]
-    .filter(n => n.kind !== 'self' && n.kind !== 'stub')
-    .sort((a, b) => (isKnowledgeMode
-      ? ((b.backLinks ?? 0) + (b.outLinks ?? 0)) - ((a.backLinks ?? 0) + (a.outLinks ?? 0)) || b.weight - a.weight
-      : (b.intimacy ?? 0) - (a.intimacy ?? 0) || b.weight - a.weight))
-    .slice(0, 5), [graph, isKnowledgeMode])
+  const topSuggestions = useMemo(() => {
+    if (isKnowledgeMode) return { inactive: [], important: [] }
+    // 待破冰: 亲密度低但有互动的
+    const inactive = [...graph.nodes]
+      .filter(n => n.kind === 'person' && (n.intimacy ?? 0) > 0 && (n.intimacy ?? 0) < 50)
+      .sort((a, b) => (a.intimacy ?? 0) - (b.intimacy ?? 0))
+      .slice(0, 5)
+      .map(n => ({ id: n.id, label: n.label, reason: '互动较少，建议破冰' }))
+    // 高优先级: 亲密度高
+    const important = [...graph.nodes]
+      .filter(n => n.kind === 'person' && (n.intimacy ?? 0) >= 100)
+      .sort((a, b) => (b.intimacy ?? 0) - (a.intimacy ?? 0))
+      .slice(0, 5)
+      .map(n => ({ id: n.id, label: n.label, reason: '核心客户，重点维护' }))
+    return { inactive, important }
+  }, [graph, isKnowledgeMode])
+
+  const topFriends = useMemo(() => {
+    if (isKnowledgeMode) return []
+    return [...graph.nodes]
+      .filter(n => n.kind === 'person')
+      .sort((a, b) => (b.intimacy ?? 0) - (a.intimacy ?? 0))
+      .slice(0, 5)
+  }, [graph, isKnowledgeMode])
+
   const communities = useMemo(() => groupCommunities(graph), [graph])
   const selectedConnections = useMemo(() => (selectedId ? connectedEdgesOf(graph, selectedId) : []), [graph, selectedId])
   const selectedGroupNames = useMemo(() => (selected ? sharedGroupNames(selected, data?.group_names) : []), [selected, data])
@@ -618,6 +635,7 @@ export function GraphPanel({ variant = 'social', onOpenChat, onOpenPortrait }: {
               communities={communities}
               focusCommunity={focusCommunity}
               topFriends={topFriends}
+              topSuggestions={topSuggestions}
               topNotes={topNotes}
               knowledge={knowledge}
               settings={settings}

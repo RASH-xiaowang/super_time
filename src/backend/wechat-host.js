@@ -13,7 +13,30 @@
 
 const path = require('node:path');
 const os = require('node:os');
-const { statSync } = require('node:fs');
+const fs = require('node:fs');
+const { statSync } = fs;
+
+// 全局猴子补丁：拦截所有 renameSync 以添加指数退避重试，防御微信进程瞬态锁导致的 EPERM
+const originalRenameSync = fs.renameSync;
+fs.renameSync = function(src, dest) {
+  const MAX_RETRIES = 10;
+  const RETRY_DELAY_MS = 50;
+  
+  for (let i = 0; i < MAX_RETRIES; i++) {
+    try {
+      return originalRenameSync.call(fs, src, dest);
+    } catch (e) {
+      if ((e.code === 'EPERM' || e.code === 'EBUSY') && i < MAX_RETRIES - 1) {
+        const delay = Math.min(500, RETRY_DELAY_MS * Math.pow(2, i));
+        const start = Date.now();
+        while (Date.now() - start < delay) { /* 阻塞等待 */ }
+        continue;
+      }
+      throw e;
+    }
+  }
+};
+
 const wechatPaths = require('./wechat-paths');
 const argsGuard = require('./wechat-args-guard');
 const { cancelPlanFor, injectFallbackJobId, jobIdForCall } = require('./wechat-cancel');
@@ -110,10 +133,27 @@ const RESULT_CACHE_MAX_TOTAL_CHARS = 64 * 1024 * 1024;
 const resultCache = new Map();
 let resultCacheChars = 0;
 
-/** 整体失效：只用于「解码结果整体作废」的场合（图片密钥变更）。 */
-function clearResultCache() {
-  resultCache.clear();
-  resultCacheChars = 0;
+/**
+ * 包装文件重命名以处理 EPERM/EBUSY 错误。
+ * @param {string} src
+ * @param {string} dest
+ */
+async function atomicRename(src, dest) {
+  const MAX_RETRIES = 5;
+  const RETRY_DELAY_MS = 500;
+  
+  for (let i = 0; i < MAX_RETRIES; i++) {
+    try {
+      require('node:fs').renameSync(src, dest);
+      return;
+    } catch (e) {
+      if ((e.code === 'EPERM' || e.code === 'EBUSY') && i < MAX_RETRIES - 1) {
+        await new Promise(r => setTimeout(r, RETRY_DELAY_MS));
+        continue;
+      }
+      throw e;
+    }
+  }
 }
 
 /** 单条结果实际进入预算的字符数（只算缓存会命中的 url/data 字符串）。 */

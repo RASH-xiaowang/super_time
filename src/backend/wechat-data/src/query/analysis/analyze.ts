@@ -30,6 +30,7 @@ import type {
   MessageAnalysisScope,
   ReplyTrace,
 } from '../../types-analysis.ts'
+import { yieldToLoop } from '../search-build.ts'
 
 /** 上下文条数：与推荐回复对齐，20 条足够判断一轮对话。 */
 export const ANALYSIS_CONTEXT_LIMIT = 20
@@ -180,10 +181,12 @@ export async function analyzeMessage(
     }
   }
 
-  const lines = window.messages.map((m) => {
+  const lines = []
+  for (const m of window.messages) {
     const time = Number(m.createTime) > 0 ? '[' + fmtDateTimeSec(Number(m.createTime)) + ']' : ''
-    return (time === '' ? '' : time + ' ') + analyzeSpeakerLabel(talker, m) + '：' + messageText(m)
-  })
+    lines.push((time === '' ? '' : time + ' ') + analyzeSpeakerLabel(talker, m) + '：' + messageText(m))
+    if (lines.length % 5 === 0) await yieldToLoop()
+  }
   // 群聊：结构化 @ 列表点名了我没有，只看 atUsers（不猜正文里的 @昵称）。
   const mentionsMe = Array.isArray(targetMessage.atUsers)
     && targetMessage.atUsers.some((user) => String(user?.username ?? '') === self)

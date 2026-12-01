@@ -122,6 +122,7 @@ export interface GraphRailProps {
   focusCommunity: number | null
   /** 最亲近 / 最关联 Top 榜。 */
   topFriends: readonly GNode[]
+  topSuggestions: { inactive: { id: string, label: string, reason: string }[], important: { id: string, label: string, reason: string }[] }
   /** 知识图谱的 Top 笔记。 */
   topNotes: ReadonlyArray<{ id: number, title: string, excerpt?: string, sourceKind?: string, backLinks: number, outLinks: number }>
   /** 知识图谱摘要（null = 不可用）。 */
@@ -187,7 +188,7 @@ const KNOWLEDGE_KINDS = new Set(['note', 'stub', 'file', 'section', 'entity'])
 export function GraphRail(p: GraphRailProps): React.JSX.Element {
   const {
     isKnowledgeMode, selfUsername = '', selected, detailRequest, selAvatar, selectedGroupNames, selectedClass, selectedConnections,
-    communities, focusCommunity, topFriends, topNotes, knowledge, settings, isDefaultSettings, pinned,
+    communities, focusCommunity, topFriends, topSuggestions, topNotes, knowledge, settings, isDefaultSettings, pinned,
     patch, setMode, selectNode, clearSelection, focusNode, togglePin, setFocusCommunity, setHoverCommunity,
     openNoteEditor, removeNote, newNote, relayout, clearPinned, restoreDefaults, runAnimation, onOpenChat, onOpenPortrait, selectedEdge, onSelectEdge, onClose,
     graph, groupNames,
@@ -199,15 +200,8 @@ export function GraphRail(p: GraphRailProps): React.JSX.Element {
     return groupNames?.[id] ?? id
   }
 
-  /**
-   * 侧栏视图（2026-10-18 用户反馈）：参数是参数、节点详情是详情，不再把详情塞进
-   * 「图谱参数」列表里。选中节点时自动切到详情页；点「图谱参数」页签可随时回去调参。
-   */
-  const [view, setView] = useState<'params' | 'detail'>(selected ? 'detail' : 'params')
-  useEffect(() => { setView(selected ? 'detail' : 'params') }, [selected?.id])
-  useEffect(() => {
-    if (detailRequest > 0) setView('detail')
-  }, [detailRequest])
+  const [view, setView] = useState<'params' | 'detail'>('params')
+  const [suggestionMode, setSuggestionMode] = useState<'inactive' | 'important'>('inactive')
 
   return (
     <aside className={css.rail} aria-label="图谱参数">
@@ -216,7 +210,7 @@ export function GraphRail(p: GraphRailProps): React.JSX.Element {
         <button type="button" className={css.railClose} onClick={onClose} aria-label="收起参数面板">✕</button>
       </div>
 
-      {/* 视图页签：参数与「选中节点详情」是两件事，不再混在同一个列表里 */}
+      {/* 视图页签 */}
       <div className={css.seg} role="tablist" aria-label="图谱侧栏视图">
         <button type="button" role="tab" aria-selected={view === 'params'} className={css.segBtn} data-on={view === 'params' || undefined} onClick={() => { setView('params') }}>图谱参数</button>
         <button type="button" role="tab" aria-selected={view === 'detail'} className={css.segBtn} data-on={view === 'detail' || undefined} disabled={!selected} onClick={() => { if (selected) setView('detail') }}>节点详情{selected ? '' : ' · 未选中'}</button>
@@ -254,6 +248,22 @@ export function GraphRail(p: GraphRailProps): React.JSX.Element {
         )
       ) : (
         <>
+          {/* 社交价值雷达 */}
+          <div className={css.railSection}>
+            <div className={css.railTitle}>
+              社交雷达 · 经营洞察
+              <div className={css.seg} style={{ marginTop: '8px' }}>
+                <button type="button" className={css.segBtn} data-on={suggestionMode === 'inactive' || undefined} onClick={() => setSuggestionMode('inactive')}>待破冰</button>
+                <button type="button" className={css.segBtn} data-on={suggestionMode === 'important' || undefined} onClick={() => setSuggestionMode('important')}>高优先级</button>
+              </div>
+            </div>
+            {(suggestionMode === 'inactive' ? topSuggestions.inactive : topSuggestions.important).map(s => (
+              <button key={s.id} type="button" className={css.rank} onClick={() => onOpenChat?.(s.id)}>
+                 <span className={css.rankName}>{s.label}</span>
+                 <span className={css.rankW} style={{ fontSize: '10px' }}>{s.reason}</span>
+              </button>
+            ))}
+          </div>
           {/* 最亲近 Top5（统计计数在页头统计条已有一份，这里不再重复一遍） */}
           <div className={css.railSection}>
             <div className={css.railTitle}>{isKnowledgeMode ? '最关联 · 连接度' : '最亲近 · 消息量'}</div>

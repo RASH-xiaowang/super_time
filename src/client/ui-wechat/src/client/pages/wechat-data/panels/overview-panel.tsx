@@ -40,6 +40,7 @@ import { useExportTask, type ExportTask } from './export-task.ts'
 import { useOverviewReportExport, type OverviewReportExport } from './use-overview-report-export.ts'
 import { RegionBoard } from './RegionBoard.tsx'
 import { CardCanvas } from './card-canvas.tsx'
+import { CockpitSection } from './CockpitSection.tsx'
 import { CACHE_BASE, CACHE_INSIGHTS, CACHE_LEDGER, CACHE_STOR, CACHE_TIME, SkeletonOverview, readCache, writeCache } from './overview-parts.tsx'
 import {
   AssetsOverviewSection,
@@ -264,6 +265,7 @@ function renderOverviewContent({ data, ins, ledger, stor, operations, extras, la
           <>
             {/* KPI 是「一眼看的四个数」，不参与拖拽排版；它本来就是横条形态。 */}
             <KpiSection data={data} ins={ins} onGo={go} />
+            <CockpitSection onGo={go} />
 
             {/* 卡片区：**等宽瀑布流画布**（2026-11-19，与「年度报告」同一套）。
                 改前是 Bootstrap 栅格 `row g-2` + `col-12 col-xl-*`：每行必须等高、

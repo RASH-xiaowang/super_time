@@ -466,21 +466,23 @@ export function useWechatDataUpdated(
       }, debounceMs)
     }
     scheduleRef.current = schedule
-    const on = (): void => {
-      if (!activeRef.current) {
-        dirtyRef.current = true
-        return
-      }
-      // 高频同步事件合并为一次刷新，避免连续重载导致界面卡顿。
-      // 合并窗可调（2026-10-13）：后端推送已自带限频；会话列表这类「第一眼就要变」
-      // 的界面把窗归零，直接刷新。
+    const on = (event: Event): void => {
+      // 合并窗可调：后端推送已自带限频，会话列表这类第一眼就要变，直接合并到 schedule
       schedule()
     }
-    window.addEventListener(eventName, on)
+    window.addEventListener(eventName as keyof WindowEventMap, on as EventListener)
+    // 绑定新增的 IPC 实时事件
+    const ipc = (window as any).ipcRenderer
+    if (ipc) {
+      ipc.on('wechat-data-notify', on)
+    }
     return () => {
       if (timer !== undefined) window.clearTimeout(timer)
       if (scheduleRef.current === schedule) scheduleRef.current = null
-      window.removeEventListener(eventName, on)
+      window.removeEventListener(eventName as keyof WindowEventMap, on as EventListener)
+      if (ipc) {
+        ipc.removeListener('wechat-data-notify', on)
+      }
     }
   }, [eventName, debounceMs])
 

@@ -50,6 +50,7 @@ import { useState } from 'react'
 import { ChatAnalysisPanel, type AnalysisSpeaker } from './ChatAnalysisPanel.tsx'
 import { ReplySuggest, type ReplyTarget } from './ReplySuggest.tsx'
 import { ChatRightDetail } from './chat-right-detail.tsx'
+import { BusinessActionPanel } from './BusinessActionPanel.tsx' // 新增导入
 import type { InlineAnalysisEntry } from './use-inline-analysis.ts'
 import type { ReplyTrace, WechatMessage } from '@deepseek-ai/dsh-wechat-data/types'
 import shell from './session-ask.module.css'
@@ -200,6 +201,7 @@ export function ChatRightPanel(props: ChatRightPanelProps): React.JSX.Element {
             />
           </section>
         )}
+        {analysisMessage && <BusinessActionPanel message={analysisMessage} />}
       </div>
 
       {/* 详情屏：同样保活，只在第一次打开时挂载（`hidden` 需要元素存在）。 */}

@@ -778,7 +778,7 @@ function createSynthesizer(input: SynthesizerInput): AnswerSynthesizeFn {
     const answer = await gatedChat(
       system,
       prompt,
-      4096,
+      8192,
       deps.emitDelta,
       text => onReasoning(text, { phase: 'synthesis', mode: 'snapshot' }),
       prepared.blocks,

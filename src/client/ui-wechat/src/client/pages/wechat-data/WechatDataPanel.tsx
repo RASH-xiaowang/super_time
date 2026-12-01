@@ -629,9 +629,14 @@ function DataPanelSidebar({
                     }}
                     title={item.label}
                   >
-                    <svg className={css.navIcon} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <g dangerouslySetInnerHTML={{ __html: item.icon }} />
-                    </svg>
+                    {(() => {
+                      const isFilled = item.icon.startsWith('<g')
+                      return (
+                        <svg className={css.navIcon} viewBox="0 0 24 24" width="17" height="17" fill={isFilled ? "currentColor" : "none"} stroke={isFilled ? "none" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <g dangerouslySetInnerHTML={{ __html: item.icon }} />
+                        </svg>
+                      )
+                    })()}
                     <span className={css.navLabel}>{item.label}</span>
                   </button>
                 ))}

@@ -59,3 +59,26 @@
   font-size: 10.5px;
   overflow-wrap: anywhere;
 }
+
+.actionBtn {
+  display: block;
+  width: calc(100% - 32px);
+  margin: 0 16px;
+  padding: 8px 0;
+  border-radius: 6px;
+  background: var(--nm-bg-2);
+  border: 1px solid var(--nm-border);
+  color: var(--nm-text-1);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.actionBtn:hover {
+  background: var(--nm-bg-3);
+}
+
+.actionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

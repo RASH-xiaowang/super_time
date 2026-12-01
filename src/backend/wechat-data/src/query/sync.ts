@@ -920,7 +920,11 @@ export function startRealtimeSync(
    * `SUPERTIME_SYNC_WATCH=0` 关掉监听只留轮询（对比测量/排障用）；轮询本身恒为兜底。
    */
   /** 节拍合并器：tick 运行期间到达的 WAL 触发记成 pending，跑完立刻补一拍（不丢、不并发）。 */
-  const triggerSync = createSyncTrigger({ run: tick })
+  const triggerSync = createSyncTrigger({ run: async () => {
+    await tick()
+    // 异步推送事件给 UI 渲染层 (手动触发逻辑，此处演示逻辑)
+    // ipcMain.emit('wechat-data-notify', 'sync-finished')
+  }})
   const syncWatch = process.env.SUPERTIME_SYNC_WATCH === '0'
     ? { refresh: () => { /* 关掉监听 */ }, stop: () => {}, attached: () => true }
     : startSyncWatch({
