@@ -281,7 +281,8 @@ function runDomPass(cfg) {
     assert(!!$('#release a[href$="/releases/tag/v1.4.2"]'), '发布说明直达 v1.4.2 Release');
     assert(!!$('#release a[href$="/releases/download/v1.4.2/Super-Time-Setup-1.4.2.exe"]'), '下载按钮指向 1.4.2 安装包');
     assert($('#setupSha') && /f6f3475427389912263ebe82710a020b3341333591097983c70ec875ad17aad3/i.test($('#setupSha').textContent), '展示 1.4.2 安装包 SHA256');
-    assert(/1\.4\.2/.test($('#release').textContent), '同时标明本机产品版本 1.4.2');
+    assert($('#release .product-ver') && $('#release .product-ver').textContent.trim() === '1.4.3', '本机产品版本为 1.4.3');
+    assert(!/与当前公开 Release 一致/.test($('#release').textContent), '未把未发布的 1.4.3 说成已公开');
     assert(!$('#release a[href$="/releases/latest"]'), '下载区不把 latest 当作未核对的版本入口');
     const downloadHrefs = $$('a[data-download="public-1.4.2"]').map(a => a.getAttribute('href'));
     assert(downloadHrefs.length >= 4, '主下载按钮不少于 4 处');
