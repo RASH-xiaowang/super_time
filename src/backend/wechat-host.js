@@ -210,6 +210,17 @@ function clearStaleResultCache() {
 }
 
 /**
+ * 图片密钥变更后的整体清空。
+ *
+ * `saveWechatConfig` 可能改了 AES/XOR 密钥，缓存里是按旧密钥解码出来的字节，
+ * 定向失效留不住这些条目。字符计数必须一起归零，否则下一次写入会按虚高的预算提前逐出。
+ */
+function clearResultCache() {
+  resultCache.clear();
+  resultCacheChars = 0;
+}
+
+/**
  * 结果缓存的键。
  *
  * `decodeSig` 是「影响解码结果的外部输入」的指纹（后端 `config.json` 的 `db_dir` 等 +
