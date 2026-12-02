@@ -1,19 +1,16 @@
-export declare const CHAT_AI_REPLY_SEGMENT_MAX_UTF16 = 25;
+export declare const CHAT_AI_REPLY_SEGMENT_MAX_UTF16 = 20;
 /**
- * 单聊的分段上限。
- *
- * 群聊里短句更像自然的接话，单聊里把一句 200 字的回复切成 7 条会被读成
- * 「同一个问题回了好几次」。单聊用更长的段，通常 2–3 条就发完。
+ * @deprecated 与 {@link CHAT_AI_REPLY_SEGMENT_MAX_UTF16} 相同，保留给旧调用。
  */
-export declare const CHAT_AI_REPLY_PRIVATE_SEGMENT_MAX_UTF16 = 80;
+export declare const CHAT_AI_REPLY_PRIVATE_SEGMENT_MAX_UTF16 = 20;
 export declare const CHAT_AI_REPLY_TEXT_MAX = 4000;
 export declare const CHAT_AI_REPLY_MAX_SEGMENTS = 50;
 /**
- * 按会话类型选分段上限。
- * @param chatUsername - 会话 `WechatSession.username`。
- * @returns 群聊用短段上限，单聊用长段上限。
+ * 按会话取分段上限。
+ * @param _chatUsername - 保留参数，群聊不再使用更短的切段长度。
+ * @returns 大约一句的字数；超过后可以在句末分成下一条。
  */
-export declare function segmentLimitForChat(chatUsername: string): number;
+export declare function segmentLimitForChat(_chatUsername: string): number;
 export interface ChatAiReplySourceRefParts {
     accountKey: string;
     chatUsername: string;

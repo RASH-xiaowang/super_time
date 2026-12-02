@@ -26,10 +26,11 @@ beforeEach(() => {
 afterEach(() => harness.dispose())
 
 const LONG_REPLY = [
-  '第一段：我已经看到你的消息了，先别着急，我会马上帮你确认具体情况。',
-  '第二段：这个问题通常需要核对订单时间和当前处理状态，我正在查看相关记录。',
-  '第三段：确认完成后我会把结果告诉你；如果还需要补充材料，我也会一次说明。',
-].join('\n\n')
+  '我已经看到你的消息了。',
+  '我会马上帮你确认情况。',
+  '确认完成后告诉你结果。',
+  '如果还要材料我会说明。',
+].join('')
 
 function enableReply(cursor = 'v2:100:1', splitReply = true): number {
   const saved = saveChatAiReplySetting(decrypted, {

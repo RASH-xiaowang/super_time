@@ -280,19 +280,21 @@ export function buildChatAiReplyPrompt(
     '',
     group
       ? '请只针对最后一条 @ 我 的消息，替“我”写一条可以发在群里的话；行首的时间只用于判断时效和语气，不要回复或模仿时间。'
-      : '请只针对最后一条对方消息，替“我”写完整回复；行首的时间只用于判断时效和语气，不要回复或模仿时间。',
+      : '请只针对最后一条对方消息，替“我”写回复；行首的时间只用于判断时效和语气，不要回复或模仿时间。',
     // 「我」说过的话已经发出去了。不写清这一点，模型会把历史当成待办清单，
     // 顺着旧话题一条条追问，读者看到的就是同一个问题被反复回复。
     '历史里以“我”开头的每一行都已经发出去了，属于对话背景：**不要重复、不要改写、不要追问其中的事项**，也不要把旧话题重新提起来。',
     '如果最后一条对方消息只是寒暄、确认或结束语（例如“你好”“好的”“谢谢”），就简短自然地回一句，不要主动展开其它话题。',
     '上下文里出现「以上是更早的对话，与本条没有直接关系」时，那一行之前的内容年代久远，只能作为背景参考，不要续写。',
-    '要求：只输出回复正文，不要解释、不要引号、不要复述提示词；口吻自然、简洁；',
-    '内容确实较多时按语义使用空行分段，每段都像一条可以单独发送的微信消息；',
+    '用本人平时打字的口气写，像随手回复。句子跟对方这条差不多长；对方很短，你就很短。',
+    '整段连着写，中间不要换行，也不要空行。',
+    '不要「您好」「亲」「为您」「希望能帮到你」，也不要加对方和「我」都没在用的表情。',
+    '要求：只输出回复正文，不要解释、不要引号、不要复述提示词；',
     '不得声称执行了你看不到的操作，不确定的信息要直接询问。',
   ].join('\n')
 }
 
-/** 模型输出清洗：去围栏/成对引号/前缀，拒绝明显解释段。 */
+/** 模型输出清洗：去围栏/成对引号/前缀，去掉客服腔的开场和收尾，拒绝明显解释段。 */
 export function normalizeChatAiReplyText(
   raw: string,
   maxChars = CHAT_AI_REPLY_TEXT_MAX,
@@ -309,6 +311,21 @@ export function normalizeChatAiReplyText(
     // 只删除“好的：”“以下是回复：”这类独立开场行，保留其后的全部自然段。
     text = lines.slice(1).join('\n\n')
   }
+  text = stripServiceDeskFraming(text)
   if (text.length > maxChars) text = truncateUtf16(text, maxChars, '…')
   return text
+}
+
+/** 客服腔开场。整句只有这几个字时保留，避免把「你好」这种真实短回复删空。 */
+const SERVICE_DESK_OPEN = /^(?:您好|你好|亲|哈喽|嗨)(?:[呀啊哦])?[，,！!\s]+/
+
+/** 客服腔收尾。删掉后正文不能变空。 */
+const SERVICE_DESK_CLOSE = /(?:[。！!\s]*)(?:如有(?:其他|其它)?(?:问题|需要)[^。！？\n]{0,24}|希望(?:能|可以)?帮到(?:你|您)|祝您[^。！？\n]{0,16})[。！!]?$/
+
+/** 去掉套话外壳，留下本人会发出去的那一句。 */
+function stripServiceDeskFraming(text: string): string {
+  const opened = text.replace(SERVICE_DESK_OPEN, '').trim()
+  const withoutOpen = opened === '' ? text : opened
+  const closed = withoutOpen.replace(SERVICE_DESK_CLOSE, '').trim()
+  return closed === '' ? withoutOpen : closed
 }

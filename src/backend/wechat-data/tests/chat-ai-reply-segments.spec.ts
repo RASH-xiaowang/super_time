@@ -32,8 +32,23 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 describe('AI 回复语义分段', () => {
-  it('短回复保持一段，长回复优先按句意拆分且每段不超过上限', () => {
+  it('不到一句的长度保持一条，超过大约 20 字就在句末分开', () => {
+    expect(CHAT_AI_REPLY_SEGMENT_MAX_UTF16).toBe(20)
     expect(splitChatAiReplyText('收到，我马上处理。')).toEqual(['收到，我马上处理'])
+    expect(splitChatAiReplyText('明天下午可以。我到了给你发消息。')).toEqual([
+      '明天下午可以。我到了给你发消息',
+    ])
+    expect(splitChatAiReplyText('累了就歇会儿吧，别硬撑。\n\n要不要眯一会儿，或者就发呆会儿都行')).toEqual([
+      '累了就歇会儿吧，别硬撑',
+      '要不要眯一会儿，或者就发呆会儿都行',
+    ])
+    expect(splitChatAiReplyText('回来有段时间了，家里有点事就回来了\n打算先在家待一阵')).toEqual([
+      '回来有段时间了，家里有点事就回来了',
+      '打算先在家待一阵',
+    ])
+  })
+
+  it('只有超过显式上限才按句切开，硬切不拆开 emoji 代理对', () => {
     const text = [
       '第一段先回应对方的问题。',
       '第二段补充具体时间和处理方式。',
@@ -42,33 +57,22 @@ describe('AI 回复语义分段', () => {
     const segments = splitChatAiReplyText(text, 34)
     expect(segments.length).toBeGreaterThan(1)
     expect(segments.every((segment) => segment.length <= 34)).toBe(true)
-    expect(segments.every((segment) => !segment.endsWith('\n'))).toBe(true)
-  })
-
-  it('硬切不会拆开 emoji 代理对', () => {
-    expect(CHAT_AI_REPLY_SEGMENT_MAX_UTF16).toBe(25)
-    const segments = splitChatAiReplyText('😀'.repeat(120))
-    expect(segments.length).toBeGreaterThan(1)
-    expect(segments.every((segment) => segment.length <= CHAT_AI_REPLY_SEGMENT_MAX_UTF16))
-      .toBe(true)
-    expect(segments.every((segment) =>
+    const emojiSegments = splitChatAiReplyText('😀'.repeat(120), 25)
+    expect(emojiSegments.length).toBeGreaterThan(1)
+    expect(emojiSegments.every((segment) => segment.length <= 25)).toBe(true)
+    expect(emojiSegments.every((segment) =>
       !/[\uD800-\uDBFF]$/.test(segment) && !/^[\uDC00-\uDFFF]/.test(segment))).toBe(true)
   })
 
-  it('分段结尾只保留问号和感叹号，其他句末标点自动去掉', () => {
-    const segments = splitChatAiReplyText([
-      '第一段说明时间，',
-      '第二段说明路线。',
-      '第三段询问安排？',
-      '第四段表达期待！',
-    ].join('\n\n'), 25)
-
-    expect(segments).toEqual([
-      '第一段说明时间',
-      '第二段说明路线',
-      '第三段询问安排？',
-      '第四段表达期待！',
-    ])
+  it('超过显式上限时按句切开，段尾只保留问号和感叹号', () => {
+    const segments = splitChatAiReplyText(
+      '第一段说明时间，第二段说明路线。第三段询问安排？第四段表达期待！',
+      20,
+    )
+    expect(segments.length).toBeGreaterThan(1)
+    expect(segments.every((segment) => segment.length <= 20)).toBe(true)
+    expect(segments.join('')).toContain('询问安排？')
+    expect(segments[segments.length - 1]).toMatch(/！$/)
     expect(segments.every((segment) => !/[。，、；：,.…;:]$/.test(segment))).toBe(true)
   })
 

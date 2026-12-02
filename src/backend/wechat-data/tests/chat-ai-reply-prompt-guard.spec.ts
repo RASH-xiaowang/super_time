@@ -13,7 +13,7 @@ import {
   CHAT_AI_REPLY_TIME_GAP_SECONDS,
   assembleChatAiReplyContext,
 } from '../src/query/ai-reply/context-budget.ts'
-import { buildChatAiReplyPrompt } from '../src/query/ai-reply/context.ts'
+import { buildChatAiReplyPrompt, normalizeChatAiReplyText } from '../src/query/ai-reply/context.ts'
 import type { ReplyContextEntry } from '../src/query/reply-suggest.ts'
 
 function entry(
@@ -76,6 +76,7 @@ describe('提示词约束', () => {
     expect(prompt).toContain('不要重复、不要改写、不要追问其中的事项')
     expect(prompt).toContain('只是寒暄、确认或结束语')
     expect(prompt).toContain('不要主动展开其它话题')
+    expect(prompt).toContain('像随手回复')
     // 断层标记的用法也要解释，否则模型会把标记当成一句人话。
     expect(prompt).toContain('与本条没有直接关系')
   })
@@ -84,5 +85,14 @@ describe('提示词约束', () => {
     const prompt = buildChatAiReplyPrompt(['[2026-11-18 16:00] 对方：@我 报价多少'], 0, 'group')
     expect(prompt).toContain('只有 @ 我的消息才会触发你回复')
     expect(prompt).toContain('替“我”写一条可以发在群里的话')
+  })
+})
+
+describe('客服腔清洗', () => {
+  it('去掉套话开场和收尾，单独的短回复保留', () => {
+    expect(normalizeChatAiReplyText('您好，明天下午可以。希望能帮到你。')).toBe('明天下午可以')
+    expect(normalizeChatAiReplyText('好的\n明天下午三点')).toBe('明天下午三点')
+    expect(normalizeChatAiReplyText('在的')).toBe('在的')
+    expect(normalizeChatAiReplyText('你好')).toBe('你好')
   })
 })

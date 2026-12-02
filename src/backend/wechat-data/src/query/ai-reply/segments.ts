@@ -1,32 +1,29 @@
 /**
  * AI 回复的分段规划与 sourceRef 编码。
  *
- * 模型只调用一次，返回完整回复；本模块负责把完整回复按语义切成多条可独立
- * 发送的微信消息。每段的 sourceRef 都从同一条入站消息派生，第一段沿用基础
- * sourceRef，后续段追加 `:segment:<index>`，因此仍受消息列表唯一索引保护。
+ * 模型只调用一次。换行先并成一段，避免气泡中间空一行。
+ * 一句大约 20 个字（这组聊天里一句的常见长度）；写到这个长度就可以在句末分成下一条。
+ * 短于这个长度的回复不切开。单段仍不得超过通道上限。
  */
 import { FEATHER_MESSAGE_MAX_UTF16 } from '../message-list-store-shared.ts'
 
-export const CHAT_AI_REPLY_SEGMENT_MAX_UTF16 = 25
 /**
- * 单聊的分段上限。
- *
- * 群聊里短句更像自然的接话，单聊里把一句 200 字的回复切成 7 条会被读成
- * 「同一个问题回了好几次」。单聊用更长的段，通常 2–3 条就发完。
+ * 允许分成下一条的最小长度，取这组对话里一句话的常见字数。
+ * 可见的完整句子大约 16–24 个字，平均接近 20。
  */
-export const CHAT_AI_REPLY_PRIVATE_SEGMENT_MAX_UTF16 = 80
+export const CHAT_AI_REPLY_SEGMENT_MAX_UTF16 = 20
+/** @deprecated 与 {@link CHAT_AI_REPLY_SEGMENT_MAX_UTF16} 相同，保留给旧调用。 */
+export const CHAT_AI_REPLY_PRIVATE_SEGMENT_MAX_UTF16 = 20
 export const CHAT_AI_REPLY_TEXT_MAX = 4000
 export const CHAT_AI_REPLY_MAX_SEGMENTS = 50
 
 /**
- * 按会话类型选分段上限。
- * @param chatUsername - 会话 `WechatSession.username`。
- * @returns 群聊用短段上限，单聊用长段上限。
+ * 按会话取分段上限。
+ * @param _chatUsername - 保留参数，群聊不再使用更短的切段长度。
+ * @returns 大约一句的字数；超过后可以在句末分成下一条。
  */
-export function segmentLimitForChat(chatUsername: string): number {
-  return chatUsername.endsWith('@chatroom')
-    ? CHAT_AI_REPLY_SEGMENT_MAX_UTF16
-    : CHAT_AI_REPLY_PRIVATE_SEGMENT_MAX_UTF16
+export function segmentLimitForChat(_chatUsername: string): number {
+  return CHAT_AI_REPLY_SEGMENT_MAX_UTF16
 }
 
 export interface ChatAiReplySourceRefParts {
@@ -86,14 +83,14 @@ export function chatAiReplySegmentSourceRef(baseSourceRef: string, segmentIndex:
 }
 
 /**
- * 优先按空行分段，再按句末标点、次级标点和 UTF-16 安全硬切逐级降级。
- * 每段长度不超过 cap，且不会把 emoji 的代理对拆开。
+ * 换行、空行都并成一条再发送。没超过 cap 不切开；
+ * 超过时才按句末标点切开，仍超长再硬切。不会拆开 emoji 的代理对。
  */
 export function splitChatAiReplyText(
   text: string,
   limit = CHAT_AI_REPLY_SEGMENT_MAX_UTF16,
 ): string[] {
-  const trimmed = text.trim()
+  const trimmed = joinReplyLines(text)
   if (trimmed === '') return []
   const cap = Math.min(
     FEATHER_MESSAGE_MAX_UTF16,
@@ -102,36 +99,40 @@ export function splitChatAiReplyText(
   if (trimmed.length <= cap) return nonEmptySegments([trimmed])
 
   const out: string[] = []
-  for (const paragraph of trimmed.split(/\n\s*\n/)) {
-    const value = paragraph.trim()
-    if (value === '') continue
-    if (value.length <= cap) {
-      out.push(value)
-      continue
+  let buffer = ''
+  for (const sentence of trimmed.split(/(?<=[。！？；!?;])/)) {
+    const next = sentence.trim()
+    if (next === '') continue
+    if (buffer !== '' && buffer.length + next.length > cap) {
+      out.push(buffer)
+      buffer = ''
     }
-
-    let buffer = ''
-    for (const sentence of value.split(/(?<=[。！？；!?;])/)) {
-      const next = sentence.trim()
-      if (next === '') continue
-      if (buffer !== '' && buffer.length + next.length > cap) {
+    if (next.length > cap) {
+      if (buffer !== '') {
         out.push(buffer)
         buffer = ''
       }
-      if (next.length > cap) {
-        if (buffer !== '') {
-          out.push(buffer)
-          buffer = ''
-        }
-        out.push(...hardSplit(next, cap))
-        continue
-      }
-      buffer += next
+      out.push(...hardSplit(next, cap))
+      continue
     }
-    if (buffer !== '') out.push(buffer)
+    buffer += next
   }
+  if (buffer !== '') out.push(buffer)
   const normalized = nonEmptySegments(out)
   return normalized.length > 0 ? normalized : nonEmptySegments([trimmed])
+}
+
+/** 把模型插入的换行并回同一段。上一行已有句末标点就直接接上，否则补一个逗号。 */
+function joinReplyLines(text: string): string {
+  const parts = text.trim().split(/\n+/).map((part) => part.trim()).filter((part) => part !== '')
+  if (parts.length === 0) return ''
+  let out = parts[0] ?? ''
+  for (let i = 1; i < parts.length; i += 1) {
+    const next = parts[i] ?? ''
+    if (next === '') continue
+    out += /[。！？!?…，、；：,;:]$/.test(out) ? next : '，' + next
+  }
+  return out
 }
 
 /**
