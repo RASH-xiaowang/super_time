@@ -40,6 +40,7 @@ import {
   listMessageListRules,
   saveMessageListRule,
 } from '../src/query/message-list-store.ts'
+import { aiMayConsumeInbound, inboundConsumeState } from '../src/query/inbound-consume.ts'
 import type { TaskInfoInput } from '../src/types.ts'
 import {
   configureTaskCenterFixture,
@@ -295,6 +296,27 @@ describe('任务配置 CRUD 与校验', () => {
     expect(deleteTaskInfo(decrypted, taskId).ok).toBe(true)
     expect(listTaskTriggers(decrypted).items).toEqual([])
     expect(listTaskInfos(decrypted).items).toEqual([])
+  })
+})
+
+describe('入站消费队列', () => {
+  it('关键词命中归任务，同一批里没命中的消息才交给 AI', () => {
+    seedMessages(PRIVATE_TALKER, [{ localId: 1, sortSeq: 10, createTime: 100, sender: 'wxid_lisi', text: '历史' }])
+    expect(saveTaskInfo(decrypted, taskInput()).ok).toBe(true)
+    seedMessages(PRIVATE_TALKER, [
+      { localId: 2, sortSeq: 20, createTime: 200, sender: 'wxid_lisi', text: '带 发票' },
+      { localId: 3, sortSeq: 30, createTime: 300, sender: 'wxid_lisi', text: '普通问候' },
+    ])
+    expect(aiMayConsumeInbound(decrypted, PRIVATE_TALKER, 2, 20)).toBe(false)
+    expect(scanTaskTriggers(decrypted, { selfUsername: SELF }).created).toBe(1)
+    expect(inboundConsumeState(decrypted, PRIVATE_TALKER, 2)).toBe('task')
+    expect(inboundConsumeState(decrypted, PRIVATE_TALKER, 3)).toBe('open')
+    expect(aiMayConsumeInbound(decrypted, PRIVATE_TALKER, 2, 20)).toBe(false)
+    expect(aiMayConsumeInbound(decrypted, PRIVATE_TALKER, 3, 30)).toBe(true)
+  })
+
+  it('没有已完善任务时，AI 可以直接消费', () => {
+    expect(aiMayConsumeInbound(decrypted, PRIVATE_TALKER, 2, 20)).toBe(true)
   })
 })
 

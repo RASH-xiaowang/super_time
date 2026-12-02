@@ -217,12 +217,15 @@ export abstract class GatewayCore extends TypertRemoteService {
    * 任务信息域的组装在更派生的层）。
    *
    * 由实时同步回调（有新分片变化时）与 10s 兜底定时器调用。
+   * 返回的 Promise 在任务把这批消息领取或放行之后结束，AI 回复排在它后面。
    */
-  protected scanTaskTriggersBackground(): void { /* 默认无 */ }
+  protected scanTaskTriggersBackground(): Promise<void> {
+    return Promise.resolve()
+  }
 
   /**
    * 子类钩子：会话级 AI 回复扫描的一拍（体在 `gateway-chat-ai-reply.ts`）。
-   * 与任务触发扫描分开，避免 AI 模型/投递延迟影响关键词任务。
+   * 模型调用不挡住下一拍任务扫描；入站消息仍要等任务队列先看过。
    */
   protected scanChatAiRepliesBackground(): void { /* 默认无 */ }
 
@@ -281,12 +284,13 @@ export abstract class GatewayCore extends TypertRemoteService {
        */
       if (synced.length > 0) {
         setTimeout(() => {
-          try { this.scanTaskTriggersBackground() } catch (e) {
+          void Promise.resolve(this.scanTaskTriggersBackground()).finally(() => {
+            try { this.scanChatAiRepliesBackground() } catch (e) {
+              console.warn('[chat-ai-reply] 扫描触发失败:', (e as Error).message)
+            }
+          }).catch((e) => {
             console.warn('[task-trigger] 扫描触发失败:', (e as Error).message)
-          }
-          try { this.scanChatAiRepliesBackground() } catch (e) {
-            console.warn('[chat-ai-reply] 扫描触发失败:', (e as Error).message)
-          }
+          })
         }, 0)
       }
       /**
@@ -328,7 +332,11 @@ export abstract class GatewayCore extends TypertRemoteService {
     const taskScanTimer = setInterval(() => { this.scanTaskTriggersBackground() }, SYNC_INTERVAL_MS)
     ctx.effect(() => () => { clearInterval(taskScanTimer) }, 'wechat-data: task trigger scanner')
     // AI 回复独立兜底节拍：WAL 监听不可用时仍能处理新消息。
-    const aiReplyTimer = setInterval(() => { this.scanChatAiRepliesBackground() }, SYNC_INTERVAL_MS)
+    const aiReplyTimer = setInterval(() => {
+      void Promise.resolve(this.scanTaskTriggersBackground()).finally(() => {
+        this.scanChatAiRepliesBackground()
+      })
+    }, SYNC_INTERVAL_MS)
     ctx.effect(() => () => { clearInterval(aiReplyTimer) }, 'wechat-data: chat ai reply scanner')
     // 本机消息列表附件 spool 每天做一次低频清理；只删 7 天且无记录引用的文件。
     void cleanupMessageListAttachmentSpool(decrypted).catch(() => undefined)

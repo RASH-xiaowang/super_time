@@ -160,7 +160,7 @@ export declare abstract class GatewayCore extends TypertRemoteService {
      *
      * 由实时同步回调（有新分片变化时）与 10s 兜底定时器调用。
      */
-    protected scanTaskTriggersBackground(): void;
+    protected scanTaskTriggersBackground(): Promise<void>;
     /**
      * 子类钩子：会话级 AI 回复扫描的一拍（体在 `gateway-chat-ai-reply.ts`）。
      * 与任务触发扫描分开，避免 AI 模型/投递延迟影响关键词任务。

@@ -37,6 +37,7 @@ import { canonicalChatReference, isMessageTableHash } from './message-identity.t
 import { ensureTaskMessageListRule } from './message-list-store-rules.ts'
 import { findVendor } from './rpa/registry.ts'
 import { storeExists, taskDbPath } from './task-db.ts'
+import { ensureInboundConsumeSchema } from './inbound-consume.ts'
 // 触发记录的 images/texts 解析在兄弟文件（M21 行数上限：主文件只留 CRUD 与校验）。
 // 同时从那里取「列表取列清单」与「本页身份 memo」——它们是同一件事（列表怎么读一行）。
 import {
@@ -204,6 +205,7 @@ export function ensureTaskSchema(db: DatabaseSync): void {
   db.exec('CREATE INDEX IF NOT EXISTS idx_task_triggers_order ON task_triggers(triggered_at DESC, id DESC)')
   db.exec(`CREATE INDEX IF NOT EXISTS idx_task_triggers_dispatch_queue
     ON task_triggers(callback_status, callback_lease_until, triggered_at, id)`)
+  ensureInboundConsumeSchema(db)
 }
 
 /**

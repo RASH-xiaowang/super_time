@@ -14,6 +14,7 @@
  *  ② 预约前复核：会话已推进就直接收口，不建记录；
  *  ③ 已被取代的空白预约直接删除（从未生成过正文才允许删）。
  */
+import { aiMayConsumeInbound } from '../inbound-consume.ts'
 import { readChatAiReplyGenerationStrict } from './config-store.ts'
 import type {
   ChatAiReplyAnchor,
@@ -110,6 +111,20 @@ async function reanchorChatAiReplyRun(
   return true
 }
 
+/** 任务还没放行，或已经领取时，这一轮不生成。 */
+function finishCoalesceGate(
+  deps: ChatAiReplyScanDeps,
+  state: ChatAiReplyState,
+  run: ChatAiReplyRunRef,
+  newest?: ChatAiReplyAnchor,
+): 'generate' | 'handled' {
+  const target = newest ?? run.anchor
+  if (aiMayConsumeInbound(deps.decryptedDir(), state.chatUsername, target.localId, target.sortSeq)) {
+    return 'generate'
+  }
+  return 'handled'
+}
+
 /**
  * 生成前合并同一轮连发。
  *
@@ -139,7 +154,7 @@ export async function coalesceChatAiReplyRun(
     if (at - run.now() > CHAT_AI_REPLY_CLOCK_SKEW_TOLERANCE_MS) return false
     return run.now() - at < quietMs
   }
-  if (!isFresh(run.anchor)) return 'generate'
+  if (!isFresh(run.anchor)) return finishCoalesceGate(deps, state, run)
   // 等待时长按真实时钟计：注入时钟可能被测试冻结，拿它算超时会死循环。
   let deadline = Date.now() + Math.max(quietMs, CHAT_AI_REPLY_COALESCE_MAX_MS)
   let quietUntil = Date.now() + quietMs
@@ -202,6 +217,9 @@ export async function coalesceChatAiReplyRun(
     const newest = latestInboundAfterCursor(messages, state.cursor)
     const newestAnchor = newest ?? null
     if (newestAnchor !== null && anchorAfter(run.anchor, newestAnchor)) {
+      if (!aiMayConsumeInbound(deps.decryptedDir(), state.chatUsername, newestAnchor.localId, newestAnchor.sortSeq)) {
+        return finishCoalesceGate(deps, state, run, newestAnchor)
+      }
       if (!(await reanchorChatAiReplyRun(deps, state, run, newestAnchor))) return 'handled'
       lastReanchorAt = Date.now()
       // 又来了新消息：静默期从头计，但总等待时间仍受 deadline 限制。
@@ -209,7 +227,7 @@ export async function coalesceChatAiReplyRun(
       if (!isFresh(run.anchor)) break
     }
   }
-  return 'generate'
+  return finishCoalesceGate(deps, state, run)
 }
 
 /**

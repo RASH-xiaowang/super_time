@@ -21,6 +21,7 @@ import {
 } from './lease-store.ts'
 import type { ChatAiReplyLease } from './lease-store.ts'
 import { listPendingAiReplyMessageListRecords } from '../message-list-store.ts'
+import { aiMayConsumeInbound } from '../inbound-consume.ts'
 import type {
   ChatAiReplyAnchor,
   ChatAiReplyScanDeps,
@@ -390,9 +391,12 @@ async function workForSession(
   // 对方连续发送多条时，只回复最新一条；上下文会自然包含前面的同一轮消息。
   // 逐条补答旧消息正是“每次都回复上次问题”的根因。
   const anchor = latestInboundAfterCursor(messages, state.cursor)
-  return anchor === undefined
-    ? null
-    : { anchor, resumed: false, stale: false }
+  if (anchor === undefined) return null
+  // 任务队列还没看过，或已经领取：这一拍不生成。任务领取的消息不会变成 AI 锚点。
+  if (!aiMayConsumeInbound(deps.decryptedDir(), state.chatUsername, anchor.localId, anchor.sortSeq)) {
+    return null
+  }
+  return { anchor, resumed: false, stale: false }
 }
 
 async function closeOrphanAiReplyPending(

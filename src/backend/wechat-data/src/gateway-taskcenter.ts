@@ -337,8 +337,8 @@ export abstract class GatewayTaskCenter extends GatewayChatAiReply {
    *
    * 失败只记日志：一次扫描失败（库被占用、分片正在重解密）不能把常驻能力停掉。
    */
-  protected override scanTaskTriggersBackground(): void {
-    void this.scheduleTaskTriggerScan()
+  protected override scanTaskTriggersBackground(): Promise<void> {
+    return this.scheduleTaskTriggerScan().then(() => undefined)
   }
 
   /** 正在跑的扫描（单飞：同一时刻只允许一个扫描开任务库）。 */

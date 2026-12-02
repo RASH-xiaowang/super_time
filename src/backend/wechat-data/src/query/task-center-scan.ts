@@ -17,6 +17,7 @@ import { findVendor } from './rpa/registry.ts'
 import { missingReadyFields } from './rpa/template.ts'
 import { queryMessages, queryNewMessages } from './messages.ts'
 import { insertTaskTriggerGreeting } from './message-list-store.ts'
+import { claimInboundForTask, releaseInboundAfterTasks, type SeenInbound } from './inbound-consume.ts'
 import {
   ensureTaskSchema,
   rowToTask,
@@ -288,13 +289,19 @@ export function scanTaskTriggers(decryptedDir: string, opts?: ScanTaskTriggersOp
   result.tasks = ready.length
   const imageCache = new Map<string, TaskTriggerImage[]>()
   const textCache = new Map<string, TaskTriggerText[]>()
+  const seen: SeenInbound[] = []
   for (const group of groupScanTasks(ready)) {
     try {
-      scanTaskGroup(decryptedDir, group, selfUsername, imageCache, textCache, result, errors)
+      scanTaskGroup(decryptedDir, group, selfUsername, imageCache, textCache, result, errors, seen)
     } catch (e) {
       const name = group[0]?.task.chatName || group[0]?.task.chatUsername || '会话'
       pushScanError(errors, '会话「' + name + '」扫描失败：' + errorText(e))
     }
+  }
+  try {
+    releaseInboundAfterTasks(decryptedDir, seen)
+  } catch (e) {
+    pushScanError(errors, '入站消费队列放开失败：' + errorText(e))
   }
   if (errors.length > 0) result.errors = errors
   return result
@@ -346,12 +353,23 @@ function scanTaskGroup(
   textCache: Map<string, TaskTriggerText[]>,
   result: TaskTriggerScanResult,
   errors: string[],
+  seen: SeenInbound[],
 ): void {
   const first = group[0]
   if (first === undefined) return
   const pages = readNewMessagePages(decryptedDir, first.task.chatUsername, first.lastScanSeq, selfUsername)
   for (const page of pages) result.scanned += page.length
   if (pages.length === 0) return
+  for (const page of pages) {
+    for (const msg of page) {
+      if (!Number.isSafeInteger(msg.localId) || msg.localId <= 0) continue
+      seen.push({
+        chatUsername: first.task.chatUsername,
+        localId: msg.localId,
+        sortSeq: msg.sortSeq ?? 0,
+      })
+    }
+  }
   for (const item of group) {
     try {
       applyScanPages(decryptedDir, item, pages, selfUsername, imageCache, textCache, result, errors)
@@ -437,6 +455,7 @@ function applyScanPages(
         if (!matchesMentionMe(msg, task, selfUsername)) continue
         const match = matchTrigger(msg, task.keywords, lowered)
         if (match === null) continue
+        claimInboundForTask(db, task.chatUsername, msg.localId, messageSortSeq)
         const images = cachedImages ??= collectTriggerImages(
           decryptedDir, task, selfUsername, task.photoLimit, imageCache,
         )
