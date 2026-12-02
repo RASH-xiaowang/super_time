@@ -1,0 +1,451 @@
+.statUnread { color: var(--nm-danger); font-weight: 600; }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+/*
+ * 「已加载最近 N 个会话」提示条。
+ *
+ * 位置在列表**末尾**（`ListSentinel` 之前）：它是「为什么下面没有了」的解释，
+ * 放在列表上方会先于内容出现，读起来像一条错误。用 `--nm-text-2` 而不是警示色 ——
+ * 触顶是**设计行为**（DOM 上界），不是故障。
+ */
+.capNote {
+  padding: 8px 10px;
+  margin: 6px 2px;
+  border-radius: var(--nm-r-sm);
+  font-size: 12px;
+  color: var(--nm-text-2);
+  background: var(--nm-bg-hover);
+  text-align: center;
+}
+/* 置顶区块 */
+.pinSection { border-bottom: 1px solid var(--nm-border); margin-bottom: 2px; }
+.pinArrow { display: inline-flex; color: var(--nm-text-2); }
+.batchMsg {
+  font-size: 11px;
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.batchProgress {
+  padding: 0 12px 10px;
+}
+/*
+ * 窄列收敛规则（审计 P0-2 / P1-9）。
+ * 960px 窗口下消息列只有 222px，四个按钮并排必然放不下；
+ * 与其让它换行把头部撑到 260px，不如按优先级逐级收起。
+ */
+@container (max-width: 560px) {
+  .calBtnLabel { display: none; }
+}
+/*
+ * 头部标题：**始终左对齐**（留在文档流里，`flex: 1` 吃掉中间，动作排自然贴右）。
+ *
+ * ## 为什么不再做「绝对居中」（2026-10-16 用户要求）
+ *
+ * 2026-10-14 那版在宽列（≥1200px）切成微信桌面端那套「标题绝对居中 + 动作靠右」。
+ * 绝对居中要求标题两侧**完全对称**，于是右侧所有内容（动作排 351 + gap 10 + 轮询 112）
+ * 都要计入门槛：`2 × 473 + 标题 240 = 1186`。这个约束很脆 —— 任何右侧元素增删都要重算门槛，
+ * 且窄窗口下标题会突然从居中跳到左侧，观感割裂。
+ *
+ * 现在统一左对齐：标题紧贴左缘，动作排与轮询状态贴右缘，**任何列宽下都不重叠**，
+ * 也不再需要按宽度切换布局。
+ */
+.msgHeaderInfo { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.msgHeaderActions { margin-left: auto; }
+/* 动作区必须能收窄：原先 flex-shrink:0 让它在窄窗口把内容顶出消息区，
+   被 overflow 裁掉后按钮直接不可达（审计 P0-2）。收窄后内部 flex-wrap 才会生效。 */
+.msgHeaderActions { display: flex; align-items: center; gap: 6px; min-width: 0; flex-shrink: 1; flex-wrap: wrap; }
+/* 「更多」溢出菜单：定位上下文 + 浮动面板 */
+.msgHeaderMoreWrap { position: relative; display: inline-flex; flex-shrink: 0; }
+.editRowInfo {
+  font-size: 11px;
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  font-family: var(--nm-font-mono, monospace);
+}
+.msgErr { color: var(--nm-danger); font-size: 12px; text-align: center; padding: 8px; }
+/* 空态：一行提示 + 一个主按钮（雨窗/发光图标/说明句已删，NV-07）。 */
+.chatlogBody { flex: 1; overflow-y: auto; padding: 4px 14px 14px; scrollbar-width: thin; }
+.chatlogRow { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--nm-border); }
+.chatlogRow:last-child { border-bottom: none; }
+.chatlogMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.chatlogTop { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.chatlogName { font-size: 12px; font-weight: 600; color: var(--nm-text-1); }
+.chatlogTime {
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-text-2);
+  flex-shrink: 0;
+  font-family: var(--nm-font-mono, monospace);
+}
+.chatlogText { font-size: 12px; color: var(--nm-text-1); line-height: 1.55; word-break: break-word; white-space: pre-wrap; }
+.searchHitCount {
+  padding: 8px 12px;
+  font-size: 11px;
+  color: var(--nm-text-2);
+  border-bottom: 1px solid var(--nm-border);
+  font-family: var(--nm-font-mono, monospace);
+}
+.searchHitTop { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.searchHitIdentity { flex: 1 1 auto; min-width: 0; }
+.searchHitName { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.searchHitTime {
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-text-2);
+  flex-shrink: 0;
+  font-family: var(--nm-font-mono, monospace);
+}
+.searchHitSnippet { font-size: 12px; color: var(--nm-text-2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* ── 消息日历弹窗 ─────────────────────────────────────────────── */
+.calOverlay {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  /* 覆盖层自己可滚：窗口比弹窗矮时（小屏 / 缩放 / CI）按钮不会被推到视口外；子元素用 margin:auto 居中。 */
+  overflow: auto; overscroll-behavior: contain; padding: 16px;
+  /* 微信化：纯 40% 黑遮罩，无毛玻璃（PLAN §1.3 弹窗口径）。 */
+  background: rgba(0, 0, 0, 0.4);
+}
+.calOverlay > * { margin: auto; }
+/* 更多菜单里打开的内容面板：贴右、铺满高度，聊天区留在后面。 */
+.calOverlay[data-edge="right"] {
+  top: var(--st-titlebar-h, 0px);
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+.calOverlay[data-edge="right"] > * {
+  margin: 0;
+  width: min(560px, 92vw);
+  max-width: 92vw;
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  border-top: 0;
+  border-bottom: 0;
+  border-right: 0;
+  animation: chatDrawerIn 0.16s ease-out;
+}
+.drawerScrim {
+  position: fixed;
+  top: var(--st-titlebar-h, 0px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 70;
+  border: 0;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.4);
+  cursor: pointer;
+}
+@keyframes chatDrawerIn {
+  from { transform: translateX(24px); }
+  to { transform: none; }
+}
+.calDialog {
+  width: 420px;
+  max-width: 92vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--nm-r-xl, 12px);
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border);
+  overflow: hidden;
+  box-shadow: var(--nm-shadow-popup);
+}
+.calTitle { font-size: 14px; font-weight: 600; color: var(--nm-text-1); }
+.calClose {
+  border: none;
+  background: transparent;
+  color: var(--nm-text-2);
+  cursor: pointer;
+  line-height: 1;
+  padding: 4px;
+  border-radius: var(--nm-r-sm);
+  display: inline-flex;
+  transition: var(--nm-t-ui);
+}
+.calClose:hover { color: var(--nm-text-1); background: var(--nm-bg-hover); }
+.calBody { padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.calMonthTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nm-text-1);
+  min-width: 110px;
+  text-align: center;
+  font-family: var(--nm-font-mono, monospace);
+}
+.calStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--nm-text-2);
+}
+.calDay {
+  aspect-ratio: 1;
+  border: 1px solid transparent;
+  border-radius: var(--nm-r-md);
+  background: transparent;
+  color: var(--nm-text-1);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  position: relative;
+  padding: 0;
+  transition: var(--nm-t-ui);
+}
+.calDay:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.calDayCnt {
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-cyan);
+  font-weight: 700;
+  line-height: 1;
+  margin-top: 1px;
+  font-family: var(--nm-font-mono, monospace);
+}
+.calHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--nm-border);
+}
+.calNav { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 12px; }
+.calStat b { color: var(--nm-cyan); font-variant-numeric: tabular-nums; }
+.calGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calWd { text-align: center; font-size: 11px; color: var(--nm-text-2); padding: 2px 0; }
+.calEmpty { aspect-ratio: 1; }
+.calDayNum { font-family: var(--nm-font-mono, monospace); font-variant-numeric: tabular-nums; }
+.calHint { margin-top: 12px; font-size: 11px; color: var(--nm-text-2); text-align: center; }
+.exportBody {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+/* 底部动作栏：固定在弹窗底缘（不随正文滚动），上缘一条发丝线。 */
+.exportActions {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--nm-border);
+  background: var(--nm-bg-card);
+}
+.exportChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.exportField { display: flex; flex-direction: column; gap: 6px; }
+.exportHint {
+  font-size: 11px;
+  color: var(--nm-text-2);
+  font-family: var(--nm-font-mono, monospace);
+}
+.exportCheckbox { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--nm-text-1); cursor: pointer; }
+.editErr {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--nm-red, #f87171);
+}
+.editFoot { display: flex; justify-content: flex-end; gap: 8px; width: 100%; }
+/* 导出弹窗 v2（格式/类型/时间/文件名/目录） */
+.exportSection { border-top: 1px solid var(--nm-border); padding-top: 12px; }
+.exportSection:first-child { border-top: none; padding-top: 0; }
+.exportSectionHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.exportLabelRow { display: flex; align-items: center; justify-content: space-between; }
+.exportFormatGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.exportRangeRow { display: flex; align-items: center; gap: 8px; }
+.exportDirIcon { font-size: 16px; }
+.exportDirInfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* ── 信息抽屉（单聊 / 群聊共用几何）────────────────────────────────
+ * 两个抽屉的根元素都带 `data-edge="drawer"`：贴右、铺满高度、盖在聊天区之上，
+ * 内容自己滚动。这两份几何**只写在这里一处** —— 各自的 module 里再写一份就会
+ * 出现「单聊 420px、群聊 300px」这种漂移，也把 `chats-cards.module.css`（已在
+ * M21 行数白名单里）白白推长。
+ * 用 `div[...]` 而不是裸属性选择器：特异性要高于两个 module 里的 `.groupInfo` /
+ * `.drawer`（它们都写了自己的 width），否则谁后加载谁赢。
+ */
+div[data-edge='drawer'] {
+  position: fixed;
+  top: var(--st-titlebar-h, 0px);
+  right: 0;
+  bottom: 0;
+  z-index: 80;
+  width: min(420px, 92vw);
+  box-shadow: var(--nm-shadow-popup);
+}
+
+.exportDirTitle { font-size: 12px; color: var(--nm-text-1); font-weight: 600; }
+/* 已编辑消息弹窗动作行（复用 .loadMore / .calDialog） */
+.calHeaderActions { display: inline-flex; align-items: center; gap: 4px; }
+.groupInfoTitle {
+  /* 微信的聊天信息标题是纯色标题，没有渐变文字；渐变在浅色端还会让字色中途变蓝 */
+  font-size: var(--wx-info-title);
+  font-weight: 600;
+  color: var(--nm-text-1);
+}
+/* 区⓪–⓬ 的滚动区。它是抽屉里唯一可滚动的部分；导出按钮在它外面固定（见
+   chats-group-info-view.tsx 与下面的 .groupExport），所以滚动内容永远不会盖住底部动作。 */
+.groupInfoBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 14px 16px; scrollbar-width: thin; display: flex; flex-direction: column; }
+/* 抽屉底部的固定动作槽：不参与滚动、不覆盖内容；上方 1px 分隔把
+   它和可滚动内容分开。padding 让按钮离抽屉左右边各 14px。 */
+.groupExport {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--nm-border);
+  background: var(--nm-bg-card);
+  position: relative;
+  z-index: 2;
+}
+.memberGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  /* 原先 8px(行)/6px(列) 非对称；微信成员网格是等距（审计 P3-1） */
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.memberEmptyIcon { color: var(--nm-text-2); opacity: 0.55; display: inline-flex; }
+.memberEmptyTitle { font-size: 13px; font-weight: 600; color: var(--nm-text-1); }
+.memberEmptyDesc { font-size: 11px; line-height: 1.55; color: var(--nm-text-2); max-width: 24ch; }
+/* ── 群聊信息：微信式列表行 ──────────────────────────────────────
+   微信的聊天信息是「标签左 / 值右 / 1px 分隔 / 行高 ~48」的列表，
+   不是「标签上 / 值下 / 上边框 / 3 行截断」的块（审计 P1-8 行结构）。 */
+.groupInfoRows { display: flex; flex-direction: column; }
+.groupInfoRowStack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 0;
+  border-top: 1px solid var(--nm-border);
+}
+
+.memberProfileBody {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 20px 16px 20px;
+}
+/* D2：头像居左 + 昵称居右（官方桌面端成员卡形态）。 */
+.memberProfileHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.memberProfileName {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--nm-text-1);
+  text-align: left;
+  word-break: break-word;
+  min-width: 0;
+}
+/* D2：签名这类长文本的值域占满行宽左对齐（不再挤右列窄槽折三行）。 */
+.memberProfileSig {
+  color: var(--nm-text-2);
+  word-break: break-word;
+  text-align: left;
+  line-height: 1.55;
+}
+.memberProfileMono {
+  font-family: var(--nm-font-mono, ui-monospace, monospace);
+  color: var(--nm-text-1);
+  word-break: break-all;
+  text-align: right;
+}
+/* ══════════════════════════════════════════════════════════════════
+   消息渲染层补充样式（按 renderType 分派的新渲染器）
+   ──────────────────────────────────────────────────────────────────
+   与上面第 363 行起的「消息行 / 气泡」段配套。新增的每一条都对应
+   `Chats.tsx` 里一个具体渲染分支；命名沿用既有 `msg*` 前缀。
+   颜色一律走 `--nm-*` 令牌（`check:inline-colors` 禁止写死颜色字面量）。
+   ══════════════════════════════════════════════════════════════════ */
+/* ── 文本气泡内的片段：内联表情 / @提及 ─────────────────────────── */
+/* 内联表情用 1.25em 跟行高对齐（微信也是这个比例）：用 em 而不是 px，
+   这样气泡字号（13px）变化时表情跟着变，不会比文字大一圈或小一圈。 */
+.msgEmojiImg {
+  width: 1.25em;
+  height: 1.25em;
+  display: inline-block;
+  vertical-align: text-bottom;
+  margin: 0 1px;
+  object-fit: contain;
+}
+/* @提及：微信是蓝灰色 #576B95 / 500（不做跳转，避免死焦点）。 */
+.msgMention {
+  color: var(--wx-mention);
+  font-weight: 500;
+  border-radius: 3px;
+  padding: 0 1px;
+  cursor: default;
+}
+.msgMention:hover { background: color-mix(in srgb, var(--wx-mention) 14%, transparent); }
+
+/* ── 手机档（≤560）：头部改成「返回 + 左对齐标题」，动作排整行换到第二行 ──────────
+   桌面端标题在流里吃满中间（见上面 `.msgHeaderInfo`），动作排贴右；375px 上放不下：
+   六个图标按钮约 200px + 标题，一行必然挤爆。
+   所以手机档让标题左对齐、动作排整行换到下面 —— 头部高两行，代价是纵向多 40px，
+   换来的是**一个按钮都不少**（不必为了塞进一行而砍功能）。
+   返回按钮绝对定位在左上角，标题用 padding-left 让位。 */
+.msgBackBtn { display: none; }
+@media (max-width: 560px) {
+  .msgBackBtn {
+    display: inline-flex;
+    position: absolute;
+    left: 8px;
+    top: 10px;
+    z-index: 2;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: var(--nm-dense-r);
+    background: transparent;
+    color: var(--nm-text-1);
+  }
+  .msgBackBtn:active { background: var(--nm-bg-active); }
+  .msgHeaderInfo {
+    align-items: flex-start;
+    text-align: left;
+    padding-left: 32px;
+  }
+  .msgHeaderActions { flex: 1 1 100%; justify-content: flex-start; }
+}
+
+/* AI 问答默认与「推荐回复」同宽停靠在消息流右侧（2026-11-18 用户要求）：
+   打开时聊天记录照常可见，不再接管整条消息流。
+   只有点头部「展开为全宽」后（`data-ai-full`）才由它独占会话区 —— 消息流与会话列表
+   同时让位，面板吃满剩余宽度。 */
+[data-ai-full] [data-chat-messages],
+[data-ai-full] [data-chat-sidebar] { display: none; }
+[data-ai-full] [data-side-panel-view] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+
+/* 右侧功能栏在中小窗口改为“单栏接管”：列表和消息流都让位，
+   面板吃满会话区，不再把消息列压成不可用的窄缝。 */
+@media (max-width: 900px) {
+  [data-side-panel][data-has-session] [data-chat-sidebar],
+  [data-side-panel][data-has-session] [data-chat-messages] { display: none; }
+  [data-side-panel][data-has-session] [data-side-panel-view] {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+}

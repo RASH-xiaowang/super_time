@@ -1,0 +1,102 @@
+/* 检索漏斗行 + 回答反馈行的样式（挂在每条 AI 回答下方）。
+   ⚠️ 历史上这里是「检索设置面板」的样式表；该面板已于 2026-09-17 从界面移除
+   （检索参数固化为内置默认；原 docs/rag/RAG-ARCHITECTURE.md 已删除，原文见 git 历史）。
+   面板专属的类名（wrap / stat 系列 / group / row 系列 / switch / num / text /
+   actions / btn 系列 / msg 系列 / report / fbList / fbRow / fbMark / fbQ）
+   已一并删除，只保留 Ask 仍在引用的部分。
+   注意：本注释内不得出现 星号 与 斜杠 相邻的字符组合，否则会提前闭合注释。 */
+
+/* —— 次级说明文字（规划行/标注面板共用）—— */
+.rowHint { font-size: 11px; color: var(--nm-text-3); margin-top: 2px; line-height: 1.45; }
+
+/* ───────── 回答反馈行（挂在每条 AI 回答下方）─────────
+   ⚠️ 2026-10-16：它现在嵌在 `.answerFoot > .footActions` 里（与「沉淀」同排），
+   所以**不再自己换行**（`nowrap`）—— 折行由外层 `.answerFoot` 统一管，
+   两层都 wrap 会让按钮组在窄屏被拆成两半。 */
+.fbBar { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.fbBtn {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 24px; padding: 0 8px; font-size: var(--nm-dense-fs-sm);
+  color: var(--nm-text-3); background: transparent;
+  border: 0.5px solid var(--nm-border); border-radius: var(--nm-r-pill); cursor: pointer;
+  transition: var(--nm-t-ui);
+  white-space: nowrap;
+}
+.fbBtn:hover:enabled { color: var(--nm-text-1); border-color: var(--nm-border-hover); background: var(--nm-bg-hover); }
+.fbBtn:disabled { opacity: 0.5; cursor: default; }
+.fbBtn[data-on] { color: var(--nm-cyan); border-color: color-mix(in srgb, var(--nm-cyan) 45%, transparent); background: color-mix(in srgb, var(--nm-cyan) 10%, transparent); }
+.fbBtn[data-on="down"] { color: var(--nm-danger); border-color: color-mix(in srgb, var(--nm-danger) 45%, transparent); background: color-mix(in srgb, var(--nm-danger) 10%, transparent); }
+.fbDone { font-size: 11px; color: var(--nm-success); }
+.fbHint { font-size: 11px; color: var(--nm-text-3); }
+
+/* 标注面板：逐条引用标「有用 / 没用」 */
+.markPanel {
+  display: flex; flex-direction: column; gap: 6px;
+  margin-top: 2px; padding: 8px 10px;
+  background: var(--nm-bg-0); border: 0.5px solid var(--nm-border); border-radius: var(--nm-dense-r);
+}
+.markGrid { display: flex; flex-direction: column; gap: 4px; max-height: 200px; overflow-y: auto; }
+.markRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.markText {
+  flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--nm-text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.markToggle {
+  flex: 0 0 auto; height: 20px; padding: 0 8px; font-size: 11px;
+  color: var(--nm-text-3); background: transparent;
+  border: 0.5px solid var(--nm-border); border-radius: var(--nm-r-sm); cursor: pointer;
+}
+.markToggle[data-on="useful"] { color: var(--nm-success); border-color: color-mix(in srgb, var(--nm-success) 50%, transparent); background: color-mix(in srgb, var(--nm-success) 10%, transparent); }
+.markToggle[data-on="useless"] { color: var(--nm-danger); border-color: color-mix(in srgb, var(--nm-danger) 50%, transparent); background: color-mix(in srgb, var(--nm-danger) 10%, transparent); }
+
+/* 检索漏斗行（挂在规划行下方） */
+.retrLine {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 11px; color: var(--nm-text-3);
+}
+.retrChip {
+  padding: 1px 6px; border-radius: var(--nm-r-xs);
+  background: color-mix(in srgb, var(--nm-text-1) 6%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.retrWarn { color: var(--nm-warning); background: color-mix(in srgb, var(--nm-warning) 12%, transparent); }
+
+/* ───────── 回答脚注行：依据 + 反馈 + 沉淀**合成一行** ─────────
+   旧实现三行（依据 / 反馈 / 沉淀各一行 + 3×8px 间距 ≈ 90px），而三者都是
+   「回答的附属信息」—— 堆三行会把每轮回答撑得很高。合成后 ≈ 24px。
+   窄屏由 `flex-wrap` 自动折行（依据行先让位到第二行），不需要媒体查询。
+   放在本文件而不是 `ask.module.css`：与 `.fbBar` 同属「回答附属信息」，
+   且后者已贴 1000 行上限。 */
+.answerFoot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  width: 100%;
+  min-width: 0;
+}
+/* 按钮组：靠右、不收缩（依据行让位）。 */
+.footActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+/* 沉淀为笔记：比赞/踩反馈更低调（反馈高频、沉淀偶尔为之），但同高同胶囊形。 */
+.distillBtn {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 0.5px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: transparent;
+  color: var(--nm-text-3);
+  font-size: var(--nm-dense-fs-sm);
+  font-family: inherit;
+  cursor: pointer;
+  transition: var(--nm-t-ui);
+  white-space: nowrap;
+}
+.distillBtn:hover { border-color: var(--nm-purple); color: var(--nm-purple); }

@@ -1,0 +1,386 @@
+/* 资金往来（月度汇总）— 微信灰阶 + 绿色主操作。
+ *
+ * 2026-10-18 布局重设计：把「固定内容」压到最小，把高度留给排行表。
+ * 2026-10-19 微信化：汇总数字收成「收入 / 支出 / 净额」3 项内联 KPI 条（共用 list-panel 的
+ * `.kpiBar`）；页头动作收成「月份选择 + 更多」；去渐变 / 玻璃 / 发光阴影。 */
+.notice {
+  font-size: 12px;
+  color: var(--nm-text-1);
+  padding: 8px 12px;
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-hover);
+  border: 1px solid var(--nm-border);
+}
+
+.dirBadge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--nm-r-pill);
+  font-size: 11px;
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-2);
+  corner-shape: round;
+}
+.dirBadge[data-kind='in'] { color: var(--nm-success-text); border: 1px solid color-mix(in srgb, var(--nm-success) 30%, transparent); }
+.dirBadge[data-kind='out'] { color: var(--nm-danger-text); border: 1px solid color-mix(in srgb, var(--nm-danger) 30%, transparent); }
+
+/* ── 根容器 ──────────────────────────────────────────────────────────
+ * 高度跟着面板走。窗口变矮时，图表保持本身高度，排行区最低 360px，
+ * 装不下的部分由这一层滚动 —— 不再把卡片压扁后用 overflow 切掉。 */
+.root {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: var(--nm-panel-pad);
+  overflow: auto;
+  color: var(--nm-text-1);
+}
+.funds {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.detailOpen {
+  padding: 4px 14px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card);
+  font-size: 12px;
+  color: var(--nm-text-1);
+  cursor: pointer;
+  white-space: nowrap;
+  corner-shape: round;
+}
+.detailOpen:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.detailHost {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.detailHost > * {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+/* 抽屉标题已经写了「逐笔明细」，收起面板里重复的大标题。说明和刷新按钮留着。 */
+.detailHost h2 { display: none; }
+
+/* 页头紧凑化：页头是 `.root` 的第一个子元素（kit PanelHeader 根 div）。
+ * 只在本面板作用域内收 h2/p 的 UA 外边距与对齐，不动 kit 全局口径。 */
+.root > div:first-child { flex: 0 0 auto; align-items: center; }
+.root > div:first-child h2 { margin: 0; font-size: var(--nm-fs-lg); line-height: 1.35; }
+.root > div:first-child p { margin: 0; font-size: 11.5px; line-height: 1.45; }
+
+/* ── 主体：排行表（吃满剩余）+ 右栏（红包手气 / 异常提醒） ──────────── */
+.body {
+  flex: 1 0 360px;
+  min-height: 360px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 284px);
+  gap: 8px;
+}
+/* 本地卡片：与 kit `.card` 同观感，但允许「表体自己滚」（kit Card 的 body 不接 flex 高度）。 */
+.rankCard,
+.miniCard {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  overflow: hidden;
+}
+.rankCard { min-height: 0; }
+.cardHd {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-height: 36px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--nm-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--nm-text-1);
+}
+.cardMeta {
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--nm-text-2);
+  font-family: var(--nm-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.rankScroll { max-height: clamp(220px, 32vh, 300px); min-width: 0; max-width: 100%; overflow: auto; }
+/* 排行表行高：全局紧凑层把单元格收到 6px 10px 后，排行表仍因「方向徽标」撑到 36px
+   （density-final 里唯一未达 28–34 的两格）。这里只对排行榜单收纵向 padding 到 4px，
+   行高回到 32–33px；徽标/金额字号不动（可读性优先）。选择器含 .rankScroll 前缀以稳定
+   压过全局 `table[class*='_table_'] tbody tr td`（(0,1,3) → (0,2,3)）。 */
+.rankScroll :global(table[class*='_table_']) tbody tr td {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* 表内身份链接是数据单元格的一部分，不是独立主操作。
+ * 手机档全局 44px 触摸下限会把整行从 32px 抬到 53px；这里收到 28px
+ * （仍高于 WCAG 2.5.8 的 24px 下限），让表格维持紧凑行高。 */
+.contactLink {
+  min-height: 24px;
+  align-items: center;
+}
+
+.rail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+}
+.miniCard { flex: 0 0 auto; }
+/* 红包手气：六项收成 3×2 小格（原先是 6 行、每行左右各一，占掉整张卡）。 */
+.rpGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px 12px;
+  padding: 10px 12px 12px;
+}
+.rpItem { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rpItem span {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--nm-text-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rpItem b {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  font-family: var(--nm-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--nm-text-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* 异常提醒：吃掉右栏剩余高度，条目多时自己滚。 */
+.warnCard { flex: 1 1 auto; min-height: 88px; }
+.warnList {
+  max-height: clamp(160px, 28vh, 240px);
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px 8px;
+}
+.warn {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  border: 1px solid color-mix(in srgb, var(--nm-warning) 28%, transparent);
+  border-radius: var(--nm-r-sm);
+  background: color-mix(in srgb, var(--nm-warning) 8%, transparent);
+  padding: 4px 8px;
+}
+/* 语义色只用一个小圆点，不再用 ⚠️ emoji 图标。 */
+.warnDot {
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--nm-warning);
+}
+.warnBody { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.contactLink { display: inline-flex; min-width: 0; max-width: 100%; padding: 0; text-align: left; }
+.warnTitle {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--nm-text-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.warnMeta { font-size: 10.5px; color: var(--nm-text-2); font-family: var(--nm-font-mono, monospace); }
+
+.chartRow,
+.chartGrid {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+/* 图表区走总览同一套瀑布流。卡片宽由画布按最小列宽拉伸，
+ * 图和名单的高度只在总览地图那一档里变：220–300px。 */
+.chartBoard {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.chartBoard :global([class*='canvasBody']) {
+  min-width: 0;
+  max-width: 100%;
+}
+.chartBoard :global([class*='canvasBody']) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.chartCanvas,
+.cloudStage {
+  width: 100%;
+  min-width: 0;
+  height: clamp(220px, 26vw, 300px);
+}
+.cloudStage { position: relative; overflow: hidden; }
+.cloudWord {
+  position: absolute;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--nm-success-text);
+}
+.cloudWord[data-flow='out'] { color: var(--nm-danger-text); }
+.cloudWord[data-vertical] { writing-mode: vertical-rl; }
+.chartCard {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  overflow: hidden;
+}
+.chartBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  overflow-x: auto;
+}
+.chartEmpty {
+  padding: 4px 12px 12px;
+  color: var(--nm-text-2);
+  font-size: 12px;
+}
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label value" "track track";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+}
+.barLabel {
+  grid-area: label;
+  min-width: 0;
+  color: var(--nm-text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.barTrack {
+  grid-area: track;
+  height: 8px;
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-hover);
+  overflow: hidden;
+}
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--nm-text-3);
+}
+.barFill[data-tone='in'] { background: var(--nm-success); }
+.barFill[data-tone='out'] { background: var(--nm-danger); }
+.barValue {
+  grid-area: value;
+  color: var(--nm-text-1);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.analysis {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 1080px) {
+  .chartRow,
+  .chartGrid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ── 首次统计的加载条 ────────────────────────────────────────────────
+   只写一句"正在统计资金账本…"时，用户没法判断是卡住了还是在跑
+   （后端是同步 SQLite，本页查询要排在总览的全量统计后面）。
+   这里给出：走秒 + 为什么可能偏慢；旋转指示由共用 ListSkeleton 提供。 */
+.loadingWrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.loadingBar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  font-size: 12px;
+  color: var(--nm-text-1);
+}
+.loadingText { font-weight: 600; font-variant-numeric: tabular-nums; }
+.loadingHint { flex: 1 1 260px; min-width: 0; font-size: 11.5px; color: var(--nm-text-2); }
+
+/* 窄窗改成单列，排行卡保持可滚高度，红包和提醒按内容展开，整页继续滚。
+ * 手机档把红包和提醒排到联系人排行前面。 */
+@media (max-width: 1080px) {
+  .body {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .rankCard { flex: 0 0 auto; height: 360px; min-height: 240px; }
+  .rail { flex: 0 0 auto; overflow: visible; }
+  /* 右栏按内容展开后，异常提醒自己封顶并内滚，不把整页撑到没有尽头。 */
+  .warnCard { max-height: 280px; }
+}
+@media (max-width: 560px) {
+  .rail { order: -1; }
+  .rankCard { height: auto; max-height: 420px; }
+}
+
+/* 汇总数字在窄卡片里换行，不再被 KPI 条的 overflow 切掉末尾。 */
+.root :global([class*='kpiBar']) { overflow: visible; }
+.root :global([class*='kpiItem']) { min-width: min(168px, 100%); }
+.root :global([class*='kpiLabel']),
+.root :global([class*='kpiValue']) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  overflow-wrap: anywhere;
+}

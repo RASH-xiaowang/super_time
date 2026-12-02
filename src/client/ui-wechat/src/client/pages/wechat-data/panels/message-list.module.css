@@ -1,0 +1,1114 @@
+/*
+ * 消息列表 / Webhook 规则台账。
+ *
+ * 视觉沿用微信式浅色工作台：中性卡片、1px 分隔线、状态色仅用于小面积提示。
+ * 颜色、圆角、间距只使用 --nm-* 令牌，浅色主题随同一套变量切换。
+ */
+
+.root {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-inline: calc(-1 * var(--nm-s-4, 16px));
+  padding-inline: var(--nm-s-4, 16px);
+}
+
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.switchRow {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.tinyHint {
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.noticeToast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1200;
+  width: fit-content;
+  max-width: min(420px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  box-shadow: var(--nm-shadow-popup);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  line-height: var(--nm-lh-body);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: noticeToastIn 160ms ease-out;
+}
+
+.noticeOk {
+  border-color: color-mix(in srgb, var(--nm-success) 30%, var(--nm-border));
+  background: color-mix(in srgb, var(--nm-success) 7%, var(--nm-bg-card));
+  color: var(--nm-success-text);
+}
+
+.noticeWarn {
+  border-color: color-mix(in srgb, var(--nm-warning) 32%, var(--nm-border));
+  background: color-mix(in srgb, var(--nm-warning) 8%, var(--nm-bg-card));
+  color: var(--nm-warning-text);
+}
+
+.noticeErr {
+  border-color: color-mix(in srgb, var(--nm-danger) 32%, var(--nm-border));
+  background: color-mix(in srgb, var(--nm-danger) 8%, var(--nm-bg-card));
+  color: var(--nm-danger-text);
+}
+
+.inlineNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  font-size: var(--nm-fs-xs);
+  line-height: var(--nm-lh-body);
+}
+
+@keyframes noticeToastIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* ── 局域网 Webhook 卡片 ─────────────────────────────────────────────── */
+.webhookCard {
+  flex-shrink: 0;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+  box-shadow: var(--nm-shadow-card);
+  overflow: hidden;
+}
+
+.webhookLead {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+
+.webhookLeadActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.webhookChevron {
+  margin-left: 4px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.webhookMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid color-mix(in srgb, var(--nm-cyan) 32%, var(--nm-border));
+  border-radius: var(--nm-r-md);
+  background: color-mix(in srgb, var(--nm-cyan) 10%, var(--nm-bg-card));
+  color: var(--nm-cyan-text);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.webhookTitle {
+  font-size: var(--nm-fs-md);
+  font-weight: 650;
+  color: var(--nm-text-1);
+}
+
+.webhookDesc {
+  margin-top: 2px;
+  font-size: var(--nm-fs-xs);
+  line-height: var(--nm-lh-body);
+  color: var(--nm-text-2);
+}
+
+.webhookBody {
+  padding: 12px;
+  border-top: 1px solid var(--nm-border);
+  background: color-mix(in srgb, var(--nm-bg-2) 74%, transparent);
+}
+
+.inlineWarn {
+  margin-bottom: 8px;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-warning-text);
+}
+
+.urlLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.urlCode {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-sm);
+  background: var(--nm-bg-input);
+  color: var(--nm-cyan-text);
+  font-family: var(--nm-font-mono, monospace);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.55;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.examples {
+  margin-top: 10px;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.examples summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--nm-text-2);
+}
+
+.examples summary:hover {
+  color: var(--nm-text-1);
+}
+
+.exampleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.exampleLabel {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--nm-text-1);
+}
+
+.codeBlock {
+  display: block;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-sm);
+  background: var(--nm-bg-0);
+  color: var(--nm-text-2);
+  font-family: var(--nm-font-mono, monospace);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.exampleHint {
+  margin: 8px 0 0;
+  line-height: 1.6;
+}
+
+.exampleHint code {
+  color: var(--nm-cyan-text);
+  font-family: var(--nm-font-mono, monospace);
+}
+
+/*
+ * 折叠后变成贴住面板底边的一条紧凑栏。左右/底部负边距抵消内容区 padding，
+ * 让底边与屏幕边缘之间不再留 16px 空白。
+ */
+.webhookCardCollapsed {
+  margin-right: calc(-1 * var(--nm-s-4, 16px));
+  margin-bottom: calc(-1 * var(--nm-s-4, 16px));
+  margin-left: calc(-1 * var(--nm-s-4, 16px));
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 0;
+  border-radius: var(--nm-r-lg) var(--nm-r-lg) 0 0;
+  box-shadow: none;
+}
+
+.webhookCardCollapsed .webhookLead {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.webhookCardCollapsed .webhookMark {
+  width: 28px;
+  height: 28px;
+}
+
+.webhookCardCollapsed .webhookDesc {
+  display: none;
+}
+
+/* ── 统计与筛选 ─────────────────────────────────────────────────────── */
+.statStrip {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.statStrip b {
+  margin-right: 3px;
+  color: var(--nm-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.statPending b {
+  color: var(--nm-warning-text);
+}
+
+.statSuccess b {
+  color: var(--nm-success-text);
+}
+
+.statFailed b {
+  color: var(--nm-danger-text);
+}
+
+.filters {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.search {
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+
+/*
+ * 1280 档内容区约 1100px，状态与来源两组分段、搜索和批量入口刚好差几十像素。
+ * 不让整组折行，改为压缩搜索框与分段项的内边距；控件高度保持 32px 不变。
+ */
+@media (min-width: 1200px) {
+  .filters {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .filters .search {
+    flex: 1 1 190px;
+    min-width: 160px;
+  }
+
+  .filters [class*='_seg_'] {
+    flex: 0 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  .filters [class*='_segItem_'] {
+    padding-inline: 8px;
+  }
+}
+
+.batchBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+}
+
+.batchSummary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.batchSummary b {
+  color: var(--nm-text-1);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.batchActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ── 记录表 ─────────────────────────────────────────────────────────── */
+.tableShell {
+  flex: 1;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+  box-shadow: var(--nm-shadow-card);
+  overflow: hidden;
+}
+
+.tableShell > :first-child {
+  flex: 1;
+}
+
+.tableScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 1378px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-1);
+}
+
+.table th,
+.table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--nm-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--nm-bg-2) 94%, var(--nm-bg-card));
+  color: var(--nm-text-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table th:nth-child(1) { width: 50px; }
+.table th:nth-child(2) { width: 110px; }
+.table th:nth-child(3) { width: 100px; }
+.table th:nth-child(4) { width: 150px; }
+.table th:nth-child(5) { width: 200px; }
+.table th:nth-child(6) { width: 120px; }
+.table th:nth-child(7) { width: 200px; }
+.table th:nth-child(8) { width: 80px; }
+.table th:nth-child(9) { width: 140px; }
+.table th:nth-child(10) { width: 90px; }
+.table th:nth-child(11) { width: 138px; }
+
+.table tbody tr {
+  transition: background var(--nm-t-fast);
+}
+
+.recordRow,
+.recordRow > td {
+  height: 32px;
+}
+
+/* compact-chrome 的 `table[class*='_table_'] tbody tr td` 会覆盖单类选择器的
+   `padding-block`；用表级类提高优先级，桌面档才能稳定落在 32px 行高。 */
+.table .recordRow > td {
+  box-sizing: border-box;
+  padding-block: 2px;
+}
+
+.table tbody tr:hover {
+  background: var(--nm-bg-hover);
+}
+
+.table tbody tr[aria-hidden='true']:hover {
+  background: transparent;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.virtualPad {
+  height: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  line-height: 0;
+}
+
+.loadBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--nm-border);
+  background: color-mix(in srgb, var(--nm-bg-2) 74%, var(--nm-bg-card));
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.loadBar b {
+  color: var(--nm-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.loadHint {
+  color: var(--nm-text-2);
+}
+
+.loadError {
+  flex: 1 1 240px;
+  color: var(--nm-danger-text);
+  overflow-wrap: anywhere;
+}
+
+.numCell {
+  color: var(--nm-text-2);
+  font-family: var(--nm-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.numCellInner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rowCheckbox {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--nm-cyan);
+  cursor: pointer;
+}
+
+.rowCheckbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.replyId {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nm-cyan-text);
+  font-family: var(--nm-font-mono, monospace);
+}
+
+.nameCell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.textCellHead,
+.textCell {
+  white-space: nowrap;
+}
+
+.textCell {
+  color: var(--nm-text-2);
+  line-height: 18px;
+}
+
+.textCell span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeCell {
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.statusCell {
+  white-space: nowrap;
+}
+
+.attempts {
+  display: inline-block;
+  margin-left: 6px;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.rowActions > * {
+  flex: 0 0 auto;
+}
+
+.noteCellHead,
+.noteCell {
+  white-space: nowrap;
+}
+
+.noteCell {
+  color: var(--nm-text-2);
+  line-height: 18px;
+  overflow: hidden;
+}
+
+.noteLine {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+
+.noteLine[data-error='true']::before {
+  content: '!';
+  display: inline-grid;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nm-danger) 18%, transparent);
+  color: var(--nm-danger-text);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.noteText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.noteLine[data-error='true'] .noteText {
+  color: var(--nm-danger-text);
+}
+
+.muted {
+  color: var(--nm-text-2);
+}
+
+/* 触发图片：最多展示三张 28px 缩略图，余数用 +N。 */
+.imageStack {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+}
+
+.thumb {
+  display: block;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-dense-r);
+  background: var(--nm-bg-hover);
+  object-fit: cover;
+}
+
+.imageChip,
+.imageMore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-sm);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  white-space: nowrap;
+}
+
+.imageMore {
+  color: var(--nm-cyan-text);
+}
+
+/* ── 规则配置 ───────────────────────────────────────────────────────── */
+.rulesPane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rulesHead {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+}
+
+.rulesTitle {
+  margin: 0;
+  font-size: var(--nm-fs-md);
+  color: var(--nm-text-1);
+}
+
+.rulesDesc {
+  margin: 4px 0 0;
+  max-width: 760px;
+  font-size: var(--nm-fs-xs);
+  line-height: var(--nm-lh-body);
+  color: var(--nm-text-2);
+}
+
+.ruleList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ruleRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+}
+
+.ruleRow[data-disabled] {
+  opacity: 0.66;
+}
+
+.ruleMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.ruleScope {
+  flex: 0 1 280px;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--nm-fs-sm);
+  font-weight: 650;
+  color: var(--nm-text-1);
+}
+
+.ruleUrl {
+  display: block;
+  flex: 1 1 320px;
+  min-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nm-cyan-text);
+  font-family: var(--nm-font-mono, monospace);
+  font-size: var(--nm-fs-xs);
+}
+
+.ruleMeta {
+  flex: 0 1 240px;
+  min-width: 100px;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow: hidden;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.ruleGreeting {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ruleNote {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nm-text-3);
+}
+
+.ruleActions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* ── 手动新增 / 规则弹窗 ────────────────────────────────────────────── */
+.dialogActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.formPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.required {
+  color: var(--nm-danger-text);
+}
+
+.input,
+.textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+  color: var(--nm-text-1);
+  font-family: inherit;
+  font-size: var(--nm-fs-md);
+  outline: none;
+  transition: border-color var(--nm-t-fast), box-shadow var(--nm-t-fast);
+}
+
+.input {
+  height: 32px;
+  padding: 0 10px;
+}
+
+.textarea {
+  min-height: 64px;
+  padding: 8px 10px;
+  line-height: var(--nm-lh-body);
+  resize: vertical;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--nm-text-3);
+}
+
+.input:focus,
+.textarea:focus {
+  border-color: var(--nm-border-active);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nm-cyan) 14%, transparent);
+}
+
+.formHint {
+  margin: 0;
+  font-size: var(--nm-fs-xs);
+  line-height: var(--nm-lh-body);
+  color: var(--nm-text-2);
+}
+
+.attachmentRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.attachmentList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachmentList li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-sm);
+  background: var(--nm-bg-input);
+}
+
+.attachmentName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+}
+
+.attachmentRemove {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nm-danger-text);
+  font: inherit;
+  font-size: var(--nm-fs-xs);
+  cursor: pointer;
+}
+
+.checkLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-1);
+  cursor: pointer;
+}
+
+.checkLine input {
+  margin: 0;
+  accent-color: var(--nm-cyan);
+}
+
+.dialogWide.dialogWide {
+  box-sizing: border-box;
+  width: min(680px, calc(100vw - 32px), calc(78vh * 1.6));
+  min-width: min(480px, calc(100vw - 32px));
+  max-width: min(680px, calc(100vw - 32px));
+  aspect-ratio: 16 / 10;
+  height: min(425px, 78vh, calc((100vw - 32px) * 0.625));
+  min-height: min(320px, 78vh);
+  max-height: min(425px, 78vh);
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .exampleGrid,
+  .formPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .webhookLead {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .webhookLead > :last-child {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .webhookCardCollapsed .webhookLead {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .webhookCardCollapsed .webhookLead > :last-child {
+    grid-column: auto;
+    justify-self: end;
+  }
+
+  .urlLine,
+  .rulesHead,
+  .ruleRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ruleActions {
+    justify-content: flex-start;
+  }
+
+  .batchActions {
+    width: 100%;
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .root {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+
+  /* 页头曾因父级 flex 空间不足被压成 0 高，动作组会与切换行重叠。
+     这里固定页头高度，动作组回到同一行；标题说明负责省略。 */
+  .root [class*='_panelHeader_'] {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+
+  .root [class*='_panelTitleWrap_'] {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .root [class*='_panelActions_'] {
+    width: auto;
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+
+  .headActions {
+    flex-wrap: nowrap;
+  }
+
+  .statStrip {
+    flex-wrap: nowrap;
+    gap: 4px 10px;
+    padding: 6px 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .statStrip::-webkit-scrollbar {
+    height: 0;
+  }
+
+  .statStrip > * {
+    flex: 0 0 auto;
+  }
+
+  /* 搜索、状态、来源与批量入口并成一条可横滑的筛选带；
+     通过时不再让 8 个状态项各自换行，吃掉半屏高度。 */
+  .filters {
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .filters::-webkit-scrollbar {
+    height: 0;
+  }
+
+  .filters > * {
+    flex: 0 0 auto;
+  }
+
+  .filters .search {
+    flex: 0 0 240px;
+    min-width: 220px;
+  }
+
+  .filters [class*='_seg_'] {
+    flex-wrap: nowrap;
+    max-width: none;
+  }
+
+  /* 表格本身可横滑，行内操作是密集数据控件；28px 仍高于 WCAG 2.5.8 的 24px 下限，
+     同时把行高从 49px 拉回 32–34px。 */
+  .table .recordRow button {
+    min-height: 28px;
+  }
+
+  .webhookCardCollapsed {
+    margin-right: -12px;
+    margin-left: -12px;
+  }
+
+  .dialogWide.dialogWide {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: 82dvh;
+    min-height: 0;
+    max-height: 82dvh;
+    aspect-ratio: auto;
+  }
+
+  .noticeToast {
+    right: 16px;
+    bottom: 16px;
+    max-width: calc(100vw - 32px);
+  }
+}

@@ -1,0 +1,683 @@
+/**
+ * `KbFiles.tsx` 的「面板本体：KbFilesPanel 的取数、变更、轮询与渲染」部分（M21 拆分）。
+ *
+ * 从原模块原样搬出，**行为逐字节不变**；原文件继续以 `export *` 转发
+ * ⇒ 所有既有 import 一行都不用改。
+ *
+ * @module kb-files-panel
+ */
+
+import clsx from 'clsx'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { apiBuildKbVectorIndex, apiDeleteKbFile, apiGetKbFileChunks, apiGetKbVectorIndex, apiSearchKb, apiSetKbFileRag, apiSummarizeKbFile, runtimeCapabilities, writeRenderCache } from '../api.ts'
+import { useKbFileDetailActions, useLoadAllChunks } from './kb-save-note.ts'
+import { desktopAction, desktopActionProps } from '../ui/desktop-only.tsx'
+import type { KbFileMeta, KbSearchResult, KbVectorIndexView } from '../types.ts'
+import { Button, Card, EmptyState, PanelHeader, SearchInput, Toolbar, useDebouncedValue } from '../ui/kit.tsx'
+import { useConfirm } from '../ui/confirm.tsx'
+import { ListSkeleton, useTransientNotice } from './hooks.tsx'
+import { kbCacheKey, useKbScope } from './kb-scope.ts'
+import { useKbIndexBuild } from './kb-index-build.ts'
+import { KbFileDetailPane, type KbFileReaderState } from './kb-files-detail.tsx'
+import { KbProcessingEntry } from './kb-processing-panel.tsx'
+import { KbToolsMenu } from './kb-batch-actions.tsx'
+import { useKbFilesBatch } from './use-kb-files-batch.ts'
+import { useKbIndexPolling, useKbParsePolling } from './use-kb-files-polling.ts'
+import { useKbFilesSnapshot } from './use-kb-files-snapshot.ts'
+import { useKeepAliveActive } from './keep-alive.tsx'
+import { useKbUpload } from './use-kb-upload.ts'
+import { KbUploadDropzone, KbUploadReceipt } from './kb-upload-dropzone.tsx'
+import css from './kbfiles.module.css'
+import kitCss from '../ui/kit.module.css'
+import { FILTERS, KbFileList, KbPanelAlerts, KbTitleRow, PARSE_LOOK, SnippetText, StateFilter, cachedFiles, indexLabel } from './kb-files-support.tsx'
+
+/**
+ * 知识库文件面板。
+ * @param props.focusFileId - 要就地选中的文件（问答引用点「知识库文件」时带过来）。
+ * @param props.focusNonce - 同一条引用连点两次也要能重新定位：只靠 `fileId` 变化，
+ *   第二次点击不会触发任何 effect（值没变），界面看起来就是「点了没反应」。
+ * @returns 文件书架的元素树。
+ */
+/**
+ * 结果区标题里的那一段「本次跑了哪些通道」（W2-7.4）。
+ *
+ * 两路都跑成时叫「混合检索」，只有一路时叫「关键词检索」—— 与 `degraded.label` 互斥：
+ * 有降级说明时整句取自后端（那句话有三种触发条件，前端猜一种就会在其余两种下说错）。
+ * @param res - 检索结果。
+ * @returns 通道名。
+ */
+function searchTitleBase(res: KbSearchResult): string {
+  const active = (res.stats.channels ?? []).filter((c) => c.active)
+  return active.length > 1 ? '混合检索' : '关键词检索'
+}
+
+/**
+ * 「关键词命中 x · 语义命中 y」那一行（W2-7.4）。
+ *
+ * 口径：`stats.channels` 里每一项是**该路自己**的命中数（融合前），不是融合后的条数 ——
+ * 融合去重后总数会小于两者之和（同一块两路都命中只留一条），拿总数冒充任一路，
+ * 用户会以为另一路白跑了。
+ * @param res - 检索结果。
+ * @returns 命中数片段；没跑成的那一路不出现（那时它压根不在 `channels` 里）。
+ */
+export function channelCountLine(res: KbSearchResult): string {
+  const label = (c: string): string => (c === `dense` ? `语义命中` : `关键词命中`)
+  return (res.stats.channels ?? [])
+    .filter((c) => c.active)
+    .map((c) => `${label(c.channel)} ${c.count}`)
+    .join(' · ')
+}
+
+function KbFilesLoadingPane(): React.JSX.Element {
+  return (
+    <div className={css.loadingPane}>
+      <ListSkeleton rows={6} />
+      <div className={kitCss.loadingHint}>
+        正在读取本地文件索引，完成后会自动显示；解析状态与处理进度会随结果更新。
+      </div>
+    </div>
+  )
+}
+
+export function KbFilesPanel({ focusFileId, focusNonce }: {
+  focusFileId?: number | null
+  focusNonce?: number
+} = {}): React.JSX.Element {
+  const active = useKeepAliveActive()
+  // 「当前是哪个库」由分段条右侧的切换器决定，而切换器在合并外壳里 —— 不是本组件的父级，
+  // 所以走订阅（`useKbScope`）而不是 props（与 KnowledgeBasePanel 同口径）。
+  const { kbId, kbs } = useKbScope()
+  /** 提示语里的库名。多库之后「文件列表读取失败」至少对应 N 个库，不说是哪个等于没说。 */
+  const kbLabel = useMemo(() => {
+    const name = kbs.find(k => k.id === kbId)?.name
+    return name ? `「${name}」` : ''
+  }, [kbs, kbId])
+
+  /** 文件列表快照（N1：读失败必须与「确实没有文件」分开）。 */
+  const {
+    snapshot, setSnapshot, readError, loading, loadingMore, hasMore, loadMore, error, setError, now, load,
+  } = useKbFilesSnapshot(kbId)
+  const [query, setQuery] = useState('')
+  const debounced = useDebouncedValue(query, 300)
+  /** 去掉首尾空白后的关键词：空串表示「没有在搜」，是这一屏唯一的判据。 */
+  const kw = debounced.trim()
+  const [filter, setFilter] = useState<StateFilter>('all')
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  /** 正文检索的结果 / 失败原因 / 是否在途。三态各有各的话要说，见结果区。 */
+  const [search, setSearch] = useState<KbSearchResult | null>(null)
+  const [searchError, setSearchError] = useState<string | null>(null)
+  const [searching, setSearching] = useState(false)
+  const upload = useKbUpload(kbId, () => load({ silent: true }), active)
+  const adding = upload.busy
+  /** 正在被改的那一行（删除 / 开关）：期间禁用它的按钮，避免同一行并发两次变更。 */
+  const [busyId, setBusyId] = useState<number | null>(null)
+  /**
+   * 本库的向量索引状态（`getKbVectorIndex`）。
+   *
+   * `null` 是「还没读到」，**不等于**「没有索引」—— 两者在界面上说的话不一样，
+   * 混起来就是 N1 那条老毛病（读失败被显示成「确实没有」）。
+   */
+  const [indexView, setIndexView] = useState<KbVectorIndexView | null>(null)
+  /** 建索引失败的原因（出站拦截 / 未配向量模型 / 网络）。 */
+  const [indexError, setIndexError] = useState<string | null>(null)
+  const { notice, flash, hold } = useTransientNotice()
+  const confirm = useConfirm()
+
+  /**
+   * 正文检索。有关键词就跑一次，关键词变了就再跑（`debounced` 已做过 300ms 收敛）。
+   *
+   * `alive` 兜住「切库 / 连打两个词再退格」这类竞态：先发出的那次回来得晚，
+   * 若直接落库就会覆盖后一次的结果 —— 界面显示上一个词的命中，而输入框里是新词。
+   */
+  useEffect(() => {
+    if (kw === '') {
+      setSearch(null)
+      setSearchError(null)
+      setSearching(false)
+      return
+    }
+    let alive = true
+    setSearching(true)
+    setSearchError(null)
+    void (async () => {
+      try {
+        const r = await apiSearchKb(kbId, kw)
+        if (alive) setSearch(r)
+      } catch (e) {
+        // 走到这里只可能是传输层失败。库打不开那类**业务**失败由后端写在结果里
+        // （`readError`），在结果区里说 —— 一次检索失败不该把整屏刷成红色报错。
+        if (alive) setSearch(null)
+        if (alive) setSearchError((e as Error).message)
+      } finally {
+        if (alive) setSearching(false)
+      }
+    })()
+    return () => { alive = false }
+  }, [kbId, kw])
+
+  /** 手里这份结果是不是**当前关键词**的：切词 / 切库后在途的那一小段里，旧结果不展示。 */
+  const searchStale = search === null || search.query !== kw
+  const hits = search === null ? [] : search.hits
+
+  /**
+   * 正文命中过的文件 id：左侧列表据此把「正文里命中、文件名里没有」的文件也留下。
+   *
+   * 少了这一步，用户搜一个只出现在正文里的词，左侧会说「没有匹配的文件」，
+   * 而上方结果区正列着命中 —— 同一屏里两句话互相打脸。
+   */
+  const contentFileIds = useMemo(() => {
+    const ids = new Set<number>()
+    for (const h of search?.hits ?? []) ids.add(h.fileId)
+    return ids
+  }, [search])
+
+  /**
+   * 结果区标题：`仅关键词（未建向量索引）· 关键词命中 5 · 7 条 · 用时 12ms`（设计稿 §8.4 的第 2 行）。
+   *
+   * 降级文案**整句取自后端** `degraded.label`：界面不复述「为什么只有关键词」——
+   * 那句话有三种触发条件（没建向量 / 没有 Key / 断网），
+   * 前端自己猜一种，就会在其余两种下说错（§6.3：只说明现状）。
+   *
+   * T3 阶段这里也不会出现「建立索引」按钮：那是 T4 的稠密索引动作，
+   * 现在放一个按不动的按钮，比不放更糟。
+   */
+  const searchTitle = useMemo(() => {
+    if (search === null || searchStale) return '正在检索正文…'
+    const base = search.degraded?.label ?? searchTitleBase(search)
+    return `${base}${channelCountLine(search) === '' ? '' : ' · ' + channelCountLine(search)} · ${search.hits.length} 条 · 用时 ${Math.round(search.stats.elapsedMs)}ms`
+  }, [search, searchStale])
+
+  /**
+   * 「一条都没搜到」的原因要分开说（与 N1 同一条纪律）：
+   * 「查询里没有可检索的字词」（纯标点）与「库里确实没有」是两件事，
+   * 前者换一个词就有了，后者才说明库里没这个内容。
+   */
+  const emptySearchText = useMemo(() => {
+    if (search?.stats.channels[0]?.note === '查询里没有可检索的字词') {
+      return `「${kw}」里没有可检索的字词（试试中文词或字母数字）。`
+    }
+    return `正文里没有匹配「${kw}」的内容。结果区只搜正文，按文件名找请看下方的列表。`
+  }, [search, kw])
+
+  // 切库：先按新库的首帧缓存顶上去（有缓存就不闪骨架屏），再把「属于上一个库」的
+  // 界面状态清干净 —— 选中的文件 id、关键词、状态筛选、上一次的添加回执。
+  // 只重取数据而留着这几样，用户会在乙库里看到「高亮着甲库那个文件」；若那个 id
+  // 恰好也存在，详情区显示的就是别的库的文件。真数据紧接着由上面的 `[load]` 取回。
+  useEffect(() => {
+    setSelectedId(null)
+    setQuery('')
+    setFilter('all')
+    // 检索结果也属于「上一个库」：留着它，切库后会在乙库的界面里看到甲库的命中。
+    setSearch(null)
+    setSearchError(null)
+    setSearching(false)
+  }, [kbId])
+
+  const files = snapshot.items
+  const total = snapshot.total
+  const batchJobs = useKbFilesBatch(kbId, files, {
+    flash, hold, confirm, reload: useCallback(() => load({ silent: true }), [load]),
+  })
+
+  /**
+   * 「有没有还在解析的文件」的指纹（只有集合变了才变）。
+   *
+   * 用 id 拼串而不是数组本身：数组每次渲染都是新引用，直接进依赖会让下面那条 effect
+   * 空转（每渲染一次就重建一个定时器）。指纹还带来一个想要的性质 ——
+   * 解析**有进展**（集合变小）时预算重新开始，而卡住不动时会走到上限停下。
+   */
+  const pendingKey = useMemo(
+    () => files.filter(f => PARSE_LOOK[f.parseState].pending).map(f => f.id).join(','),
+    [files],
+  )
+
+  /**
+   * 解析进度轮询（阶段 D · D2）。
+   *
+   * 为什么需要它：B 档（PDF / Word / Excel）登记之后**不是当场解完的** —— 后端只落一行
+   * `parse_state='queued'`，由队列执行器随后推进（`queued → parsing → chunking → ready`）。
+   * 没有这条 effect，用户点完「添加」看到的是一个不动的「排队中」，只能自己点「刷新」
+   * 才看得到结果 —— 而那三个中间态本来就**是真的**，缺的只是让它自己刷新。
+   *
+   * 三处刻意的选择（任一处写错都会退化成「画假进度」）：
+   *   · 只在真有 pending 文件时才建定时器；全是 `ready` 时一个都不建；
+   *   · 走 `silent` 读取（理由见 `load`）；
+   *   · **有上限**：执行器被强关时那一行会停在 `parsing` 而不再推进，没有上限就会
+   *     永远每 1.5 秒查一次库。到点停下、留用户点「刷新」—— 停下比「悄悄一直查」
+   *     诚实，也比显示一个假的「正在跑」好。
+   */
+  useKbParsePolling(active, pendingKey, load)
+
+  /**
+   * 读一次本库的向量索引状态。
+   *
+   * 失败**不显示成「没有索引」**：读不到就是读不到，按钮照旧可点，点了会拿到真错误。
+   * 这条与 N1（读失败 vs 确无数据）同一个口径 —— 派生状态最容易在这里说谎。
+   */
+  const loadIndex = useCallback(async (): Promise<void> => {
+    try {
+      setIndexView(await apiGetKbVectorIndex(kbId))
+      setIndexError(null)
+    } catch (e) {
+      // 保留上一次的值（不把读失败显示成「没有索引」），但**必须说出来**：
+      // 旧实现 catch 为空，首次读取失败时芯片会永远停在「读取中…」。
+      setIndexError((e as Error).message || '读取失败')
+    }
+  }, [kbId])
+
+  // 换库 ⇒ 先清掉上一个库的状态再读。不清的话会短暂显示「甲库已建 1,240 块」，
+  // 而用户此刻看的是乙库的文件列表 —— 这正是「切库没反应」那一类错觉的来源。
+  useEffect(() => {
+    setIndexView(null)
+    setIndexError(null)
+    void loadIndex()
+  }, [loadIndex])
+
+  /**
+   * W3-11.5：建索引与停止（整块搬去 kb-index-build.ts：面板主体已超函数体棘轮）。
+   */
+  const { indexing, jobId: indexJobId, error: indexBuildError, run: runIndex, cancel: cancelIndex } =
+    useKbIndexBuild(kbId, flash, () => { void loadIndex() })
+
+  /**
+   * 在飞建索引的轮询。
+   *
+   * 判据用**后端的 job**而不是本地的 `indexing`：建索引可能由另一个入口触发（或本组件
+   * 卸载重挂过），只看本地状态会让按钮在「其实还在跑」时提前恢复可点。
+   */
+  const indexJobKey = indexView?.job ? `${indexView.kbId}:${indexView.job.done}` : ''
+  useKbIndexPolling(active, indexJobKey, loadIndex)
+  /**
+   * 本面板发起的构建：**在跑的时候也要轮询**。
+   *
+   * 上面那条轮询以「后端的 job」为判据，而 indexView 只在构建结束的 `onDone` 里刷新 ——
+   * 于是自己发起的那一次全程看不到 `done/total`，芯片只有一句静止的「建索引中…」。
+   * 这里在本地 `indexing` 为真时先立刻读一次、再按 1.2s 轮询；job 一出现，
+   * 上面那条会按 done 变化继续接棒。
+   */
+  useEffect(() => {
+    if (!indexing) return
+    void loadIndex()
+    const timer = setInterval(() => { void loadIndex() }, 1200)
+    return () => { clearInterval(timer) }
+  }, [indexing, loadIndex])
+
+  /**
+   * 关键词**同时**过滤文件名与正文（设计稿 §8.4：用户不选模式，系统决定）。
+   *
+   * 两条路都要留：文件名里没有、但正文命中的文件也留下 —— 否则用户搜一个只出现在
+   * 正文里的词，左侧会说「没有匹配的文件」而上方结果区正列着命中。
+   * 反过来只有文件名命中、正文一条都没有也是正常情形（比如按扩展名找文件）。
+   */
+  const searched = useMemo(() => {
+    const q = debounced.trim().toLowerCase()
+    if (q === '') return files
+    return files.filter(f =>
+      f.name.toLowerCase().includes(q) || f.ext.toLowerCase().includes(q) || contentFileIds.has(f.id))
+  }, [files, debounced, contentFileIds])
+
+  const counts = useMemo(() => {
+    let pending = 0
+    let attention = 0
+    let ready = 0
+    for (const f of searched) {
+      const look = PARSE_LOOK[f.parseState]
+      if (look.pending) pending += 1
+      else if (look.attention) attention += 1
+      else ready += 1
+    }
+    return { all: searched.length, pending, attention, ready }
+  }, [searched])
+
+  const visible = useMemo(() => {
+    if (filter === 'all') return searched
+    return searched.filter((f) => {
+      const look = PARSE_LOOK[f.parseState]
+      if (filter === 'pending') return look.pending
+      if (filter === 'attention') return look.attention
+      return !look.pending && !look.attention
+    })
+  }, [searched, filter])
+
+  const selected = useMemo(() => files.find(f => f.id === selectedId) ?? null, [files, selectedId])
+  const firstVisibleId = visible.length > 0 ? visible[0]?.id ?? null : null
+  /** 工具栏右侧那枚索引状态：文案与色调都由 `indexLabel` 决定（四种未就绪说法不同）。 */
+  const idx = indexLabel(indexView)
+  /** 在飞建索引的进度后缀：没有 job 时是空串，不占位。 */
+  const idxJob = indexView?.job ?? null
+  const idxText = idxJob && idxJob.total > 0
+    ? `${idx.text} · 进行中 ${idxJob.done}/${idxJob.total}`
+    : idx.text
+
+  // 详情默认落在第一条：主从视图里右侧空着，用户得自己猜「要点一下左边」。
+  // 只依赖两个原子值而不是 `visible` 数组，数组每次渲染都是新引用，会让 effect 空转。
+  // 判「选中项是否还在当前文件集里」而不是只看 null：删除当前文件、或搜索/筛选把它
+  // 挡住之后，右栏会停在空态且没有行高亮，用户还得自己再点一次。
+  useEffect(() => {
+    const stillListed = selectedId !== null && files.some(f => f.id === selectedId)
+    if (!stillListed && firstVisibleId !== null) setSelectedId(firstVisibleId)
+  }, [selectedId, firstVisibleId, files])
+
+  // 从问答引用跳进来时**直接选中那个文件**：落到一个几百条的列表里让用户自己找，
+  // 等于没跳 —— 而且用户并不知道要找的是哪一条。
+  // 这条 effect 必须声明在上面 [kbId] 那条「清空上一个库的状态」**之后**：两者会在
+  // 同一个 commit 里先后执行，顺序反了就会先选中再被清成 null，跳进来看到的是空的。
+  // 清掉关键词与状态筛选同理：筛选条件会把这个文件挡在 `visible` 之外，
+  // 那样选中行根本不在渲染出来的列表里。
+  useEffect(() => {
+    const id = Math.trunc(Number(focusFileId))
+    if (!Number.isFinite(id) || id <= 0) return
+    setSelectedId(id)
+    setQuery('')
+    setFilter('all')
+  }, [focusFileId, focusNonce])
+
+  const addFiles = upload.pick
+
+  /**
+   * 从知识库里删掉一个文件。
+   *
+   * **不碰用户电脑上的原文件** —— 这句必须写进确认框：不写的话用户不敢点，
+   * 或者更糟，以为文件被删了而去回收站找。`kbId` 传进去当守卫。
+   */
+  const remove = useCallback(async (f: KbFileMeta): Promise<void> => {
+    const ok = await confirm({
+      title: `从知识库移除「${f.name}」？`,
+      message: '会一并清掉它在库里解析出的文本块与向量（因此不再被检索到）。'
+        + ' 你电脑上的原文件不会被删除或修改 —— 移除的只是知识库里的这一份。',
+      tone: 'danger',
+      confirmText: '移除',
+    })
+    if (!ok) return
+    setBusyId(f.id)
+    try {
+      const r = await apiDeleteKbFile(kbId, f.id)
+      if (!r.ok) { setError(r.error ?? '移除失败'); return }
+      if (selectedId === f.id) setSelectedId(null)
+      flash(r.removedChunks !== undefined ? `已移除，清掉 ${r.removedChunks} 个文本块` : '已移除')
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusyId(null)
+    }
+  }, [confirm, flash, kbId, load, selectedId])
+
+  /**
+   * 在资源管理器中定位原文件。走 preload 的 `showInFolder`（与「导出历史」同一个通道）。
+   *
+   * 为什么值得给这个按钮：本面板**只登记**用户电脑上的路径，从不持有文件 —— 用户想核对
+   * 「我当初加的是哪一份」时，界面上唯一能给的答案就是这条路径，而一串 `D:\…` 文本
+   * 既读不完也点不动。没有定位入口，路径就只是给人看的死字。
+   * 后端不回报原文件是否还在（`KbFileMeta` 没有 exists 字段），所以这里不假装知道：
+   * 定位失败（文件被移走 / 删掉）由 `showItemInFolder` 自己什么都不做来表达。
+   * @param f - 要定位的那个文件。
+   */
+  const reveal = useCallback(async (f: KbFileMeta): Promise<void> => {
+    if (!f.srcPath) { hold('这条记录没有原始路径（可能是早期迁移进来的）'); return }
+    try {
+      const api = window.electronAPI
+      if (!runtimeCapabilities().shellOpen || !api?.showInFolder) { hold('「在文件夹中显示」只在电脑上可用'); return }
+      await api.showInFolder(f.srcPath)
+    } catch (e) {
+      hold('定位失败：' + (e as Error).message)
+    }
+  }, [hold])
+
+  /**
+   * 就地展开的正文阅读器。`null` = 收起。
+   *
+   * 带着 `fileId` 而不是只存 items：一次取数在路上时用户可能已经点到别的文件、
+   * 甚至切了库，回来时必须核对「这份结果是不是我现在要看的那个」—— 不核对的后果是
+   * 甲文件的正文显示在乙文件的标题下面，而那看起来完全像是乙文件的内容。
+   */
+  const [reader, setReader] = useState<KbFileReaderState | null>(null)
+  /**
+   * `reader` 的镜像，供 `loadChunks` 的循环里读「用户是不是已经切走了」。
+   *
+   * 为什么不用 `reader` 本身：`loadChunks` 的依赖里放 `reader` 会让它的身份每轮都变，
+   * 详情区也会跟着无效重渲染。用 ref 读最新值，回调身份保持稳定。
+   */
+  const readerRef = useRef<KbFileReaderState | null>(null)
+  readerRef.current = reader
+
+  const {
+    busySummaryId, busyEntityId, summaryErrors, entityErrors,
+    runSummary, saveAsNote, extractEntities,
+  } = useKbFileDetailActions(kbId, { flash, reload: load })
+  /**
+   * 读某个文件的**全部**正文块（自动循环拉完，不用手动点「继续加载」）。
+   *
+   * 实现搬到 `kb-save-note.ts` 的 `useLoadAllChunks`（单函数行数棘轮）。
+   */
+  const loadChunks = useLoadAllChunks(kbId, { readerRef, setReader })
+
+  // 正文默认收起：选中文件只显示详情，用户点「查看正文」时才加载。
+  // 切到另一个文件时必须清掉上一份正文，否则旧正文会显示在新文件标题下面。
+  //
+  // ⚠ 依赖里**只能放 `selectedId` 这个原子值，不能放 `selected`**：解析中的文件每
+  // `PARSE_POLL_MS` 轮询一次，每次轮询都会重建整个 snapshot，于是 `selected` 每 1.5 秒
+  // 就是一个新引用 —— 依赖它等于每轮都误判成「切了文件」。
+  useEffect(() => {
+    setReader(null)
+  }, [selectedId])
+
+  /**
+   * 切换一个文件是否参与向量化（出网）。
+   *
+   * 关掉之后该文件**完全不出网**，但仍留在关键词索引里可被搜到 ——
+   * 这正是「库里有合同，但我还想搜到它」的实现方式：这里只说「允许」，不承诺「打开就一定出网」。
+   *
+   * 成功后**就地改这一行**而不是整表重取：切一个开关让整个列表闪一次（时间戳全变）
+   * 是没必要的动作，而且会把用户正在看的那一行滚动位置顶走。
+   */
+  const toggleRag = useCallback(async (f: KbFileMeta, next: boolean): Promise<void> => {
+    setBusyId(f.id)
+    try {
+      const r = await apiSetKbFileRag(kbId, f.id, next)
+      if (!r.ok) { setError(r.error ?? '切换失败'); return }
+      const items = snapshot.items.map(x => (x.id === f.id ? { ...x, includeInRag: next } : x))
+      const totalNow = snapshot.total
+      setSnapshot({ items, total: totalNow })
+      // 渲染缓存里那份也要跟着改：否则切走再切回来，首帧画的是开关改之前的状态。
+      writeRenderCache(kbCacheKey('kb-files', kbId), { items, total: totalNow })
+      flash(next ? '已允许该文件参与语义检索（会出网）' : '已停止该文件出网，仍可用关键词搜到')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusyId(null)
+    }
+  }, [flash, kbId, snapshot])
+
+  const filtering = debounced !== '' || filter !== 'all'
+  /** 列表为空时分三种说法：读不到 / 还没有文件 / 筛不出来。混成一句会让排查方向全错。 */
+  const emptyNode = readError
+    ? (
+      <EmptyState
+        title="读不到文件列表"
+        desc={`${kbLabel || '这个库'}的文件索引打不开，所以这里列不出内容（不是「还没有文件」）。上面的报错里是原因，稍后点「刷新」重试。`}
+      />
+    )
+    : filtering
+      ? (
+        <EmptyState
+          title="没有匹配的文件"
+          desc={`当前条件：${[debounced ? `「${debounced}」（文件名或正文）` : '', filter !== 'all' ? `状态「${FILTERS.find(f => f.key === filter)?.label ?? ''}」` : ''].filter(Boolean).join(' · ')}。换个词，或清除筛选看全部。`}
+          action={<Button variant="pill" onClick={() => { setQuery(''); setFilter('all') }}>清除筛选</Button>}
+        />
+      )
+      : (
+        <EmptyState
+          title="还没有登记文件"
+          action={<Button variant="pill" onClick={() => { void addFiles() }} disabled={adding} {...desktopActionProps()}>{desktopAction() ? '添加文件（仅电脑）' : '添加文件'}</Button>}
+        />
+      )
+
+  return (
+    <div className={clsx(kitCss.panelShell, css.shell)}>
+      <KbUploadDropzone kbId={kbId} busy={upload.busy}>
+      {/* 页头与工具栏**吸顶**，与笔记库同一套骨架：三栏之后本面板高度由外壳给足，
+          整块跟着滚会让「添加文件 / 搜索 / 状态筛选」滚出屏幕。 */}
+      <div className={css.head}>
+        {/* 2026-10-17 压缩页头（用户要求「不要占用太多空间」）。
+            改前是「标题 + 两行描述 + 工具栏 + 解析队列」四行，把列表挤到很下面。
+            现在：
+              · 描述收进标题的 `title`（悬停即见）—— 它是「第一次用才看一次」的信息，
+                不该每次都占一行；
+              · 「已登记 N 个」与索引状态并进标题行，不再单独占工具栏右侧；
+              · 解析与批量进度合并进「文档处理状态」，只在有活干或需处理时出现。 */}
+        <PanelHeader
+          title={<KbTitleRow visible={visible.length} total={total} index={idx} />}
+          actions={(
+            <>
+              <Button variant="primary" onClick={() => { void addFiles() }} disabled={adding} {...desktopActionProps()}>
+                {adding ? '添加中…' : desktopAction() ? '＋ 添加文件（仅电脑）' : '＋ 添加文件'}
+              </Button>
+              {/* 低频文档动作收进菜单：页头只保留「添加文件」这一个主操作。
+                  语义索引会把本库 `include_in_rag=1` 文件的正文发给向量模型，菜单项标注「会出网」。 */}
+              <KbToolsMenu
+                run={batchJobs.run}
+                runningId={batchJobs.runningId}
+                indexing={indexing}
+                loading={loading}
+                onIndex={() => { void runIndex(false) }}
+                onCancelIndex={() => { void cancelIndex() }}
+                onSummaries={() => { void batchJobs.batchSummaries() }}
+                onEntities={() => { void batchJobs.batchEntities() }}
+                onRefresh={() => { void load() }}
+              />
+            </>
+          )}
+        />
+
+        <Toolbar
+          left={(
+            <>
+              <SearchInput
+                value={query}
+                onChange={setQuery}
+                placeholder="搜索文件名与正文…"
+                ariaLabel="搜索知识库文件与正文"
+              />
+              <div className={css.stateBar} role="group" aria-label="按解析状态筛选">
+                {FILTERS.map(f => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    className={css.chip}
+                    data-on={filter === f.key ? '1' : undefined}
+                    aria-pressed={filter === f.key}
+                    onClick={() => { setFilter(f.key) }}
+                  >
+                    {f.label}<span className={css.chipCount}>{counts[f.key]}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          right={(
+            <KbProcessingEntry files={files} batchJobs={batchJobs} onSelectFile={setSelectedId} />
+          )}
+        />
+      </div>
+
+      {notice && <div className={css.notice}>{notice}</div>}
+      {error && <div className={kitCss.error} role="alert">{error}</div>}
+      <KbPanelAlerts indexBuildError={indexBuildError} indexError={indexError} readError={readError} kbLabel={kbLabel} />
+      {/* 独立于正文滚动区，避免回执挤出已展开的阅读器。 */}
+      <KbUploadReceipt kbId={kbId} batch={upload.batch} busy={upload.busy} ownBusy={upload.ownBusy} />
+
+      {/* 滚动区：回执、检索结果与主从两栏一起滚（与改前「整块面板滚」的行为一致），
+          被吸住的只有上面的页头与工具栏。 */}
+      <div className={css.bodyWrap}>
+        {/* 正文检索结果（设计稿 §8.4）。只在有关键词时出现：它不占独立视图，
+            也不给「只用关键词 / 语义」这类模式开关 —— 走哪条通道由系统决定，
+            标题行说明实际走了什么（§6.3：降级必须被看见）。 */}
+        {kw !== '' && (
+          <section className={css.results} aria-label="正文检索结果" aria-busy={searching}>
+            <div className={css.resultsHead}>
+              <span className={css.resultsTitle}>{searchTitle}</span>
+              <span className={css.resultsHint}>按「{kw}」</span>
+            </div>
+
+            {searchError ? (
+              <div className={kitCss.error} role="alert">正文检索没有完成：{searchError}</div>
+            ) : search?.error ? (
+              <div className={kitCss.error} role="alert">{search.error}</div>
+            ) : search?.readError ? (
+              <div className={kitCss.error} role="alert">
+                正文索引读取失败（不是「没有匹配的内容」）：{search.readError}
+              </div>
+            ) : searchStale ? (
+              <div className={css.resultsEmpty}>正在检索正文…</div>
+            ) : hits.length === 0 ? (
+              <div className={css.resultsEmpty}>{emptySearchText}</div>
+            ) : (
+              <ul className={css.hitList}>
+                {hits.map(h => (
+                  <li key={h.chunkId} className={css.hit}>
+                    {/* 点一条结果 → 在左侧选中那个文件：检索是「找到文件」的入口，
+                        状态 / 是否出网 / 原路径都在右栏，不该让用户自己再回去找。 */}
+                    <button type="button" className={css.hitHead} onClick={() => { setSelectedId(h.fileId) }}>
+                      <span className={css.hitFile} title={h.fileName}>{h.fileName}</span>
+                      {h.page > 0 ? <span className={css.hitDot}>· 第 {h.page} 页</span> : null}
+                      {h.heading ? <span className={css.hitCrumb} title={h.heading}>· {h.heading}</span> : null}
+                    </button>
+                    <p className={css.hitSnippet}><SnippetText text={h.snippet} marks={h.marks} /></p>
+                    <div className={css.hitMeta}>
+                      <span>得分 {h.score.toFixed(3)}</span>
+                      <span>关键词 #{h.ranks.sparse ?? '—'}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        <div className={css.body}>
+          {/* 左：文件列表 */}
+          <Card flush className={clsx(css.listPane, css.fillCard, visible.length === 0 && css.listPaneWide)}>
+            {loading && files.length === 0 ? (
+              <KbFilesLoadingPane />
+            ) : visible.length === 0 ? emptyNode : (
+              <KbFileList
+                items={visible}
+                selectedId={selectedId}
+                now={now}
+                hasMore={hasMore}
+                loadingMore={loadingMore}
+                shownCount={files.length}
+                total={total}
+                onSelect={setSelectedId}
+                onLoadMore={() => { void loadMore() }}
+              />
+            )}
+          </Card>
+
+          <KbFileDetailPane
+            hidden={visible.length === 0}
+            loading={loading}
+            selected={selected}
+            busyId={busyId}
+            busySummaryId={busySummaryId}
+            busyEntityId={busyEntityId}
+            summaryError={selectedId === null ? null : (summaryErrors.get(selectedId) ?? null)}
+            entityError={selectedId === null ? null : (entityErrors.get(selectedId) ?? null)}
+            reader={reader}
+            now={now}
+            onSummarize={runSummary}
+            onExtractEntities={extractEntities}
+            onSaveAsNote={saveAsNote}
+            onChunks={loadChunks}
+            onCloseReader={() => { setReader(null) }}
+            onReveal={reveal}
+            onRemove={remove}
+            onToggleRag={toggleRag}
+          />
+        </div>
+      </div>
+      </KbUploadDropzone>
+    </div>
+  )
+}

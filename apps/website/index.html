@@ -1,0 +1,2132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Super Time · 本机微信数据工作台</title>
+<meta name="description" content="Super Time 是面向 Windows 10/11 x64 与微信 4.x 的本机数据工作台：会话与媒体回看、检索与分析、带引用问答、知识库、微信原生 OCR、洞察和消息触发。公开可下载版本为 1.4.5。AI 与外部投递均为可选配置。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Super Time">
+<meta property="og:title" content="Super Time · 本机微信数据工作台">
+<meta property="og:description" content="面向 Windows 10/11 x64 与微信 4.x 的本机数据工作台。公开可下载版本为 1.4.5。">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#04050a">
+<!-- Remote API 方法数以 docs/API.md 为准。 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23070a13'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2322d3ee' stroke-width='4'/%3E%3Cpath d='M32 18v15l9 6' fill='none' stroke='%23a78bfa' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>
+/* 仅在可运动画时先隐藏 .rv，避免无 JS / 减弱动画用户看到空白首页 */
+(function(){
+  try{
+    if (!window.matchMedia || !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.documentElement.classList.add("js-animating");
+    }
+  }catch (e) {}
+})();
+</script>
+<style>
+/* ==========================================================================
+   Super Time · 官网
+   深色底 + 霓虹渐变 + 动态光效 + 滚动叙事
+   ========================================================================== */
+
+:root{
+  --bg:#04050a;
+  --bg-2:#070a13;
+  --bg-3:#0b1020;
+  --panel:rgba(14,19,33,.72);
+  --panel-2:rgba(10,14,25,.86);
+  --line:rgba(122,160,255,.14);
+  --line-2:rgba(122,160,255,.26);
+  --txt:#e9edff;
+  --txt-2:#9aa6c9;
+  --txt-3:#63708f;
+  --cy:#22d3ee;
+  --vi:#8b5cf6;
+  --mg:#f472b6;
+  --gr:#0ac97a;
+  --grad:linear-gradient(100deg,#22d3ee 0%,#8b5cf6 48%,#f472b6 100%);
+  --grad-soft:linear-gradient(100deg,rgba(34,211,238,.16),rgba(139,92,246,.16) 50%,rgba(244,114,182,.16));
+  --grad2:linear-gradient(90deg,#22d3ee,#8b5cf6);   /* 汉堡按钮三杠用的短渐变 */
+  --mono:ui-monospace,monospace;
+  --sans:system-ui,sans-serif;
+  --r:18px;
+  --maxw:1200px;
+  --ease:cubic-bezier(.22,.72,.22,1);
+  /* 吸顶导航实测高度：按钮 42 + 内边距 14×2 + 底边框 1 + 进度条 2 */
+  --navh:73px;
+}
+
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:84px;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--txt);
+  font-family:var(--sans);font-size:16px;line-height:1.75;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  overflow-x:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:
+    radial-gradient(1200px 620px at 12% -8%,rgba(34,211,238,.16),transparent 62%),
+    radial-gradient(1000px 560px at 88% 4%,rgba(139,92,246,.18),transparent 60%),
+    radial-gradient(900px 700px at 50% 108%,rgba(244,114,182,.10),transparent 62%),
+    var(--bg);
+}
+/* 细网格 + 噪点 */
+body::after{
+  content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+  background-image:
+    linear-gradient(rgba(122,160,255,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(122,160,255,.045) 1px,transparent 1px);
+  background-size:64px 64px,64px 64px;
+  mask-image:radial-gradient(circle at 50% 22%,#000 0%,transparent 78%);
+  -webkit-mask-image:radial-gradient(circle at 50% 22%,#000 0%,transparent 78%);
+}
+img,svg{display:block;max-width:100%}
+img{height:auto}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a,button{ -webkit-tap-highlight-color:transparent;touch-action:manipulation}
+h1,h2,h3,h4,h5,p,li{overflow-wrap:break-word}
+::selection{background:rgba(139,92,246,.42);color:#fff}
+
+.wrap{width:100%;max-width:var(--maxw);margin:0 auto;padding-left:clamp(16px,4.6vw,24px);padding-right:clamp(16px,4.6vw,24px);position:relative;z-index:2}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.grad-txt{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ---------- 通用元件 ---------- */
+.chip{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:6px 14px;border-radius:999px;font-size:12.5px;letter-spacing:.06em;
+  border:1px solid var(--line-2);background:rgba(12,17,31,.66);color:var(--txt-2);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+}
+.chip .dot{width:6px;height:6px;border-radius:50%;background:var(--cy);box-shadow:0 0 10px var(--cy);animation:pulse 2.2s var(--ease) infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.42;transform:scale(.72)}}
+
+.btn{
+  position:relative;display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  padding:13px 26px;border-radius:12px;font-size:14.5px;font-weight:600;letter-spacing:.02em;
+  transition:transform .35s var(--ease),box-shadow .35s var(--ease),border-color .35s var(--ease),background .35s var(--ease);
+  white-space:nowrap;overflow:hidden;
+}
+.btn svg{width:16px;height:16px;flex:none}
+.btn-primary{
+  color:#05060c;background:linear-gradient(100deg,#7ef0ff,#a78bfa 52%,#f9a8d4);
+  box-shadow:0 10px 34px -12px rgba(139,92,246,.85),0 0 0 1px rgba(255,255,255,.12) inset;
+}
+.btn-primary::after{
+  content:"";position:absolute;top:0;left:-120%;width:60%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);
+  transform:skewX(-18deg);transition:left .7s var(--ease);
+}
+.btn-primary:hover{transform:translateY(-3px);box-shadow:0 18px 46px -12px rgba(139,92,246,1),0 0 0 1px rgba(255,255,255,.24) inset}
+.btn-primary:hover::after{left:130%}
+.btn-ghost{border:1px solid var(--line-2);color:var(--txt);background:rgba(12,17,31,.6);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.btn-ghost:hover{transform:translateY(-3px);border-color:rgba(34,211,238,.6);box-shadow:0 14px 40px -18px rgba(34,211,238,.9)}
+
+.card{
+  position:relative;border-radius:var(--r);padding:26px;
+  background:linear-gradient(180deg,rgba(16,21,37,.86),rgba(8,11,20,.9));
+  isolation:isolate;transition:transform .5s var(--ease),box-shadow .5s var(--ease);
+}
+.card::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(140deg,rgba(34,211,238,.5),rgba(139,92,246,.34) 42%,rgba(244,114,182,.22) 70%,rgba(122,160,255,.06));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  opacity:.65;transition:opacity .5s var(--ease);
+}
+.card::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  background:radial-gradient(320px circle at var(--mx,50%) var(--my,0%),rgba(34,211,238,.16),transparent 62%);
+  transition:opacity .45s var(--ease);
+}
+.card:hover{transform:translateY(-6px);box-shadow:0 34px 70px -40px rgba(0,0,0,.95),0 0 60px -30px rgba(139,92,246,.6)}
+.card:hover::before{opacity:1}
+.card:hover::after{opacity:1}
+
+.ico{
+  width:46px;height:46px;border-radius:13px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(150deg,rgba(34,211,238,.18),rgba(139,92,246,.2));
+  border:1px solid var(--line-2);box-shadow:0 0 24px -10px rgba(34,211,238,.8) inset;
+}
+.ico svg{width:22px;height:22px;stroke:#a9e9ff;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 滚动揭示：默认可见，仅 js-animating 时先隐藏 ---------- */
+.rv{opacity:1;transform:none}
+.js-animating .rv{opacity:0;transform:translateY(26px);transition:opacity .9s var(--ease),transform .9s var(--ease);transition-delay:var(--d,0ms)}
+.js-animating .rv.in{opacity:1;transform:none}
+
+/* ---------- 导航 ---------- */
+.nav{
+  position:fixed;top:0;left:0;right:0;z-index:60;
+  transition:background .45s var(--ease),border-color .45s var(--ease),backdrop-filter .45s;
+  border-bottom:1px solid transparent;
+}
+.nav.solid{background:rgba(5,7,14,.78);-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%);border-bottom-color:var(--line)}
+.nav-in{max-width:var(--maxw);margin:0 auto;padding:14px clamp(16px,4.6vw,24px);display:flex;align-items:center;gap:clamp(10px,1.7vw,22px)}
+.brand{display:flex;align-items:center;gap:12px;flex:none}
+.brand-mark{
+  width:38px;height:38px;border-radius:11px;position:relative;display:grid;place-items:center;
+  background:linear-gradient(150deg,#0b1020,#131a33);border:1px solid var(--line-2);
+  box-shadow:0 0 26px -10px rgba(34,211,238,.9);
+}
+.brand-mark svg{width:22px;height:22px}
+.brand-txt{display:flex;flex-direction:column;line-height:1.16}
+.brand-txt b{font-size:17px;font-weight:700;letter-spacing:.01em}
+.brand-txt b em{font-style:normal;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand-txt i{font-style:normal;font-size:10.5px;color:var(--txt-3);letter-spacing:.22em}
+.nav-links{display:flex;align-items:center;gap:4px;margin-left:auto}
+.nav-links a{
+  position:relative;padding:9px 14px;border-radius:9px;font-size:14px;color:var(--txt-2);
+  transition:color .3s var(--ease),background .3s var(--ease);
+}
+.nav-links a::after{
+  content:"";position:absolute;left:14px;right:14px;bottom:4px;height:1.5px;border-radius:2px;
+  background:var(--grad);transform:scaleX(0);transform-origin:left;transition:transform .4s var(--ease);
+}
+.nav-links a:hover{color:var(--txt);background:rgba(122,160,255,.07)}
+.nav-links a:hover::after,.nav-links a.active::after{transform:scaleX(1)}
+.nav-links a.active{color:#fff}
+.nav-act{display:flex;align-items:center;gap:10px}
+.nav-act .btn{padding:10px 18px;font-size:13.5px}
+/* 汉堡按钮：几何参数集中成变量，展开态与布局同源，避免各写一套而错位 */
+.burger{
+  --bar-w:20px;--bar-h:2px;--bar-gap:5px;
+  display:none;width:42px;height:42px;border-radius:12px;padding:0;flex:none;
+  border:1px solid rgba(34,211,238,.34);background:rgba(9,13,24,.82);
+  flex-direction:column;justify-content:center;align-items:center;gap:var(--bar-gap);
+  transition:border-color .35s var(--ease),box-shadow .35s var(--ease)}
+.burger:hover{border-color:rgba(139,92,246,.7);box-shadow:0 0 32px -12px rgba(139,92,246,1)}
+.burger:hover span{background-position:100% 50%}
+.burger span{display:block;flex:none;width:var(--bar-w);height:var(--bar-h);border-radius:999px;
+  background:var(--grad2);background-size:200% 100%;background-position:0% 50%;
+  transition:transform .35s var(--ease),opacity .25s var(--ease),background-position .5s var(--ease)}
+.burger.on span:nth-child(1){transform:translateY(calc(var(--bar-h) + var(--bar-gap))) rotate(45deg)}
+.burger.on span:nth-child(2){opacity:0;transform:scaleX(.4)}
+.burger.on span:nth-child(3){transform:translateY(calc(-1 * (var(--bar-h) + var(--bar-gap)))) rotate(-45deg)}
+.nav-prog{height:2px;background:var(--grad);width:0;box-shadow:0 0 14px rgba(139,92,246,.9)}
+
+.drawer{
+  position:fixed;top:var(--navh);left:0;right:0;z-index:59;
+  padding:16px clamp(16px,4.6vw,24px) calc(26px + env(safe-area-inset-bottom));
+  max-height:calc(100vh - var(--navh));max-height:calc(100dvh - var(--navh));overflow-y:auto;overscroll-behavior:contain;
+  background:rgba(5,7,14,.96);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-bottom:1px solid var(--line);
+  display:grid;gap:6px;transform:translateY(-14%);opacity:0;pointer-events:none;
+  transition:transform .45s var(--ease),opacity .45s var(--ease);
+}
+.drawer.on{transform:none;opacity:1;pointer-events:auto}
+.drawer a{padding:13px 14px;border-radius:11px;font-size:15px;color:var(--txt-2);border:1px solid transparent}
+.drawer a:hover{color:#fff;background:rgba(122,160,255,.08);border-color:var(--line)}
+.drawer .btn{margin-top:8px}
+
+/* ---------- HERO ---------- */
+.hero{position:relative;padding:clamp(100px,11.5vw,150px) 0 clamp(54px,7vw,90px);overflow:hidden}
+#stars{position:absolute;inset:0;z-index:1;opacity:.75}
+.aurora{position:absolute;z-index:0;border-radius:50%;filter:blur(90px);pointer-events:none}
+.aurora.a{width:620px;height:620px;left:-14%;top:-18%;background:radial-gradient(circle,rgba(34,211,238,.34),transparent 66%);animation:float1 18s ease-in-out infinite}
+.aurora.b{width:660px;height:660px;right:-16%;top:-6%;background:radial-gradient(circle,rgba(139,92,246,.36),transparent 66%);animation:float2 22s ease-in-out infinite}
+.aurora.c{width:520px;height:520px;left:38%;top:34%;background:radial-gradient(circle,rgba(244,114,182,.20),transparent 66%);animation:float1 26s ease-in-out infinite reverse}
+@keyframes float1{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(56px,42px,0)}}
+@keyframes float2{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(-64px,50px,0)}}
+.scan{position:absolute;left:0;right:0;height:180px;z-index:1;pointer-events:none;opacity:.5;
+  background:linear-gradient(180deg,transparent,rgba(34,211,238,.09),transparent);
+  animation:scanmove 9s linear infinite}
+@keyframes scanmove{0%{top:-180px}100%{top:100%}}
+
+.hero-grid{position:relative;z-index:2;display:grid;grid-template-columns:1.06fr .94fr;gap:56px;align-items:center}
+.hero h1{
+  margin:18px 0 0;font-size:clamp(30px,4.2vw,56px);line-height:1.14;letter-spacing:-.02em;font-weight:750;
+}
+.hero h1 .line{display:block}
+.hero .lead{margin:20px 0 0;font-size:clamp(14px,3.6vw,17.5px);color:var(--txt-2);max-width:560px}
+.hero .lead b{color:var(--txt);font-weight:600}
+.typed{color:#bff3ff;font-family:var(--mono);font-size:.94em}
+.typed::after{content:"";display:inline-block;width:8px;height:1.02em;vertical-align:-2px;margin-left:3px;background:var(--cy);animation:blink 1s steps(2) infinite;box-shadow:0 0 12px var(--cy)}
+@keyframes blink{0%,50%{opacity:1}51%,100%{opacity:0}}
+.hero-cta{display:flex;flex-wrap:wrap;gap:14px;margin-top:34px}
+.hero-facts{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}
+.hero-facts .chip{font-size:12px}
+.hero-facts .chip b{color:#c9f6ff;font-weight:600}
+
+/* Hero 控制台预览 */
+.mock-wrap{position:relative;z-index:2;perspective:1600px}
+.mock-ring{
+  position:absolute;inset:-12% -6%;z-index:-1;border-radius:50%;
+  background:conic-gradient(from 0deg,rgba(34,211,238,.0),rgba(34,211,238,.42),rgba(139,92,246,.42),rgba(244,114,182,.34),rgba(34,211,238,0));
+  filter:blur(46px);animation:spin 16s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.mock{
+  border-radius:16px;overflow:hidden;border:1px solid var(--line-2);
+  background:linear-gradient(180deg,rgba(11,15,28,.97),rgba(6,8,16,.98));
+  box-shadow:0 60px 120px -50px rgba(0,0,0,1),0 0 90px -50px rgba(139,92,246,.9);
+  transform:rotateY(-9deg) rotateX(3deg);transition:transform .8s var(--ease);
+}
+.mock-wrap:hover .mock{transform:rotateY(-2deg) rotateX(0deg) translateY(-6px)}
+.mock-bar{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.022)}
+.mock-bar i{width:9px;height:9px;border-radius:50%;display:block}
+.mock-bar i:nth-child(1){background:#ff5f57}.mock-bar i:nth-child(2){background:#febc2e}.mock-bar i:nth-child(3){background:#28c840}
+.mock-bar .t{margin-left:8px;font-size:11.5px;color:var(--txt-3);font-family:var(--mono);letter-spacing:.04em}
+.mock-bar .live{margin-left:auto;font-size:10.5px;color:#7ff0c3;font-family:var(--mono);display:flex;align-items:center;gap:6px}
+.mock-bar .live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gr);box-shadow:0 0 9px var(--gr);animation:pulse 1.8s infinite}
+.mock-body{display:grid;grid-template-columns:54px 1fr}
+.mock-rail{border-right:1px solid var(--line);padding:12px 0;display:grid;gap:8px;justify-items:center;background:rgba(255,255,255,.014)}
+.mock-rail span{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;border:1px solid transparent;transition:.3s var(--ease)}
+.mock-rail span.on{background:linear-gradient(150deg,rgba(34,211,238,.2),rgba(139,92,246,.24));border-color:var(--line-2);box-shadow:0 0 20px -8px rgba(34,211,238,.9)}
+.mock-rail svg{width:15px;height:15px;stroke:#8fb4d8;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.mock-rail span.on svg{stroke:#bff0ff}
+.mock-main{padding:14px;display:grid;gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.kpi{border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:rgba(255,255,255,.02)}
+.kpi em{display:block;font-style:normal;font-size:10px;color:var(--txt-3);letter-spacing:.1em}
+.kpi b{display:block;font-family:var(--mono);font-size:16px;font-weight:600;margin-top:3px}
+.kpi b.c1{color:#7ef0ff}.kpi b.c2{color:#c4b5fd}.kpi b.c3{color:#fbb6ce}
+.panel-sm{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(255,255,255,.016)}
+.panel-sm h4{margin:0 0 10px;font-size:11px;color:var(--txt-3);letter-spacing:.14em;font-weight:600;display:flex;align-items:center;gap:7px}
+.panel-sm h4::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--vi);box-shadow:0 0 8px var(--vi)}
+.bars{display:flex;align-items:flex-end;gap:5px;height:70px}
+.bars span{flex:1;border-radius:3px 3px 1px 1px;background:linear-gradient(180deg,rgba(34,211,238,.95),rgba(139,92,246,.35));transform-origin:bottom;animation:bar 3.4s var(--ease) infinite;opacity:.9}
+@keyframes bar{0%,100%{transform:scaleY(.42)}50%{transform:scaleY(1)}}
+.bars span:nth-child(2n){animation-delay:.28s}
+.bars span:nth-child(3n){animation-delay:.56s}
+.bars span:nth-child(5n){animation-delay:.84s}
+.askline{font-size:12.5px;color:var(--txt-2);border-left:2px solid rgba(34,211,238,.6);padding-left:10px;margin-bottom:9px}
+.askres{font-size:12.5px;color:var(--txt);background:rgba(34,211,238,.055);border:1px solid rgba(34,211,238,.2);border-radius:9px;padding:9px 11px;line-height:1.62}
+.funnel{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.funnel span{font-family:var(--mono);font-size:9.5px;color:#9fe8ff;border:1px solid rgba(34,211,238,.28);border-radius:999px;padding:2px 8px;background:rgba(34,211,238,.06)}
+.src{display:flex;gap:6px;margin-top:9px}
+.src i{height:5px;border-radius:3px;background:linear-gradient(90deg,rgba(139,92,246,.7),rgba(34,211,238,.5));flex:1}
+
+.float-badge{
+  position:absolute;z-index:3;display:flex;align-items:center;gap:8px;
+  padding:9px 13px;border-radius:12px;font-size:11.5px;
+  background:rgba(9,13,24,.9);border:1px solid var(--line-2);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  box-shadow:0 18px 40px -22px rgba(0,0,0,1);animation:hover 6s ease-in-out infinite;
+}
+.float-badge.f1{right:-4%;top:16%;animation-delay:.2s}
+.float-badge.f2{left:-7%;bottom:14%;animation-delay:1.4s}
+.float-badge svg{width:14px;height:14px;stroke:#7ef0ff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@keyframes hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-11px)}}
+
+/* ---------- 章节通用 ---------- */
+section{position:relative;z-index:2;padding:clamp(54px,7.4vw,104px) 0}
+.sec-head{max-width:720px;margin-bottom:clamp(30px,4.4vw,52px)}
+.sec-eyebrow{display:flex;align-items:center;gap:12px;font-family:var(--mono);font-size:12px;color:#8fd8ee;letter-spacing:.2em}
+.sec-eyebrow::before{content:"";width:26px;height:1px;background:var(--grad)}
+.sec-head h2{margin:16px 0 0;font-size:clamp(22px,5.2vw,42px);line-height:1.22;letter-spacing:-.015em;font-weight:720}
+.sec-head p{margin:16px 0 0;color:var(--txt-2);font-size:15.5px;max-width:620px}
+.sec-head.center{max-width:760px;margin-left:auto;margin-right:auto;text-align:center}
+.sec-head.center .sec-eyebrow{justify-content:center}
+
+/* ---------- 指标带 ---------- */
+.band{padding:44px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(10,14,25,.6),rgba(6,8,15,.2))}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.stat{padding:8px 6px;text-align:center;position:relative}
+.stat+.stat::before{content:"";position:absolute;left:0;top:14%;bottom:14%;width:1px;background:linear-gradient(180deg,transparent,var(--line-2),transparent)}
+.stat b{display:block;font-family:var(--mono);font-size:clamp(23px,5.6vw,40px);font-weight:600;letter-spacing:-.02em;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.stat span{display:block;margin-top:7px;font-size:12.5px;color:var(--txt-2)}
+.stat em{display:block;margin-top:5px;font-size:10.5px;color:var(--txt-3);font-family:var(--mono);letter-spacing:.06em;font-style:normal}
+
+/* ---------- 最新版本 ---------- */
+.release-band{padding:28px 0 0}
+.release-card{
+  position:relative;display:grid;grid-template-columns:150px minmax(0,1fr) auto;
+  align-items:center;gap:clamp(18px,3vw,34px);padding:22px 26px;overflow:hidden;
+  border:1px solid rgba(122,160,255,.28);border-radius:18px;
+  background:linear-gradient(105deg,rgba(18,25,44,.92),rgba(9,13,24,.9) 58%,rgba(18,17,37,.92));
+  box-shadow:0 28px 70px -46px rgba(0,0,0,1);
+}
+.release-card::after{
+  content:"";position:absolute;right:-10%;top:-90%;width:420px;height:420px;pointer-events:none;
+  background:radial-gradient(circle,rgba(139,92,246,.18),transparent 64%);
+}
+.release-meta,.release-copy,.release-link{position:relative;z-index:1}
+.release-meta{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.release-ver{
+  display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;
+  color:#071018;background:linear-gradient(100deg,#7ef0ff,#a78bfa 58%,#f9a8d4);
+  font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.06em;
+  box-shadow:0 8px 26px -12px rgba(139,92,246,.9);
+}
+.release-meta time{font-family:var(--mono);font-size:10.5px;color:var(--txt-3);letter-spacing:.08em}
+.release-copy h2{margin:0;font-size:clamp(18px,2.3vw,25px);line-height:1.32;letter-spacing:-.01em;font-weight:680}
+.release-copy p{margin:7px 0 0;max-width:700px;color:var(--txt-2);font-size:13.6px;line-height:1.72}
+.release-points{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
+.release-points span{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:7px;
+  border:1px solid rgba(34,211,238,.22);background:rgba(34,211,238,.055);
+  color:#a7dff0;font-size:10.5px;font-family:var(--mono);
+}
+.release-points b{color:#e9edff;font-weight:650}
+.release-link{
+  display:inline-flex;align-items:center;gap:8px;padding:10px 0;white-space:nowrap;
+  color:#a5f3fc;font-size:13px;font-weight:600;border-bottom:1px solid rgba(34,211,238,.45);
+  transition:color .3s var(--ease),border-color .3s var(--ease);
+}
+.release-link:hover{color:#fff;border-color:#f9a8d4}
+.release-link svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 亮点 ---------- */
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+/* 适用场景：4 张卡（个人 / 项目 / 自动化 / 资料）—— 宽屏 4 列，中屏 2 列，窄屏 1 列。 */
+.grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}
+.hl h3{margin:20px 0 10px;font-size:19px;font-weight:650;letter-spacing:-.01em}
+.hl p{margin:0;color:var(--txt-2);font-size:14.3px}
+.hl .tags{display:flex;flex-wrap:wrap;gap:7px;margin-top:18px}
+.hl .tags i{font-style:normal;font-family:var(--mono);font-size:10.5px;color:#96dcf3;border:1px solid rgba(34,211,238,.24);border-radius:7px;padding:3px 8px;background:rgba(34,211,238,.05)}
+.hl .num{position:absolute;right:22px;top:18px;font-family:var(--mono);font-size:38px;font-weight:700;color:rgba(122,160,255,.09);letter-spacing:-.04em}
+
+/* ---------- 功能分页 ---------- */
+.tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:34px;border-bottom:1px solid var(--line);padding-bottom:2px}
+.tab{
+  position:relative;padding:12px 20px;border-radius:11px 11px 0 0;font-size:14.5px;color:var(--txt-2);
+  border:1px solid transparent;border-bottom:0;transition:.35s var(--ease);display:flex;align-items:center;gap:9px;
+}
+.tab svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.tab:hover{color:var(--txt);background:rgba(122,160,255,.05)}
+.tab.on{color:#fff;background:linear-gradient(180deg,rgba(34,211,238,.11),rgba(139,92,246,.06));border-color:var(--line-2)}
+.tab.on::after{content:"";position:absolute;left:12%;right:12%;bottom:-1.5px;height:2px;border-radius:2px;background:var(--grad);box-shadow:0 0 14px rgba(139,92,246,.9)}
+.pane{display:none;animation:fadeUp .6s var(--ease)}
+.pane.on{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.pane-grid{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center}
+.pane h3{margin:0 0 14px;font-size:24px;font-weight:680;letter-spacing:-.015em}
+.pane .desc{color:var(--txt-2);font-size:15px;margin:0 0 22px}
+.flist{display:grid;gap:13px;margin:0;padding:0;list-style:none}
+.flist li{display:flex;gap:12px;align-items:flex-start;font-size:14.4px;color:var(--txt-2)}
+.flist li svg{width:17px;height:17px;flex:none;margin-top:5px;stroke:#5eead4;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.flist li b{color:var(--txt);font-weight:600}
+
+.visual{border-radius:16px;border:1px solid var(--line-2);padding:18px;background:linear-gradient(180deg,rgba(13,18,32,.9),rgba(7,10,19,.94));box-shadow:0 40px 80px -50px #000}
+.visual .vhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.visual .vhead b{font-size:12px;letter-spacing:.12em;color:var(--txt-3);font-family:var(--mono);font-weight:600}
+.visual .vhead span{font-size:10.5px;font-family:var(--mono);color:#7ff0c3}
+.vrow{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.vcell{display:flex;align-items:center;gap:11px;border:1px solid var(--line);border-radius:11px;padding:10px 12px;background:rgba(255,255,255,.017);transition:.35s var(--ease)}
+.vcell:hover{border-color:var(--line-2);background:rgba(122,160,255,.06);transform:translateX(3px)}
+.vcell .av{width:28px;height:28px;border-radius:8px;flex:none;display:grid;place-items:center;font-size:11px;font-weight:700;color:#04222b;background:linear-gradient(140deg,#7ef0ff,#a78bfa)}
+.vcell .tx{min-width:0;flex:1}
+.vcell .tx b{display:block;font-size:12.8px;font-weight:600;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcell .tx span{display:block;font-size:11.5px;color:var(--txt-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcell .mt{font-family:var(--mono);font-size:10.5px;color:var(--txt-3);flex:none}
+.flowmap{display:grid;gap:8px}
+.flowmap .row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.node{font-size:11.5px;padding:7px 11px;border-radius:9px;border:1px solid var(--line-2);background:rgba(12,17,31,.8);color:#cfe9ff;white-space:nowrap}
+.node.hot{border-color:rgba(34,211,238,.5);background:rgba(34,211,238,.1);color:#c9f6ff;box-shadow:0 0 22px -10px rgba(34,211,238,.95)}
+.node.v{border-color:rgba(139,92,246,.45);background:rgba(139,92,246,.1);color:#ddd0ff}
+.arw{color:var(--txt-3);font-size:12px}
+.meter{margin-top:4px}
+.meter .lbl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--txt-2);margin-bottom:6px}
+.meter .lbl b{font-family:var(--mono);color:#a5f3fc}
+.meter .track{height:6px;border-radius:4px;background:rgba(122,160,255,.12);overflow:hidden}
+.meter .fill{height:100%;border-radius:4px;background:var(--grad);width:0;transition:width 1.4s var(--ease)}
+.tagline{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.tagline i{font-style:normal;font-size:10.5px;font-family:var(--mono);color:#b9a7ff;border:1px solid rgba(139,92,246,.3);background:rgba(139,92,246,.08);border-radius:7px;padding:3px 8px}
+
+/* ---------- 解决方案 ---------- */
+.sol{position:relative;overflow:hidden}
+.sol .top{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.sol .plan{font-family:var(--mono);font-size:10.5px;color:#9fe8ff;border:1px solid rgba(34,211,238,.3);border-radius:999px;padding:3px 10px;background:rgba(34,211,238,.07);flex:none;white-space:nowrap}
+.sol h3{margin:18px 0 10px;font-size:20px;font-weight:660}
+.sol p{margin:0;color:var(--txt-2);font-size:14.2px}
+.sol ul{margin:18px 0 0;padding:0;list-style:none;display:grid;gap:9px}
+.sol ul li{font-size:13.6px;color:var(--txt-2);padding-left:18px;position:relative}
+.sol ul li::before{content:"";position:absolute;left:0;top:9px;width:7px;height:7px;border-radius:2px;background:var(--grad);box-shadow:0 0 10px rgba(139,92,246,.9)}
+.sol .glow{position:absolute;inset:auto -30% -60% -30%;height:190px;background:radial-gradient(ellipse at 50% 0%,rgba(139,92,246,.22),transparent 70%);pointer-events:none}
+
+/* ---------- 使用场景示例 ---------- */
+.cases-section{overflow:hidden}
+.cases-section::before{
+  content:"";position:absolute;left:-18%;right:-18%;top:8%;height:420px;
+  background:radial-gradient(ellipse at 50% 30%,rgba(139,92,246,.12),rgba(34,211,238,.045) 44%,transparent 70%);
+  pointer-events:none;
+}
+.case-toolbar{
+  position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:16px;
+  margin:-8px 0 20px;padding:13px 16px;border:1px solid var(--line);border-radius:15px;
+  background:linear-gradient(100deg,rgba(12,17,31,.82),rgba(8,11,20,.66));
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+}
+.case-filters{display:flex;flex-wrap:wrap;gap:7px}
+.case-filter{
+  padding:7px 13px;border:1px solid transparent;border-radius:999px;color:var(--txt-3);
+  font-size:12.5px;line-height:1.4;transition:color .3s var(--ease),background .3s var(--ease),border-color .3s var(--ease),box-shadow .3s var(--ease);
+}
+.case-filter:hover{color:var(--txt);background:rgba(122,160,255,.06)}
+.case-filter.on{
+  color:#dffbff;border-color:rgba(34,211,238,.36);
+  background:linear-gradient(100deg,rgba(34,211,238,.14),rgba(139,92,246,.14));
+  box-shadow:0 0 24px -14px rgba(34,211,238,1);
+}
+.case-count{flex:none;font-family:var(--mono);font-size:11px;color:var(--txt-3);letter-spacing:.04em}
+.case-count b{color:#a5f3fc;font-size:13px;font-weight:600}
+.case-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.case-card{
+  --case-rgb:34,211,238;
+  position:relative;z-index:1;display:flex;flex-direction:column;overflow:hidden;
+  padding:24px;border:1px solid var(--line);border-radius:18px;
+  background:linear-gradient(155deg,rgba(16,21,37,.94),rgba(8,11,20,.96));
+  box-shadow:0 28px 70px -55px rgba(0,0,0,1);
+  transition:transform .45s var(--ease),border-color .45s var(--ease),box-shadow .45s var(--ease);
+}
+.case-card[hidden]{display:none}
+.case-card[data-category="team"]{--case-rgb:139,92,246}
+.case-card[data-category="automation"]{--case-rgb:244,114,182}
+.case-card[data-category="knowledge"]{--case-rgb:94,234,212}
+.case-card[data-category="personal"]{--case-rgb:10,201,122}
+.case-card::before{
+  content:"";position:absolute;left:8%;right:8%;top:0;height:2px;border-radius:0 0 3px 3px;
+  background:linear-gradient(90deg,transparent,rgba(var(--case-rgb),.9),transparent);
+  opacity:.55;transition:opacity .4s var(--ease);
+}
+.case-card::after{
+  content:"";position:absolute;right:-22%;top:-24%;width:320px;height:320px;pointer-events:none;
+  background:radial-gradient(circle,rgba(var(--case-rgb),.13),transparent 66%);
+  opacity:.7;
+}
+.case-card:hover{transform:translateY(-5px);border-color:rgba(var(--case-rgb),.38);box-shadow:0 34px 80px -50px rgba(0,0,0,1),0 0 50px -30px rgba(var(--case-rgb),.9)}
+.case-card:hover::before,.case-card.open::before{opacity:1}
+.case-card:focus-within{border-color:rgba(var(--case-rgb),.42)}
+.case-head{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.case-kicker{display:flex;align-items:center;gap:9px;min-width:0}
+.case-index{font-family:var(--mono);font-size:10.5px;color:var(--txt-3);letter-spacing:.14em}
+.case-category{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;
+  border:1px solid rgba(var(--case-rgb),.28);background:rgba(var(--case-rgb),.07);
+  color:#cfe9ff;font-size:10.5px;font-family:var(--mono);letter-spacing:.05em;
+}
+.case-category::before{content:"";width:5px;height:5px;border-radius:50%;background:rgba(var(--case-rgb),1);box-shadow:0 0 8px rgba(var(--case-rgb),1)}
+.case-proof{flex:none;font-size:10.5px;color:#7ff0c3;font-family:var(--mono);letter-spacing:.05em}
+.case-card h3{position:relative;z-index:1;margin:18px 0 9px;font-size:clamp(18px,2.2vw,23px);line-height:1.42;font-weight:680;letter-spacing:-.015em}
+.case-summary{position:relative;z-index:1;margin:0;color:var(--txt-2);font-size:13.8px;line-height:1.75}
+.case-client{
+  position:relative;z-index:1;margin-top:18px;padding:12px 14px;border-left:2px solid rgba(var(--case-rgb),.66);
+  border-radius:0 10px 10px 0;background:linear-gradient(90deg,rgba(var(--case-rgb),.075),rgba(255,255,255,.012));
+}
+.case-client span,.case-label{
+  display:block;font-family:var(--mono);font-size:9.5px;line-height:1.5;color:var(--txt-3);letter-spacing:.12em;
+}
+.case-client b{display:block;margin-top:4px;font-size:13.8px;font-weight:620;color:var(--txt)}
+.case-client p{margin:3px 0 0;font-size:12.2px;color:var(--txt-2);line-height:1.68}
+.case-pain{position:relative;z-index:1;margin-top:16px}
+.case-pain p{margin:6px 0 0;color:var(--txt-2);font-size:13.2px;line-height:1.72}
+.case-metrics{position:relative;z-index:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.case-metric{padding:11px 10px;border:1px solid var(--line);border-top-color:rgba(var(--case-rgb),.42);border-radius:10px;background:rgba(255,255,255,.018)}
+.case-metric b{display:block;font-family:var(--mono);font-size:13.5px;font-weight:620;line-height:1.35;color:#ecfaff;letter-spacing:-.01em}
+.case-metric span{display:block;margin-top:4px;font-size:10.5px;line-height:1.45;color:var(--txt-3)}
+.case-toggle{
+  position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;margin-top:18px;padding:15px 0 0;border-top:1px dashed var(--line-2);
+  color:#b8eefc;font-size:12.5px;font-weight:600;text-align:left;
+}
+.case-toggle svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:transform .4s var(--ease)}
+.case-toggle:hover{color:#fff}
+.case-card.open .case-toggle svg{transform:rotate(180deg)}
+.case-detail{
+  position:relative;z-index:1;max-height:0;overflow:hidden;opacity:0;visibility:hidden;
+  transition:max-height .55s var(--ease),opacity .35s var(--ease),visibility .35s;
+}
+.case-card.open .case-detail{opacity:1;visibility:visible}
+.case-detail-inner{display:grid;gap:16px;padding-top:17px}
+.case-block{padding-top:15px;border-top:1px solid var(--line)}
+.case-block:first-child{padding-top:0;border-top:0}
+.case-block p{margin:7px 0 0;color:var(--txt-2);font-size:13.2px;line-height:1.75}
+.case-approach ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.case-approach li{position:relative;padding-left:16px;color:var(--txt-2);font-size:13px;line-height:1.68}
+.case-approach li::before{content:"";position:absolute;left:0;top:9px;width:6px;height:6px;border-radius:2px;background:rgba(var(--case-rgb),.95);box-shadow:0 0 9px rgba(var(--case-rgb),.8)}
+.case-boundary p{border-radius:10px;padding:11px 12px;background:rgba(var(--case-rgb),.055);border:1px solid rgba(var(--case-rgb),.2)}
+.case-footnote{margin:18px 0 0;color:var(--txt-3);font-size:11.2px;line-height:1.75;text-align:right}
+.case-noscript{color:var(--txt-2);font-size:14px}
+
+/* ---------- 架构 ---------- */
+.arch{display:grid;grid-template-columns:1.02fr .98fr;gap:44px;align-items:start}
+.layer{display:grid;gap:10px}
+.lrow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center;border:1px solid var(--line);border-radius:13px;padding:13px 15px;background:linear-gradient(100deg,rgba(13,18,32,.86),rgba(8,11,20,.7));transition:.4s var(--ease)}
+.lrow:hover{border-color:var(--line-2);transform:translateX(4px)}
+.lrow .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;color:#8fd8ee}
+.lrow .v{display:flex;flex-wrap:wrap;gap:7px}
+.lrow .v i{font-style:normal;font-size:11.8px;color:var(--txt-2);border:1px solid var(--line);border-radius:8px;padding:3px 9px;background:rgba(255,255,255,.02)}
+.tech{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tech div{border:1px solid var(--line);border-radius:12px;padding:13px;background:rgba(255,255,255,.017)}
+.tech b{display:block;font-size:12.8px;font-weight:600;margin-bottom:4px}
+.tech span{font-size:12px;color:var(--txt-3);font-family:var(--mono)}
+
+/* ---------- 关于 ---------- */
+.about{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
+.tl{position:relative;padding-left:26px;display:grid;gap:22px;margin-top:30px}
+.tl::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:1.5px;background:linear-gradient(180deg,var(--cy),var(--vi),transparent)}
+.tl .it{position:relative}
+.tl .it::before{content:"";position:absolute;left:-26px;top:7px;width:13px;height:13px;border-radius:50%;background:#0a0f1c;border:1.5px solid var(--cy);box-shadow:0 0 14px rgba(34,211,238,.85)}
+.tl .it b{font-family:var(--mono);font-size:11.5px;color:#8fd8ee;letter-spacing:.08em}
+.tl .it p{margin:5px 0 0;font-size:14px;color:var(--txt-2)}
+.vals{display:grid;gap:12px;margin-top:26px}
+.val{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:13px;padding:15px;background:rgba(255,255,255,.017);transition:.4s var(--ease)}
+.val:hover{border-color:var(--line-2);background:rgba(122,160,255,.05)}
+.val b{display:block;font-size:14.4px;font-weight:640;margin-bottom:3px}
+.val p{margin:0;font-size:13.4px;color:var(--txt-2)}
+
+/* ---------- FAQ ---------- */
+.faq{max-width:860px;margin:0 auto;display:grid;gap:12px}
+.q{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,rgba(13,18,32,.8),rgba(8,11,20,.7));overflow:hidden;transition:.4s var(--ease)}
+.q:hover{border-color:var(--line-2)}
+.q.on{border-color:rgba(139,92,246,.42);box-shadow:0 0 46px -30px rgba(139,92,246,1)}
+.q button{width:100%;display:flex;align-items:center;gap:14px;padding:17px 20px;text-align:left;font-size:15px;font-weight:580}
+.q button .mk{margin-left:auto;width:22px;height:22px;flex:none;position:relative;transition:transform .45s var(--ease)}
+.q button .mk::before,.q button .mk::after{content:"";position:absolute;left:50%;top:50%;background:#9fe8ff;border-radius:2px;transform:translate(-50%,-50%)}
+.q button .mk::before{width:12px;height:1.6px}
+.q button .mk::after{width:1.6px;height:12px;transition:transform .45s var(--ease),opacity .3s}
+.q.on button .mk::after{transform:translate(-50%,-50%) rotate(90deg);opacity:0}
+.q.on button .mk{transform:rotate(180deg)}
+.q .ans{max-height:0;overflow:hidden;transition:max-height .55s var(--ease)}
+.q .ans p{margin:0;padding:0 20px 19px;color:var(--txt-2);font-size:14.2px}
+
+/* ---------- CTA 尾带 ---------- */
+.cta-band{position:relative;overflow:hidden;border-radius:22px;border:1px solid var(--line-2);text-align:center;
+  background:linear-gradient(120deg,rgba(34,211,238,.1),rgba(139,92,246,.14) 52%,rgba(244,114,182,.1));
+  padding:clamp(30px,6vw,56px) clamp(18px,4vw,40px);}
+.cta-band h2{margin:0;font-size:clamp(24px,3vw,36px);font-weight:730;letter-spacing:-.02em}
+.cta-band p{margin:16px auto 0;max-width:560px;color:var(--txt-2);font-size:15px}
+.cta-band .hero-cta{justify-content:center;margin-top:30px}
+.cta-band .glow{position:absolute;inset:-50% -10% auto -10%;height:320px;background:radial-gradient(ellipse at 50% 0%,rgba(34,211,238,.3),transparent 68%);animation:float1 14s ease-in-out infinite;pointer-events:none}
+
+/* ---------- Footer ---------- */
+footer{position:relative;z-index:2;border-top:1px solid var(--line);margin-top:40px;padding:56px 0 34px;background:linear-gradient(180deg,transparent,rgba(6,8,15,.8))}
+.fgrid{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:32px}
+.fgrid h5{margin:0 0 14px;font-size:12px;letter-spacing:.16em;color:var(--txt-3);font-family:var(--mono);font-weight:600}
+.fgrid a{display:block;font-size:13.6px;color:var(--txt-2);padding:4px 0;transition:.3s var(--ease)}
+.fgrid a:hover{color:#a5f3fc;transform:translateX(3px)}
+.fbrand p{margin:14px 0 0;font-size:13.2px;color:var(--txt-3);max-width:320px;line-height:1.75}
+.fbot{margin-top:44px;padding-top:22px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:14px;justify-content:space-between;align-items:center;font-size:12.3px;color:var(--txt-3)}
+.disc{margin-top:18px;font-size:11.8px;color:#4c5674;line-height:1.8;max-width:920px}
+
+/* ---------- 回到顶部 ---------- */
+.top{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(18px,calc(env(safe-area-inset-bottom) + 12px));z-index:70;width:44px;height:44px;border-radius:13px;display:grid;place-items:center;
+  border:1px solid var(--line-2);background:rgba(9,13,24,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  opacity:0;transform:translateY(14px);pointer-events:none;transition:.45s var(--ease)}
+.top.on{opacity:1;transform:none;pointer-events:auto}
+.top:hover{border-color:rgba(34,211,238,.7);box-shadow:0 0 28px -12px rgba(34,211,238,1)}
+.top svg{width:17px;height:17px;stroke:#a5f3fc;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 光标光斑 ---------- */
+#glow{position:fixed;width:520px;height:520px;left:0;top:0;z-index:1;pointer-events:none;border-radius:50%;
+  background:radial-gradient(circle,rgba(34,211,238,.09),transparent 62%);transform:translate(-50%,-50%);
+  transition:opacity .5s;opacity:0}
+
+/* ==========================================================================
+   响应式 · 6 档断点
+   超宽 ≥1600 / 桌面 1201–1599 / 小桌面 1101–1200 / 平板横屏 981–1100 /
+   平板竖屏 821–980 / 大屏手机 641–820 / 手机 481–640 / 小屏手机 ≤480 / 超小屏 ≤360
+   外加：手机横屏、触摸设备（hover:none）、减弱动效
+   ========================================================================== */
+
+/* ---- 超宽屏：放宽容器，减少两侧空洞 ---- */
+@media (min-width:1600px){
+  :root{--maxw:1320px}
+}
+
+/* ---- ≤1200：功能卡与页脚降为两列 ---- */
+@media (max-width:1200px){
+  .grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fgrid{grid-template-columns:1.4fr 1fr 1fr 1fr;gap:24px}
+  .hl h3{font-size:18px}
+}
+
+/* ---- ≤1100：双栏结构降单栏；导航按钮在 1024 以下收起并切换为汉堡菜单 ---- */
+@media (max-width:1100px){
+  .nav-links a{padding:9px 10px;font-size:13.5px}
+  .nav-act .btn{padding:10px 15px;font-size:13px}
+  .nav-links a::after{left:10px;right:10px}
+  .pane-grid,.arch,.about{grid-template-columns:minmax(0,1fr);gap:34px}
+  .hero-grid{gap:34px}
+  .hero h1{font-size:clamp(34px,4.6vw,48px)}
+  .float-badge.f1{right:0;top:12%}
+  .float-badge.f2{left:0;bottom:10%}
+  .sec-head{max-width:640px}
+}
+
+/* ---- ≤1024：导航折叠为汉堡（此前 900 才折，900–1080 区间一直溢出） ---- */
+@media (max-width:1024px){
+  .nav-links{display:none}
+  .nav-act .btn{display:none}
+  .burger{display:flex}
+  .arch{gap:30px}
+  .grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* ---- ≤980：Hero 改单列，控制台预览居中限宽 ---- */
+@media (max-width:980px){
+  .hero-grid{grid-template-columns:minmax(0,1fr)}
+  .hero h1{font-size:clamp(28px,6.4vw,48px)}
+  .hero .lead{max-width:none}
+  .hide-sm{display:none}
+  .mock{transform:none}
+  .float-badge{display:none}
+  .mock-wrap{max-width:600px;margin:0 auto;width:100%}
+  .pane-grid{gap:30px}
+  .release-card{grid-template-columns:minmax(0,1fr);gap:16px}
+  .release-link{justify-self:start}
+}
+
+/* ---- ≤820：平板竖屏 —— 功能卡/技术栈单列，分页横向滚动 ---- */
+@media (max-width:820px){
+  .grid-3{grid-template-columns:minmax(0,1fr)}
+  .grid-4{grid-template-columns:minmax(0,1fr)}
+  .case-grid{grid-template-columns:minmax(0,1fr)}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+  .stat:nth-child(3)::before{display:none}
+  .fgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+  .tabs{overflow-x:auto;flex-wrap:nowrap;padding-bottom:8px;scroll-snap-type:x proximity;
+        -webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{white-space:nowrap;flex:none;scroll-snap-align:start}
+  .tabs::after{content:"";position:sticky;right:0;width:26px;flex:none;
+        background:linear-gradient(90deg,transparent,rgba(4,5,10,.9));margin-left:-26px;pointer-events:none}
+  body::after{background-size:48px 48px}
+  .aurora{filter:blur(66px)}
+  .card{padding:22px}
+  .visual{padding:16px}
+  section{padding-top:clamp(48px,8.4vw,72px);padding-bottom:clamp(48px,8.4vw,72px)}
+}
+
+/* ---- ≤640：大屏手机 ---- */
+@media (max-width:640px){
+  .tech{grid-template-columns:minmax(0,1fr)}
+  .fgrid{grid-template-columns:minmax(0,1fr);gap:22px}
+  .fgrid h5{margin-bottom:6px}
+  .release-band{padding-top:20px}
+  .release-card{padding:19px 18px}
+  .case-toolbar{align-items:flex-start;flex-direction:column;padding:12px}
+  .case-filters{width:100%;flex-wrap:wrap}
+  .case-filter{flex:none}
+  .case-count{align-self:flex-end}
+  .case-card{padding:20px 18px}
+  .case-metric b{font-size:13.5px}
+  .case-metric span{font-size:10px}
+  .case-footnote{text-align:left}
+  .hero-cta{gap:12px}
+  .hero-cta .btn{width:100%}
+  .hero-facts{gap:8px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi:last-child{grid-column:1 / -1}
+  .bars{height:56px}
+  .mock-body{grid-template-columns:44px minmax(0,1fr)}
+  .mock-main{padding:11px}
+  .tl{padding-left:22px}
+  .tl .it::before{left:-22px}
+  .vals .val{padding:13px}
+  .q button{padding:15px 17px;font-size:14.5px}
+  .q .ans p{padding:0 17px 17px;font-size:13.8px}
+  .fbot{font-size:11.8px}
+}
+
+/* ---- ≤480：手机 ---- */
+@media (max-width:480px){
+  .hero{padding-top:94px}
+  .hero h1{font-size:clamp(24px,7.4vw,34px)}
+  .hero .chip{font-size:11.5px;padding:5px 12px}
+  .hero-facts .chip{font-size:11px}
+  .sec-head h2{font-size:clamp(21px,5.6vw,26px)}
+  .sec-head p{font-size:14.5px}
+  .stat b{font-size:clamp(22px,7vw,28px)}
+  .stat span{font-size:11.8px}
+  .stat em{font-size:9.5px;letter-spacing:.03em}
+  .stats{gap:14px}
+  .card{padding:20px 17px}
+  .case-metrics{grid-template-columns:minmax(0,1fr);gap:7px}
+  .case-metric{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 10px}
+  .case-metric b{font-size:13px}
+  .case-metric span{margin-top:0;text-align:right}
+  .hl h3{font-size:17.5px;margin-top:16px}
+  .hl p{font-size:13.8px}
+  .hl .num{font-size:30px;right:16px;top:13px}
+  .visual{padding:14px}
+  .lrow{grid-template-columns:minmax(0,1fr);gap:9px;padding:12px 13px}
+  .node{font-size:11px;padding:6px 9px}
+  .mock-bar .t{max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mock-bar .live{font-size:9.5px}
+  .mock-rail span{width:28px;height:28px}
+  .mock-main{gap:9px}
+  .kpi b{font-size:14.5px}
+  .kpi em{font-size:9.5px}
+  .cta-band h2{font-size:21px}
+  .cta-band p{font-size:14px}
+  .toTop{width:40px;height:40px}
+  footer{padding-top:42px}
+  .disc{font-size:11.2px}
+}
+
+/* ---- ≤360：超小屏（iPhone SE 1 代 / 老旧安卓） ---- */
+@media (max-width:360px){
+  .hero h1{font-size:23px}
+  .sec-head h2{font-size:20px}
+  .stats{grid-template-columns:minmax(0,1fr)}
+  .stat+.stat::before{display:none}
+  .stat{padding:10px 4px}
+  .kpis{grid-template-columns:minmax(0,1fr)}
+  .kpi:last-child{grid-column:auto}
+  .brand-txt i{display:none}
+  .nav-in{gap:10px}
+  .hl .num{display:none}
+  .mock-rail{display:none}
+  .mock-body{grid-template-columns:minmax(0,1fr)}
+  .hero-cta .btn{padding:12px 16px;font-size:13.5px}
+}
+
+/* ---- 手机横屏：压掉竖向留白，让首屏仍有内容 ---- */
+@media (orientation:landscape) and (max-height:560px){
+  .hero{padding-top:86px;padding-bottom:42px}
+  section{padding-top:46px;padding-bottom:46px}
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .stat+.stat::before{display:block}
+  .sec-head{margin-bottom:26px}
+}
+
+/* ---- 触摸设备：取消粘滞悬停位移，并卸掉高价合成层 ---- */
+@media (hover:none){
+  .card:hover,.lrow:hover,.vcell:hover,.btn:hover,.fgrid a:hover{transform:none}
+  .case-card:hover{transform:none;box-shadow:0 28px 70px -55px rgba(0,0,0,1)}
+  .card:hover{box-shadow:none}
+  .card:hover::after{opacity:0}
+  .mock-wrap:hover .mock{transform:none}
+  .btn-ghost,.chip,.float-badge{-webkit-backdrop-filter:none;backdrop-filter:none}
+  .burger:hover{border-color:rgba(34,211,238,.34);box-shadow:none}
+  .burger:hover span{background-position:0% 50%}
+  #glow{display:none}
+}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+  html{scroll-behavior:auto;scroll-padding-top:84px}
+  .rv{opacity:1;transform:none}
+}
+
+/* ==========================================================================
+   界面更新：下载区层次、双版本说明、响应式与可读性
+   ========================================================================== */
+.hero-kicker{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hero-kicker .chip{letter-spacing:.04em}
+.chip-muted{color:var(--txt-3);border-style:dashed}
+.chip .ver-em{color:#c9f6ff;font-weight:650;letter-spacing:.02em}
+
+/* 英雄区略收紧，避免大屏只剩光效 */
+.hero{padding:clamp(96px,10vw,136px) 0 clamp(48px,6vw,80px)}
+.hero h1{max-width:16ch}
+.hero .lead{max-width:38em}
+
+.band{position:relative;z-index:2}
+
+/* 指标带改为定性事实，避免过时数字 */
+.stats{align-items:stretch}
+.stat b{font-variant-numeric:normal}
+
+/* 下载 / 版本卡 */
+.release-band{padding:36px 0 8px}
+.release-card{
+  display:block;
+  padding:0;
+  overflow:hidden;
+}
+.release-card::after{right:-6%;top:-70%;width:520px;height:520px}
+.release-shell{position:relative;z-index:1;display:grid;grid-template-columns:minmax(220px,280px) minmax(0,1fr);gap:0;align-items:stretch}
+.release-versions{display:flex;flex-direction:column;justify-content:center;gap:20px;padding:26px 24px;background:linear-gradient(180deg,rgba(34,211,238,.08),rgba(139,92,246,.07));border-right:1px solid var(--line)}
+.ver-block{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.ver-label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt-3);font-weight:650}
+/* 覆盖旧的小号徽章尺寸，但保留公开版渐变胶囊；产品版用虚线胶囊以示未发布 */
+.release-versions .release-ver{
+  font-size:13px;padding:6px 12px;letter-spacing:.06em;font-weight:700;
+}
+.product-ver{
+  display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;
+  border:1px dashed rgba(167,139,250,.5);background:transparent;
+  color:#ddd6fe;font-family:var(--mono);font-size:13px;font-weight:700;letter-spacing:.06em;
+}
+.ver-block time,.ver-note{font-size:12.5px;color:var(--txt-3);line-height:1.5;max-width:18em}
+.release-copy{padding:26px 28px 24px}
+.release-copy h2{margin:0 0 10px;font-size:clamp(20px,2.4vw,28px);line-height:1.25;font-weight:720;letter-spacing:-.02em}
+.release-copy > p{margin:0;color:var(--txt-2);font-size:14.8px;max-width:58em}
+.release-copy > p b{color:var(--txt);font-weight:650}
+.release-asset{margin:18px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:rgba(7,10,19,.55)}
+.asset-name{font-family:var(--mono);font-size:13.5px;color:#d7f7ff;word-break:break-all}
+.asset-meta{margin-top:4px;font-size:12.5px;color:var(--txt-3)}
+.asset-sha{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start}
+.sha-label{flex:0 0 auto;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--txt-3);padding-top:2px}
+.asset-sha code{font-family:var(--mono);font-size:12px;line-height:1.55;color:#c9f6ff;overflow-wrap:anywhere;word-break:break-all}
+.release-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.release-actions .release-link{margin-left:2px}
+
+/* 配套工具 */
+.companions{margin-top:36px;padding:22px 24px;border:1px solid var(--line);border-radius:18px;background:rgba(10,14,25,.55)}
+.companions h3{margin:0;font-size:18px;font-weight:680}
+.companions > p{margin:8px 0 0;color:var(--txt-2);font-size:14.5px}
+.comp-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.comp-grid article{padding:16px 16px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(14,19,33,.5)}
+.comp-grid h4{margin:0;font-size:15.5px;font-weight:670}
+.comp-grid p{margin:8px 0 0;color:var(--txt-2);font-size:13.8px}
+
+/* 版本 FAQ 强调 */
+.faq .q.version-q button{color:#e9edff}
+
+@media (max-width:820px){
+  .release-shell{grid-template-columns:minmax(0,1fr)}
+  .release-versions{flex-direction:row;flex-wrap:wrap;gap:22px 32px;border-right:0;border-bottom:1px solid var(--line);padding:20px 18px}
+  .release-copy{padding:20px 18px 18px}
+  .comp-grid{grid-template-columns:1fr}
+  .hero h1{max-width:none}
+}
+@media (max-width:480px){
+  .asset-sha code{font-size:11px}
+  .companions{padding:16px}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .js-animating .rv{opacity:1;transform:none;transition:none}
+}
+
+</style>
+</head>
+<body>
+<div id="glow"></div>
+
+<!-- ============ 导航 ============ -->
+<header class="nav" id="nav">
+  <div class="nav-in">
+    <a class="brand" href="#home" aria-label="Super Time 首页">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none">
+          <defs>
+            <linearGradient id="lg1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#8b5cf6"/><stop offset="1" stop-color="#f472b6"/>
+            </linearGradient>
+          </defs>
+          <circle cx="12" cy="12" r="8.4" stroke="url(#lg1)" stroke-width="1.7"/>
+          <path d="M12 7.4V12l3.3 2.1" stroke="url(#lg1)" stroke-width="1.7" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="1.5" fill="#22d3ee"/>
+        </svg>
+      </span>
+      <span class="brand-txt"><b>Super<em>Time</em></b><i>WECHAT DATA</i></span>
+    </a>
+    <nav class="nav-links" id="navLinks">
+      <a href="#home" class="active">首页</a>
+      <a href="#highlights">产品亮点</a>
+      <a href="#features">核心功能</a>
+      <a href="#solutions">适用场景</a>
+      <a href="#scenarios">场景示例</a>
+      <a href="#tech">技术架构</a>
+      <a href="#release">下载</a>
+      <a href="#about">适用边界</a>
+    </nav>
+    <div class="nav-act">
+      <a class="btn btn-primary" href="https://github.com/RASH-xiaowang/super_time/releases/download/v1.4.5/Super-Time-Setup-1.4.5.exe" data-download="public-1.4.5">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+        下载 1.4.5
+      </a>
+      <button class="burger" id="burger" aria-label="打开菜单" aria-expanded="false"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+  <div class="nav-prog" id="navProg"></div>
+</header>
+
+<div class="drawer" id="drawer">
+  <a href="#home">首页</a>
+  <a href="#highlights">产品亮点</a>
+  <a href="#features">核心功能</a>
+  <a href="#solutions">适用场景</a>
+  <a href="#scenarios">场景示例</a>
+  <a href="#tech">技术架构</a>
+  <a href="#release">下载</a>
+  <a href="#about">适用边界</a>
+  <a class="btn btn-primary" href="https://github.com/RASH-xiaowang/super_time/releases/download/v1.4.5/Super-Time-Setup-1.4.5.exe" data-download="public-1.4.5">下载 1.4.5</a>
+</div>
+
+<!-- ============ HERO ============ -->
+<section class="hero" id="home">
+  <div class="aurora a"></div><div class="aurora b"></div><div class="aurora c"></div>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="scan" aria-hidden="true"></div>
+
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <div class="hero-kicker rv">
+          <span class="chip"><span class="dot"></span>公开可下载 <span class="ver-em">v1.4.5</span></span>
+          <span class="chip">产品版本与公开包一致</span>
+          <span class="chip">Windows x64 · 本机解析 · AI 可选</span>
+        </div>
+        <h1 class="rv" style="--d:80ms">
+          <span class="line">把本机微信数据</span>
+          <span class="line grad-txt">变成可检索的工作台</span>
+        </h1>
+        <p class="lead rv" style="--d:160ms">
+          Super Time 面向 <b>Windows 10/11 x64 上的微信 4.x</b>，读取你拥有合法访问权的本机数据目录，
+          提供会话与媒体回看、混合检索、<span class="typed" id="typed">可检索、可追溯、可引用</span> 的问答、
+          知识库、微信原生 OCR、洞察和消息触发任务。仓库中另有配套的 Win32 发送端 SuperLanguage，以及 Win32 授权签发台；两者都不随公开安装包分发。
+          AI 与外部投递均为可选配置，不登录微信，也不需要账号密码。
+        </p>
+        <div class="hero-cta rv" style="--d:240ms">
+          <a class="btn btn-primary" href="https://github.com/RASH-xiaowang/super_time/releases/download/v1.4.5/Super-Time-Setup-1.4.5.exe" data-download="public-1.4.5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+            下载公开版 1.4.5
+          </a>
+          <a class="btn btn-ghost" href="#about">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 8.5 16 12l-6 3.5z"/></svg>
+            先看能力边界
+          </a>
+        </div>
+        <div class="hero-facts rv" style="--d:320ms">
+          <span class="chip">微信 4.x 工作台</span>
+          <span class="chip">本机检索与分析</span>
+          <span class="chip">Windows 10/11 x64</span>
+          <span class="chip">无需微信账号密码</span>
+        </div>
+      </div>
+
+      <!-- 控制台预览 -->
+      <div class="mock-wrap rv" style="--d:200ms">
+        <div class="mock-ring" aria-hidden="true"></div>
+        <div class="mock" role="img" aria-label="Super Time 控制台界面示意，展示的是示例数据">
+          <div class="mock-bar">
+            <i></i><i></i><i></i>
+            <span class="t">super-time — 微信数据工作台</span>
+            <span class="live">DEMO DATA</span>
+          </div>
+          <div class="mock-body">
+            <div class="mock-rail">
+              <span class="on"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z"/></svg></span>
+              <span><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.6A8 8 0 1 1 21 12z"/></svg></span>
+              <span><svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg></span>
+              <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 7.5 10 10m4 0 3-2.5M7 16.5 10 14m4 0 3 2.5"/></svg></span>
+              <span><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M18 11a6 6 0 0 1-12 0M12 17v4"/></svg></span>
+            </div>
+            <div class="mock-main">
+              <div class="kpis">
+                <div class="kpi"><em>示例消息</em><b class="c1" data-count="135482">0</b></div>
+                <div class="kpi"><em>示例会话</em><b class="c2" data-count="1436">0</b></div>
+                <div class="kpi"><em>示例跨度</em><b class="c3">2018–2026</b></div>
+              </div>
+              <div class="panel-sm">
+                <h4>月度消息分布</h4>
+                <div class="bars" id="bars"></div>
+              </div>
+              <div class="panel-sm">
+                <h4>AI 问答 · 会话内提问</h4>
+                <div class="askline">「我一共转了多少笔账？」</div>
+                <div class="askres">按转账通知统计共 <b>17 笔</b>，合计 42,600.00 元，最近一笔在 9 月 3 日。</div>
+                <div class="funnel"><span>意图 aggregation</span><span>稀疏 400</span><span>稠密 200</span><span>融合 120</span><span>窗口 6.2k</span><span>320ms</span></div>
+                <div class="src"><i></i><i></i><i></i><i></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="float-badge f1">
+          <svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg>
+          界面示意 · 示例数据
+        </div>
+        <div class="float-badge f2">
+          <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/><circle cx="12" cy="12" r="9"/></svg>
+          本机解析与索引
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 指标带 ============ -->
+<div class="band">
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat rv"><b>微信 4.x</b><span>Windows 桌面工作台</span><em>WECHAT 4.X</em></div>
+      <div class="stat rv" style="--d:90ms"><b>本机优先</b><span>解析 / 索引 / 检索</span><em>ON DEVICE</em></div>
+      <div class="stat rv" style="--d:180ms"><b>消息触发</b><span>Webhook 与 RPA 通道</span><em>OPT-IN DELIVERY</em></div>
+      <div class="stat rv" style="--d:270ms"><b>AI 可选</b><span>模型与外部投递</span><em>OPT-IN</em></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 最新版本 ============ -->
+<section class="release-band" id="release" aria-labelledby="releaseTitle">
+  <div class="wrap">
+    <div class="release-card rv">
+      <div class="release-shell">
+        <div class="release-versions">
+          <div class="ver-block public">
+            <span class="ver-label">公开可下载版本</span>
+            <span class="release-ver">v1.4.5</span>
+            <time datetime="2026-12-02">发布于 2026.12.02</time>
+          </div>
+          <div class="ver-block product">
+            <span class="ver-label">本机产品版本</span>
+            <span class="product-ver">1.4.5</span>
+            <span class="ver-note">与当前公开 Release 一致</span>
+          </div>
+        </div>
+        <div class="release-copy">
+          <h2 id="releaseTitle">公开最新桌面安装包 · Super Time 1.4.5</h2>
+          <p>当前可从 GitHub Releases 下载的最新安装包是 <b>Super-Time-Setup-1.4.5.exe</b>（Windows 10/11 x64）。公开可下载版本与本机产品版本都是 <b>1.4.5</b>。更早的安装包仍可在 Releases 历史页获取。</p>
+          <div class="release-asset">
+            <div class="asset-name" id="setupFileName">Super-Time-Setup-1.4.5.exe</div>
+            <div class="asset-meta">Windows 10/11 x64 · 约 182.0 MiB（190,808,425 字节）</div>
+            <div class="asset-sha">
+              <span class="sha-label">SHA256</span>
+              <code id="setupSha">1d438677a7acf0674cbd520d137632530df5e9da352f95cdf8113bc1da9e9842</code>
+            </div>
+          </div>
+          <div class="release-actions">
+            <a class="btn btn-primary" href="https://github.com/RASH-xiaowang/super_time/releases/download/v1.4.5/Super-Time-Setup-1.4.5.exe" data-download="public-1.4.5">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+              下载 1.4.5 安装包
+            </a>
+            <a class="btn btn-ghost" href="https://github.com/RASH-xiaowang/super_time/releases/tag/v1.4.5">查看 1.4.5 发布说明</a>
+            <a class="release-link" href="https://github.com/RASH-xiaowang/super_time/releases">
+              所有历史版本
+              <svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 产品亮点 ============ -->
+<section id="highlights">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-eyebrow">PRODUCT HIGHLIGHTS</div>
+      <h2>本机优先，也把<span class="grad-txt">边界说清楚</span></h2>
+      <p>本地解析、全文索引与检索在本机完成，Super Time 没有接收你数据的中转服务器。AI、模型下载、更新检查、远程媒体与外部投递仍有各自的出网点，逐条列在隐私声明里。</p>
+    </div>
+
+    <div class="grid-3">
+      <div class="card hl js-tilt rv">
+        <div class="num">01</div>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <h3>本机解析，出网边界透明</h3>
+        <p>读取本地数据目录、本地解密并建立索引。需要联网的位置会说明用途与目的地；应用没有全局出网开关，要求彻底离线时应配合系统防火墙或直接断网。</p>
+        <div class="tags"><i>本机索引</i><i>出网位置清单</i><i>无全局断网开关</i></div>
+      </div>
+
+      <div class="card hl js-tilt rv" style="--d:110ms">
+        <div class="num">02</div>
+        <div class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6M8 11h6"/></svg></div>
+        <h3>一句话读懂聊天史</h3>
+        <p>意图路由、稀疏 / 向量 / 结构化召回、RRF 融合与重排共同工作。回答保留稳定引用，可回到原消息或知识库片段核对，不把模型生成内容当成无来源事实。</p>
+        <div class="tags"><i>intent-router</i><i>RRF fusion</i><i>可追溯引用</i></div>
+      </div>
+
+      <div class="card hl js-tilt rv" style="--d:220ms">
+        <div class="num">03</div>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg></div>
+        <h3>媒体可看，语音与图片可搜</h3>
+        <p>文本、图片、语音、视频、引用、合并转发、表情包与公众号推送按类型呈现；whisper.cpp 在本机转写语音，聊天图片可通过微信原生 OCR 提取文字。</p>
+        <div class="tags"><i>whisper.cpp</i><i>微信原生 OCR</i><i>就地播放</i></div>
+      </div>
+
+      <div class="card hl js-tilt rv">
+        <div class="num">04</div>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
+        <h3>年度、群聊与资金视图</h3>
+        <p>年度回顾、周期报告、群聊分析、朋友圈洞察、资金往来、日历热力图与足迹地图，把不同时间尺度的数据整理成可浏览的视图。</p>
+        <div class="tags"><i>年度报告</i><i>群聊分析</i><i>资金往来</i></div>
+      </div>
+
+      <div class="card hl js-tilt rv" style="--d:110ms">
+        <div class="num">05</div>
+        <div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 7.5 10 10m4 0 3-2.5M7 16.5 10 14m4 0 3 2.5"/></svg></div>
+        <h3>知识库与知识图谱</h3>
+        <p>同一知识库内管理笔记、文件与文档实体，以关键词和向量两路检索；知识图谱展示笔记之间的 [[...]] 链接与待解析节点，不把通讯录关系混进来。</p>
+        <div class="tags"><i>笔记 / 文件</i><i>knowledge graph</i><i>带引用问答</i></div>
+      </div>
+
+      <div class="card hl js-tilt rv" style="--d:220ms">
+        <div class="num">06</div>
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h9M4 12h6M4 18h5"/><path d="m15 5 4 4-4 4"/><path d="m15 11 4 4-4 4"/></svg></div>
+        <h3>新消息进入可追溯的任务链</h3>
+        <p>任务中心只检查创建或启用之后的新消息，命中后写入触发记录并投递到外部通道（含 Webhook 与 RPA）；消息列表保留回复与投递状态。可选 AI 回复默认关闭，需要另行部署兼容发送端。仓库中提供 Win32 配套执行端 SuperLanguage，不随公开安装包分发。</p>
+        <div class="tags"><i>Webhook / RPA</i><i>消息列表</i><i>SuperLanguage 可选</i></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 核心功能 ============ -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-eyebrow">CORE CAPABILITIES</div>
+      <h2>五个能力域，覆盖<span class="grad-txt">从读取到行动</span>的完整链路</h2>
+      <p>每个能力域使用本机数据，或使用你显式配置的外部服务。需要联网的问答、模型索引、图片解析与投递都有明确入口，不能联网时部分本地检索与视图仍可继续使用。</p>
+    </div>
+
+    <div class="tabs rv" role="tablist" aria-label="核心功能">
+      <button class="tab on" role="tab" aria-selected="true" data-pane="p1">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.6"/><rect x="14" y="3" width="7" height="5" rx="1.6"/><rect x="14" y="12" width="7" height="9" rx="1.6"/><rect x="3" y="16" width="7" height="5" rx="1.6"/></svg>
+        会话与媒体
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-pane="p2">
+        <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.6A8 8 0 1 1 21 12z"/></svg>
+        检索与引用问答
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-pane="p3">
+        <svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>
+        洞察与回顾
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-pane="p4">
+        <svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-1.5z"/><path d="M8 7h6M8 11h6"/></svg>
+        知识库 · OCR
+      </button>
+      <button class="tab" role="tab" aria-selected="false" data-pane="p5">
+        <svg viewBox="0 0 24 24"><path d="M4 6h8M4 12h5M4 18h4"/><path d="m14 5 5 4-5 4"/><path d="m14 11 5 4-5 4"/></svg>
+        任务中心 · 消息列表
+      </button>
+    </div>
+
+    <!-- P1 -->
+    <div class="pane on" id="p1" role="tabpanel">
+      <div class="pane-grid">
+        <div>
+          <h3>会话、朋友圈、收藏与文件，按时间线重新组织</h3>
+          <p class="desc">从本机微信数据目录读取已解密副本，在同一套界面里浏览会话、消息与各类媒体。应用不登录微信，普通浏览路径不修改原始数据库。</p>
+          <ul class="flist">
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>会话与消息</b>：文本、图片、语音、视频、引用、合并转发、表情包与公众号推送按类型呈现，支持筛选和搜索</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>朋友圈、收藏与文件</b>：朋友圈时间线、收藏与表情、文件与媒体资产分域浏览；本机缓存缺失时，部分媒体会从腾讯 CDN 按需取回</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>语音与存储</b>：whisper.cpp 在本机转写语音；文件网格、媒体资产与存储分析帮助定位占用</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>只读优先</b>：不需要微信账号密码；自动取密钥通常要求微信正在运行，也可手动填写。实验性原图自动下载默认关闭</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <div class="vhead"><b>SESSIONS / MEDIA</b><span>● LOCAL INDEX</span></div>
+          <div class="vrow">
+            <div class="vcell"><span class="av">会</span><span class="tx"><b>会话与消息</b><span>文本 · 图片 · 语音 · 引用 · 合并转发</span></span></div>
+            <div class="vcell"><span class="av">圈</span><span class="tx"><b>朋友圈</b><span>时间线浏览 · 本地优先 · CDN 兜底</span></span></div>
+            <div class="vcell"><span class="av">藏</span><span class="tx"><b>收藏与表情</b><span>按类型归档 · 媒体详情</span></span></div>
+            <div class="vcell"><span class="av">文</span><span class="tx"><b>文件与语音</b><span>文件网格 · whisper.cpp 本地转写</span></span></div>
+          </div>
+          <div class="tagline"><i>会话流</i><i>朋友圈</i><i>收藏与表情</i><i>文件与媒体</i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- P2 -->
+    <div class="pane" id="p2" role="tabpanel">
+      <div class="pane-grid">
+        <div>
+          <h3>先找证据，再让模型回答问题</h3>
+          <p class="desc">问题先经过意图与范围判断，再由词法、语义和结构化检索取证；融合后的证据带有稳定引用，可回到原消息或知识库片段核对。</p>
+          <ul class="flist">
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>混合检索</b>：SQLite FTS5 / BM25、向量余弦与结构化时间 / 实体过滤并行，RRF 融合后重排</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>引用可回放</b>：消息与知识库片段使用稳定键定位，结论可以回到原始证据查看上下文</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>范围受限</b>：支持微信问答、会话内提问和当前知识库检索；会话内问答不会自动扩大到其它会话</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>模型可选</b>：可接入 OpenAI 兼容接口或本地模型；向量索引、摘要和生成会按具体调用使用你配置的服务</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <div class="vhead"><b>RETRIEVAL / EVIDENCE</b><span>● TRACEABLE</span></div>
+          <div class="vrow">
+            <div class="vcell"><span class="av">意</span><span class="tx"><b>意图与范围</b><span>当前会话 / 时间 / 人物 / 聚合 / 开放问答</span></span></div>
+            <div class="vcell"><span class="av">检</span><span class="tx"><b>三路取证</b><span>BM25 · 向量余弦 · 结构化过滤</span></span></div>
+            <div class="vcell"><span class="av">融</span><span class="tx"><b>融合与重排</b><span>RRF · 去重 · 交叉特征重排</span></span></div>
+            <div class="vcell"><span class="av">引</span><span class="tx"><b>引用与回放</b><span>原消息 / 知识库块 · 稳定键 · 可核对</span></span></div>
+          </div>
+          <div class="tagline"><i>证据优先</i><i>范围受限</i><i>降级可解释</i><i>引用回原文</i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- P3 -->
+    <div class="pane" id="p3" role="tabpanel">
+      <div class="pane-grid">
+        <div>
+          <h3>从消息流里读出时间、关系与资金脉络</h3>
+          <p class="desc">年度报告、群聊分析、朋友圈洞察、资金往来和日历视图共享本机数据，但各自使用不同的聚合口径；页面会说明统计范围，而不是把展示结果包装成效果承诺。</p>
+          <ul class="flist">
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>年度与周期报告</b>：按年度聚合消息、关系与高光内容，生成可继续编辑的回顾材料</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>群聊与朋友圈分析</b>：成员活跃、消息分布、朋友圈时间线与互动洞察，分别使用对应数据域</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>资金往来</b>：从转账、红包等消息中整理台账与明细，结果以本机原始消息为依据</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>日历与地理</b>：按日期热力图与足迹地图查看时间、城市分布；地图底图属于网络出网点</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <div class="vhead"><b>INSIGHTS / REVIEW</b><span>● LOCAL AGGREGATION</span></div>
+          <div class="vrow">
+            <div class="vcell"><span class="av">年</span><span class="tx"><b>年度回顾</b><span>按年聚合 · 可编辑叙述</span></span></div>
+            <div class="vcell"><span class="av">群</span><span class="tx"><b>群聊分析</b><span>成员分布 · 活跃度 · 话题视图</span></span></div>
+            <div class="vcell"><span class="av">账</span><span class="tx"><b>资金往来</b><span>转账 / 红包 · 按月汇总与明细</span></span></div>
+            <div class="vcell"><span class="av">历</span><span class="tx"><b>日历与足迹</b><span>时间热力 · 城市地图</span></span></div>
+          </div>
+          <div class="tagline"><i>年度报告</i><i>群聊分析</i><i>资金台账</i><i>日历与足迹</i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- P4 -->
+    <div class="pane" id="p4" role="tabpanel">
+      <div class="pane-grid">
+        <div>
+          <h3>文件、笔记和图片文字，进入同一套证据链</h3>
+          <p class="desc">知识库按库隔离笔记、文件与知识图谱；聊天图片的微信原生 OCR 与 AI 图片解析是两个独立入口，前者在本机执行，后者只有你点击时才会把图片交给配置好的多模态模型。</p>
+          <ul class="flist">
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>知识库</b>：导入文件后解析、分块，以 FTS5 与向量两路检索；语义索引和文件摘要会使用你配置的模型</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>知识图谱</b>：展示同一知识库内的笔记、wiki 链接、未解析节点和文档实体，不混入通讯录关系</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>微信原生 OCR</b>：点击图片旁 <b>?</b> 后调用本机 WeChatOcr 插件，不上传图片；需要兼容的 Windows x64 微信 4.x 与已下载插件</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>AI 图片解析</b>：点击 <b>AI</b> 才会把图片发给当前多模态模型，可提取结构化 JSON；模型必须支持读图，结果需人工核对</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <div class="vhead"><b>KNOWLEDGE / NATIVE OCR</b><span>● ON DEMAND</span></div>
+          <div class="vrow">
+            <div class="vcell"><span class="av">库</span><span class="tx"><b>文件与笔记</b><span>解析 · 分块 · FTS5 + 向量检索</span></span></div>
+            <div class="vcell"><span class="av">图</span><span class="tx"><b>知识图谱</b><span>wiki 链接 · 未解析节点 · 文档实体</span></span></div>
+            <div class="vcell"><span class="av">?</span><span class="tx"><b>微信原生 OCR</b><span>本机插件 · 不调用云端识图</span></span></div>
+            <div class="vcell"><span class="av">AI</span><span class="tx"><b>AI 图片解析</b><span>显式点击 · 图片发往当前多模态模型</span></span></div>
+          </div>
+          <div class="tagline"><i>按库隔离</i><i>OCR 不上传</i><i>AI 图片出网</i><i>结果可核对</i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- P5 -->
+    <div class="pane" id="p5" role="tabpanel">
+      <div class="pane-grid">
+        <div>
+          <h3>把命中消息变成可检查的任务记录</h3>
+          <p class="desc">任务中心只监听创建或启用之后的新消息。命中后先生成触发记录，再按你选择的 Webhook 或 RPA 厂商投递；消息列表负责记录生成、附件与投递状态。</p>
+          <ul class="flist">
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>触发条件</b>：指定会话、群成员与关键词；群聊可选仅匹配 @我，不回扫历史消息</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>8 个触发通道</b>：Webhook、八爪鱼开放 API / MCP、影刀、UiPath、阿里云、来也、实在；其中四个厂商通道标记为实验性</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>消息列表</b>：保存任务问候、手动与入站记录、附件和投递状态；失败可按规则重投，触发原文与图片引用留在本机台账</span></li>
+            <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>可选 AI 回复</b>：默认关闭、仅单聊，依赖额外部署的兼容发送端（仓库中提供 Win32 配套执行端 SuperLanguage）；生成正文先写入消息列表，再由你配置的下游投递</span></li>
+          </ul>
+        </div>
+        <div class="visual">
+          <div class="vhead"><b>TASK CENTER / MESSAGE LIST</b><span>● NEW MESSAGES ONLY</span></div>
+          <div class="flowmap">
+            <div class="row"><span class="node hot">新消息</span><span class="arw">→</span><span class="node">对象 / @我</span><span class="arw">→</span><span class="node">关键词命中</span><span class="arw">→</span><span class="node v">触发记录</span></div>
+            <div class="row"><span class="arw">↓ 隐私闸 · 显式参数映射 · 消息列表台账</span></div>
+            <div class="row"><span class="node hot">Webhook / RPA</span><span class="arw">或</span><span class="node">消息列表</span><span class="arw">→</span><span class="node v">SuperLanguage 可选</span></div>
+          </div>
+          <div class="vrow" style="margin-top:12px">
+            <div class="vcell"><span class="av">新</span><span class="tx"><b>仅新消息</b><span>创建 / 启用之后开始监听，不回扫历史</span></span></div>
+            <div class="vcell"><span class="av">状</span><span class="tx"><b>状态可追溯</b><span>触发原文 · 投递状态 · 可读错误 · 重投</span></span></div>
+            <div class="vcell"><span class="av">达</span><span class="tx"><b>受理不等于送达</b><span>HTTP 2xx 或 queued 仍需等待下游终态</span></span></div>
+          </div>
+          <div class="tagline"><i>仅新消息</i><i>8 个通道</i><i>消息列表</i><i>queued ≠ 已送达</i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 解决方案 ============ -->
+<section id="solutions">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-eyebrow">SOLUTIONS</div>
+      <h2>这些工作流适合用它</h2>
+      <p>下面描述的是适用场景，不是客户证言或收益承诺。所有场景都要求你只处理自己拥有合法访问权的数据，并提前核对系统、模型和下游通道的配置。</p>
+    </div>
+
+    <div class="grid-4">
+      <div class="card sol js-tilt rv">
+        <div class="top">
+          <div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></div>
+          <span class="plan">PERSONAL</span>
+        </div>
+        <h3>个人记忆与资料回溯</h3>
+        <p>适合希望重新检索自己多年聊天记录、把重要节点整理成个人档案的用户。原始数据在本机解析与存储，AI 与外部投递按需配置。</p>
+        <ul>
+          <li>按人物、时间或话题检索历史消息</li>
+          <li>回答带引用，可回原消息核对</li>
+          <li>年度回顾与结构化导出</li>
+        </ul>
+        <div class="glow"></div>
+      </div>
+
+      <div class="card sol js-tilt rv" style="--d:110ms">
+        <div class="top">
+          <div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><path d="M14 17.5h7M17.5 14v7"/></svg></div>
+          <span class="plan">PROJECT</span>
+        </div>
+        <h3>项目复盘与交接</h3>
+        <p>适合咨询、交付与自由职业场景，在受控工作站上复盘自己有权限访问的客户沟通记录。当前是单机工具，不承诺多人云协作。</p>
+        <ul>
+          <li>跨会话检索需求、承诺与修改意见</li>
+          <li>关键结论保留引用，方便交接核对</li>
+          <li>备份与导出用于本地归档</li>
+        </ul>
+        <div class="glow"></div>
+      </div>
+
+      <div class="card sol js-tilt rv" style="--d:220ms">
+        <div class="top">
+          <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h9M4 12h6M4 18h5"/><path d="m15 5 4 4-4 4"/><path d="m15 11 4 4-4 4"/></svg></div>
+          <span class="plan">AUTOMATION</span>
+        </div>
+        <h3>消息触发与流程衔接</h3>
+        <p>适合已有 Webhook、CRM、工单或 RPA 流程，希望把指定微信新消息接入现有系统的运营、销售与客服团队。</p>
+        <ul>
+          <li>按会话、对象与关键词匹配新消息</li>
+          <li>Webhook 与 7 个 RPA 适配器，共 8 个触发通道</li>
+          <li>消息列表保留投递状态，失败可重投</li>
+          <li>部分 RPA 通道为实验性，需要自行准备厂商权限</li>
+        </ul>
+        <div class="glow"></div>
+      </div>
+
+      <div class="card sol js-tilt rv" style="--d:220ms">
+        <div class="top">
+          <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-1.5z"/><path d="M8 7h6M8 11h6"/></svg></div>
+          <span class="plan">KNOWLEDGE</span>
+        </div>
+        <h3>资料整理与图片文字提取</h3>
+        <p>适合需要整理笔记、文档、截图和聊天图片的个人或小型团队。图片 OCR 在本机执行；AI 字段提取是另一条显式出网路径。</p>
+        <ul>
+          <li>知识库内混合检索笔记与文件</li>
+          <li>微信原生 OCR 提取图片文字</li>
+          <li>可选用多模态模型提取结构化字段</li>
+          <li>OCR 需微信插件兼容，AI 结果需人工核对</li>
+        </ul>
+        <div class="glow"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 场景示例 ============ -->
+<section id="scenarios" class="cases-section" aria-labelledby="scenariosTitle">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-eyebrow">SCENARIO EXAMPLES</div>
+      <h2 id="scenariosTitle">四个可以落地的工作流</h2>
+      <p>以下是为说明产品能力而整理的场景示例，不是客户案例、客户证言或实测收益。展开后可查看适用对象、使用前提、操作路径与明确边界。</p>
+    </div>
+
+    <div class="case-toolbar rv">
+      <div class="case-filters" role="group" aria-label="按使用场景筛选">
+        <button class="case-filter on" type="button" data-filter="all" aria-pressed="true">全部场景</button>
+        <button class="case-filter" type="button" data-filter="personal" aria-pressed="false">个人回顾</button>
+        <button class="case-filter" type="button" data-filter="team" aria-pressed="false">项目复盘</button>
+        <button class="case-filter" type="button" data-filter="automation" aria-pressed="false">消息自动化</button>
+        <button class="case-filter" type="button" data-filter="knowledge" aria-pressed="false">资料整理</button>
+      </div>
+      <div class="case-count" id="scenarioCount" aria-live="polite"><b>4</b> 个场景示例</div>
+    </div>
+
+    <div class="case-grid" id="scenarioGrid" aria-label="使用场景示例列表"></div>
+    <noscript><p class="case-noscript">请启用 JavaScript 查看可筛选、可展开的使用场景示例。</p></noscript>
+    <p class="case-footnote rv">场景示例不构成效果保证。实际可用性取决于本机数据、微信版本、索引完整度、模型与 RPA 配置、网络环境及你获得的授权。</p>
+  </div>
+</section>
+
+<script type="application/json" id="scenarioData">
+[
+  {
+    "order": 1,
+    "category": "personal",
+    "categoryLabel": "个人回顾",
+    "title": "跨年查找旧约定时，先找到原文再下结论",
+    "summary": "把分散在会话、时间和人物线索里的历史消息重新组织，用带引用的问答回到原始上下文。",
+    "audience": "个人用户 / 数据本人",
+    "prerequisites": "Windows 10/11 x64 · PC 微信 4.x · 对本机数据拥有合法访问权",
+    "problem": "旧约定、交付节点和付款信息散落在多年聊天里；关键词搜索只能命中片段，很难确认上下文。",
+    "capabilities": [
+      "跨会话检索",
+      "引用回原文",
+      "年度回顾"
+    ],
+    "approach": [
+      "完成隐私同意、许可证与本机数据目录配置，建立全文索引；需要语义检索时再配置向量索引。",
+      "用“何时、和谁、约定了什么”等自然语言提问，并逐条打开引用核对上下文。",
+      "把确认过的结果导出为个人归档；模型不可用时仍可使用本地搜索与结构化视图。"
+    ],
+    "boundary": "可检索范围取决于本机数据与索引完整度；模型生成的归纳需要回到引用核对，不能替代原件。"
+  },
+  {
+    "order": 2,
+    "category": "team",
+    "categoryLabel": "项目复盘",
+    "title": "项目交接前，把需求与承诺整理成可核对证据",
+    "summary": "以时间、会话和关键词还原沟通过程，让复盘材料能够回到原始消息，而不是只靠记忆。",
+    "audience": "咨询、交付与自由职业者",
+    "prerequisites": "受控 Windows 工作站 · 仅处理本人有权的会话 · 单机使用",
+    "problem": "需求、修改意见和承诺分散在不同会话里；交接时常用截图与口头说明，证据链不完整。",
+    "capabilities": [
+      "按会话 / 时间检索",
+      "带引用复盘",
+      "本地备份导出"
+    ],
+    "approach": [
+      "在受控工作站上建立本机索引，按客户、时间和关键词定位沟通过程。",
+      "让关键结论附带原文引用，交接文档逐条回到消息核对。",
+      "先用隐私设置检查数据范围，再决定是否启用模型或外部投递。"
+    ],
+    "boundary": "它不是团队云协作或集中式知识库；不同成员的数据不会自动汇总，权限与合规责任由使用者承担。"
+  },
+  {
+    "order": 3,
+    "category": "automation",
+    "categoryLabel": "消息自动化",
+    "title": "用新消息触发 Webhook 或 RPA 流程",
+    "summary": "把指定会话中命中的新消息变成可追溯的触发记录，再交给已有下游系统处理。",
+    "audience": "已有下游系统的运营、销售或客服团队",
+    "prerequisites": "可用的 Webhook 或厂商账号 / 凭据 · 任务配置 · 部分 RPA 需对应权益",
+    "problem": "订单、售后或高意向咨询混在消息流里；人工转抄容易遗漏，失败后也缺少可查记录。",
+    "capabilities": [
+      "仅监听新消息",
+      "8 个触发通道",
+      "状态与失败重投"
+    ],
+    "approach": [
+      "在任务信息中选择会话或群成员、关键词、触发方式与显式附加参数。",
+      "任务完善后，只检查启用之后的新消息；命中时先写触发记录，再向所选下游投递。",
+      "在触发记录与消息列表中检查状态，失败时由你决定是否重新投递。"
+    ],
+    "boundary": "HTTP 2xx、queued 或 running 不等于微信已送达；阿里云、来也、实在与八爪鱼 MCP 为实验性接入。"
+  },
+  {
+    "order": 4,
+    "category": "knowledge",
+    "categoryLabel": "资料整理",
+    "title": "把文件与聊天图片整理成可检索、可核对的资料",
+    "summary": "知识库负责文档与笔记，微信原生 OCR 负责本机图片文字，AI 图片入口负责可选的字段提取。",
+    "audience": "需要整理文档、截图与聊天图片的个人或小型团队",
+    "prerequisites": "本机文件与兼容的微信 4.x OCR 插件 · AI 图片解析需配置多模态模型",
+    "problem": "资料散落在文件、笔记和图片里；普通搜索找不到跨来源内容，证件或票据图片还需要手工抄录。",
+    "capabilities": [
+      "知识库全文 / 向量检索",
+      "微信原生 OCR",
+      "AI 图片字段提取"
+    ],
+    "approach": [
+      "在知识库中导入文件，解析分块后按库检索；需要语义检索时再配置 embedding。",
+      "对聊天图片点 ?，由微信 WeChatOcr 插件在本机识别文字，不调用云端识图。",
+      "需要结构化字段时点 AI，把图片交给当前多模态模型，并在得到结果后人工核对。"
+    ],
+    "boundary": "OCR 不上传但需要微信插件兼容；AI 图片入口会向模型端点发送图片；识别与模型输出都不能替代原件核验。"
+  }
+]
+</script>
+
+<!-- ============ 技术架构 ============ -->
+<section id="tech">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-eyebrow">ARCHITECTURE</div>
+      <h2>桌面端的分层架构</h2>
+      <p>主进程负责数据、权限与后端进程监管，渲染进程只拿到经过许可闸门允许的结果；两者通过受控的 preload 桥通信。</p>
+    </div>
+
+    <div class="arch">
+      <div class="layer">
+        <div class="lrow rv"><span class="k">UI LAYER</span><span class="v"><i>React 18</i><i>TypeScript</i><i>Vite</i><i>ECharts</i><i>深浅双主题</i></span></div>
+        <div class="lrow rv" style="--d:90ms"><span class="k">QUERY</span><span class="v"><i>会话 / 记录</i><i>朋友圈</i><i>媒体资产</i><i>台账</i><i>地图足迹</i><i>年度报告</i></span></div>
+        <div class="lrow rv" style="--d:180ms"><span class="k">RETRIEVAL</span><span class="v"><i>意图路由</i><i>查询改写</i><i>BM25</i><i>向量余弦</i><i>结构化过滤</i><i>RRF 融合</i><i>交叉重排</i><i>上下文压缩</i></span></div>
+        <div class="lrow rv" style="--d:270ms"><span class="k">AUTOMATION</span><span class="v"><i>关键词触发</i><i>Webhook</i><i>8 个触发适配器</i><i>消息列表</i><i>失败重投</i></span></div>
+        <div class="lrow rv" style="--d:360ms"><span class="k">NATIVE</span><span class="v"><i>WeChatOcr</i><i>whisper.cpp</i><i>WASM 解密</i><i>koffi 原生桥</i></span></div>
+        <div class="lrow rv" style="--d:450ms"><span class="k">DATA</span><span class="v"><i>SQLite FTS5</i><i>本地向量库</i><i>按域作用域</i><i>备份与导出</i></span></div>
+        <div class="lrow rv" style="--d:540ms"><span class="k">TRUST</span><span class="v"><i>隐私闸脱敏</i><i>出网清单</i><i>许可闸门</i><i>操作日志</i><i>局域网访问默认关闭</i></span></div>
+      </div>
+
+      <div class="tech">
+        <div class="rv"><b>Electron 44</b><span>主进程 / preload 沙箱</span></div>
+        <div class="rv" style="--d:80ms"><b>React 18 + Vite 5</b><span>前端构建与热更新</span></div>
+        <div class="rv" style="--d:160ms"><b>SQLite FTS5</b><span>本地全文索引</span></div>
+        <div class="rv" style="--d:240ms"><b>whisper.cpp + OCR</b><span>离线语音转写 / 微信原生 OCR</span></div>
+        <div class="rv" style="--d:320ms"><b>WASM + koffi</b><span>媒体解密 / 原生进程调用</span></div>
+        <div class="rv" style="--d:400ms"><b>Webhook + RPA</b><span>8 个触发适配器 · 描述符驱动</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 适用边界 ============ -->
+<section id="about">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <div class="sec-eyebrow">SCOPE &amp; LIMITS</div>
+      <h2>能力有边界，<span class="grad-txt">前提先说清楚</span></h2>
+      <p>Super Time 处理的是本机已有的微信数据，不是微信客户端替代品，也不是开箱即用的云端 AI 服务。下面这些条件会直接影响能否使用与结果是否可靠。</p>
+    </div>
+
+    <div class="about">
+      <div class="rv">
+        <h3 style="margin:0;font-size:21px;font-weight:670">使用前需要确认</h3>
+        <div class="tl">
+          <div class="it"><b>PLATFORM</b><p>仅支持 Windows 10/11 x64 与 PC 微信 4.x。macOS、Linux、32 位 Windows 与手机端不在支持范围内。</p></div>
+          <div class="it"><b>DATA ACCESS</b><p>只处理你有合法访问权的数据。应用不登录微信、不需要账号密码；自动获取密钥通常要求微信正在运行，也可以手动填写。</p></div>
+          <div class="it"><b>NETWORK</b><p>本机解析不代表全程离线。AI、模型下载、更新检查、远程媒体、任务投递等都有出网点；应用没有全局出网开关，彻底断网需依赖系统防火墙或断开网络。</p></div>
+          <div class="it"><b>FIRST RUN</b><p>首次使用需要完成引导、隐私同意、许可证与微信数据目录配置。AI 模型与向量索引不是首次启动时自动完成的，需要你按需配置。</p></div>
+          <div class="it"><b>THIRD PARTY</b><p>兼容发送端不在公开安装包内。仓库中的 Win32 配套执行端 SuperLanguage 与 Win32 授权签发台需单独部署；RPA 厂商需要对应账号、凭据和权益。文档中的 Feather 接入说明仍然保留。阿里云、来也、实在与八爪鱼 MCP 仍标记为实验性接入。</p></div>
+        </div>
+      </div>
+
+      <div class="rv" style="--d:120ms">
+        <div class="vals">
+          <div class="val">
+            <div class="ico" style="width:38px;height:38px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/></svg></div>
+            <div><b>本地优先，不等于全程离线</b><p>本地解析、全文索引、检索与派生库在本机运行；需要联网的模型和媒体路径会单独说明。</p></div>
+          </div>
+          <div class="val">
+            <div class="ico" style="width:38px;height:38px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+            <div><b>外部通道要自行准备</b><p>模型、Webhook、RPA 凭据与兼容发送端（含仓库中的 SuperLanguage）由使用者配置，可用性取决于其服务与网络。</p></div>
+          </div>
+          <div class="val">
+            <div class="ico" style="width:38px;height:38px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></div>
+            <div><b>OCR 与 AI 图片是两条路</b><p>微信原生 OCR 在本机识别；点击 AI 会把图片发给当前多模态模型，结果需要人工核对。</p></div>
+          </div>
+          <div class="val">
+            <div class="ico" style="width:38px;height:38px;border-radius:11px"><svg viewBox="0 0 24 24" style="width:18px;height:18px"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.6A8 8 0 1 1 21 12z"/></svg></div>
+            <div><b>非腾讯官方产品</b><p>Super Time 与腾讯无关联，未获其授权或背书；请遵守当地法律、微信用户协议与数据授权要求。</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="companions rv" id="companions">
+      <h3>仓库中的配套工具</h3>
+      <p>下列工具位于同一仓库的 <code>apps/</code> 目录，<b>不随公开安装包 Super-Time-Setup-1.4.5.exe 分发</b>。</p>
+      <div class="comp-grid">
+        <article>
+          <h4>SuperLanguage</h4>
+          <p>Win32 发送与自动化执行端，作为主应用的配套发送通道使用；需要单独编译、部署与配置，不在 1.4.5 桌面安装包内。</p>
+        </article>
+        <article>
+          <h4>授权签发台</h4>
+          <p>面向签发侧的 Win32 桌面工具，用于许可证签发；不是最终用户安装包的一部分，也不应把私钥放进仓库或安装目录。</p>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section id="faq" style="padding-top:0">
+  <div class="wrap">
+    <div class="sec-head center rv">
+      <div class="sec-eyebrow">FAQ</div>
+      <h2>你可能想问</h2>
+    </div>
+    <div class="faq">
+      <div class="q version-q rv">
+        <button type="button">现在下载到的是哪个版本？</button>
+        <div class="ans"><p>当前公开下载就是 2026 年 12 月 2 日发布的 Super Time 1.4.5，安装包为 Super-Time-Setup-1.4.5.exe。页面上的产品版本与这个 Release 一致。更早的 1.4.4、1.4.3、1.4.2 与 1.2.1 仍可在 GitHub Releases 历史页获取。</p></div>
+      </div>
+      <div class="q rv">
+        <button type="button">我的聊天数据会被上传到云端吗？</button>
+        <div class="ans"><p>Super Time 没有接收你数据的中转服务器；本机导入的数据、全文索引与派生库存储在本机。但应用不是全程离线：使用 AI 问答、向量索引、文件摘要或 AI 图片解析时，内容会发给你配置的模型端点；模型下载、更新检查、远程媒体、Webhook 与 RPA 投递也各有出网点。应用没有全局出网开关，逐条清单见隐私声明；要彻底断网，请使用系统防火墙或直接断开网络。</p></div>
+      </div>
+      <div class="q rv" style="--d:80ms">
+        <button type="button">需要提供微信账号或密码吗？</button>
+        <div class="ans"><p>不需要。Super Time 不登录你的微信，只读取本机数据目录并做本地解密。自动获取数据库密钥通常要求 PC 微信正在运行；无法自动获取时，也可以手动填写密钥。请仅在你拥有合法访问权的设备与账号上使用。</p></div>
+      </div>
+      <div class="q rv" style="--d:160ms">
+        <button type="button">AI 问答可以用哪家的模型？</button>
+        <div class="ans"><p>可以接入 OpenAI 兼容接口，也可以指向本地部署的模型；图片解析需要所选模型支持多模态输入。模型、密钥与接口地址保存在本机配置中，不随应用分发。模型能力的差异、调用费用、可用性与数据处理规则由对应服务提供方决定，建议先用小范围数据验证。</p></div>
+      </div>
+      <div class="q rv" style="--d:240ms">
+        <button type="button">支持什么系统？数据规模上有限制吗？</button>
+        <div class="ans"><p>当前仅支持 Windows 10/11 x64，数据源要求本机安装并登录 PC 微信 4.x。索引支持增量构建，但不同数据量、磁盘、内存、向量模型与查询复杂度都会影响速度；官网不承诺固定消息条数或固定延迟，建议先用自己的数据规模完成一次导入与检索验证。</p></div>
+      </div>
+      <div class="q rv" style="--d:320ms">
+        <button type="button">任务中心会把哪些内容发到外部？</button>
+        <div class="ans"><p>只有你显式创建、配置并启用任务后，命中关键词的新消息才会触发投递。Webhook 会发送触发记录，并可按配置附带图片；RPA 只发送你在“附加参数”中显式配置的内容，图片类来源需要单独选择。部分厂商属于实验性接入。出网主机、请求字段与凭据用途列在隐私声明中，失败记录保留在本机供检查。</p></div>
+      </div>
+      <div class="q rv" style="--d:400ms">
+        <button type="button">微信原生 OCR 和图片旁的 AI 入口有什么区别？</button>
+        <div class="ans"><p>点击图片旁的“?”，图片只在本机交给微信 WeChatOcr 插件，不上传到云端；需要已安装兼容的 Windows x64 微信 4.x 与已下载的 OCR 插件。点击“AI”是另一条显式出网路径，会把同一张图片发给当前配置的多模态模型并要求返回结构化结果。两者输出都应回到原图核对，且不会对所有聊天图片自动后台识别。</p></div>
+      </div>
+      <div class="q rv" style="--d:480ms">
+        <button type="button">首次启动需要准备什么？</button>
+        <div class="ans"><p>首次启动需要依次完成使用引导、隐私同意、许可证校验与微信数据目录配置；没有有效许可证时业务功能会被拒绝。AI 模型、语义索引与外部投递均为后续按需配置，不会在首次启动时自动完成。安装、许可证与排障说明见仓库中的部署文档。</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="cta-band rv">
+      <div class="glow"></div>
+      <h2>先确认前提，<span class="grad-txt">再开始检索你的数据</span></h2>
+      <p>适用于 Windows 10/11 x64。当前公开可下载版本为 1.4.5。首次启动需完成引导、隐私同意、许可证与微信数据目录配置；AI、语义索引与外部投递均为可选。</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="https://github.com/RASH-xiaowang/super_time/releases/download/v1.4.5/Super-Time-Setup-1.4.5.exe" data-download="public-1.4.5">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+          下载公开版 1.4.5
+        </a>
+        <a class="btn btn-ghost" href="#about">查看安装前提</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Footer ============ -->
+<footer>
+  <div class="wrap">
+    <div class="fgrid">
+      <div class="fbrand">
+        <a class="brand" href="#home">
+          <span class="brand-mark">
+            <svg viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="8.4" stroke="url(#lg1)" stroke-width="1.7"/>
+              <path d="M12 7.4V12l3.3 2.1" stroke="url(#lg1)" stroke-width="1.7" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="1.5" fill="#22d3ee"/>
+            </svg>
+          </span>
+          <span class="brand-txt"><b>Super<em>Time</em></b><i>WECHAT DATA</i></span>
+        </a>
+        <p>面向 Windows 10/11 x64 与微信 4.x 的本机数据工作台：会话检索、带引用问答、知识库、原生 OCR、洞察与消息触发。公开可下载版本为 1.4.5。AI 与外部投递为可选配置。</p>
+      </div>
+      <div>
+        <h5>产品</h5>
+        <a href="#highlights">产品亮点</a>
+        <a href="#features">核心功能</a>
+        <a href="#solutions">适用场景</a>
+        <a href="#scenarios">场景示例</a>
+        <a href="#faq">常见问题</a>
+      </div>
+      <div>
+        <h5>文档</h5>
+        <a href="https://github.com/RASH-xiaowang/super_time/blob/main/docs/PRIVACY.md">隐私声明</a>
+        <a href="https://github.com/RASH-xiaowang/super_time/blob/main/docs/DEPLOYMENT.md">部署文档</a>
+        <a href="https://github.com/RASH-xiaowang/super_time/blob/main/docs/API.md">API 参考</a>
+        <a href="https://github.com/RASH-xiaowang/super_time/blob/main/docs/FEATHER-INTEGRATION.md">Feather 接入</a>
+      </div>
+      <div>
+        <h5>项目</h5>
+        <a href="https://github.com/RASH-xiaowang/super_time/releases/tag/v1.4.5">公开最新 Release 1.4.5</a>
+        <a href="https://github.com/RASH-xiaowang/super_time">GitHub 仓库</a>
+        <a href="https://github.com/RASH-xiaowang/super_time/issues">问题反馈</a>
+        <a href="#about">适用边界</a>
+      </div>
+    </div>
+    <p class="disc">
+      免责声明：Super Time 为本地数据管理工具，仅可用于处理使用者本人拥有合法访问权的数据。请在使用前确认你已获得相应授权，并遵守所在地法律法规与相关服务条款。Super Time 与腾讯无关联，未获其授权或背书。页面中的能力说明以仓库文档与本机源码为准，场景示例使用演示数据，不构成效果保证。公开可下载版本以 GitHub Releases 的实际最新 Release 为准，当前为 1.4.5，与本机产品版本一致。
+    </p>
+    <div class="fbot">
+      <span>© 2026 Super Time. All rights reserved.</span>
+      <span class="mono">公开版 v1.4.5 · 产品 v1.4.5 · Windows x64 · Electron Desktop</span>
+    </div>
+  </div>
+</footer>
+
+<button class="toTop" id="toTop" aria-label="回到顶部">
+  <svg viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+</button>
+
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /* ---------- 使用场景：数据渲染 / 筛选 / 展开 ---------- */
+  var caseGrid = document.getElementById("scenarioGrid");
+  var caseDataNode = document.getElementById("scenarioData");
+  var caseCount = document.getElementById("scenarioCount");
+  var caseFilters = [].slice.call(document.querySelectorAll(".case-filter"));
+
+  function escapeCaseHtml(value){
+    return String(value).replace(/[&<>"']/g, function(ch){
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  function caseTemplate(item, index){
+    var caseId = "case-" + item.category + "-" + item.order;
+    var detailId = caseId + "-detail";
+    var capabilities = item.capabilities.map(function(capability){
+      return '<div class="case-metric"><b>' + escapeCaseHtml(capability) + '</b></div>';
+    }).join("");
+    var approach = item.approach.map(function(point){
+      return "<li>" + escapeCaseHtml(point) + "</li>";
+    }).join("");
+    var delay = Math.min(index * 70, 280);
+
+    return [
+      '<article class="case-card rv" data-category="' + escapeCaseHtml(item.category) + '" data-case-id="' + caseId + '" aria-labelledby="' + caseId + '-title" style="--d:' + delay + 'ms">',
+        '<div class="case-head">',
+          '<div class="case-kicker"><span class="case-index">SCENE / ' + (item.order < 10 ? "0" + item.order : item.order) + '</span><span class="case-category">' + escapeCaseHtml(item.categoryLabel) + '</span></div>',
+          '<span class="case-proof">场景示例</span>',
+        '</div>',
+        '<h3 id="' + caseId + '-title">' + escapeCaseHtml(item.title) + '</h3>',
+        '<p class="case-summary">' + escapeCaseHtml(item.summary) + '</p>',
+        '<div class="case-client"><span>适用对象 / AUDIENCE</span><b>' + escapeCaseHtml(item.audience) + '</b><p>' + escapeCaseHtml(item.prerequisites) + '</p></div>',
+        '<div class="case-pain"><span class="case-label">常见问题 / PROBLEM</span><p>' + escapeCaseHtml(item.problem) + '</p></div>',
+        '<div class="case-metrics">' + capabilities + '</div>',
+        '<button class="case-toggle" type="button" aria-expanded="false" aria-controls="' + detailId + '"><span class="case-toggle-label">查看操作路径与边界</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>',
+        '<div class="case-detail" id="' + detailId + '" aria-hidden="true">',
+          '<div class="case-detail-inner">',
+            '<div class="case-block case-approach"><span class="case-label">可以怎么做 / APPROACH</span><ul>' + approach + '</ul></div>',
+            '<div class="case-block case-boundary"><span class="case-label">使用边界 / LIMITS</span><p>' + escapeCaseHtml(item.boundary) + '</p></div>',
+          '</div>',
+        '</div>',
+      '</article>'
+    ].join("");
+  }
+
+  if (caseGrid && caseDataNode){
+    try {
+      var scenarioItems = JSON.parse(caseDataNode.textContent || "[]");
+      caseGrid.innerHTML = scenarioItems.map(caseTemplate).join("");
+
+      var caseCards = [].slice.call(caseGrid.querySelectorAll(".case-card"));
+      function setCaseOpen(card, open){
+        var button = card.querySelector(".case-toggle");
+        var detail = card.querySelector(".case-detail");
+        var label = card.querySelector(".case-toggle-label");
+        if (!button || !detail) return;
+        card.classList.toggle("open", open);
+        button.setAttribute("aria-expanded", open ? "true" : "false");
+        detail.setAttribute("aria-hidden", open ? "false" : "true");
+        if (label) label.textContent = open ? "收起场景说明" : "查看操作路径与边界";
+        detail.style.maxHeight = open ? detail.scrollHeight + "px" : "0px";
+      }
+
+      caseCards.forEach(function(card){
+        var toggle = card.querySelector(".case-toggle");
+        if (toggle){
+          toggle.addEventListener("click", function(){
+            setCaseOpen(card, !card.classList.contains("open"));
+          });
+        }
+      });
+
+      caseFilters.forEach(function(button){
+        button.addEventListener("click", function(){
+          var filter = button.getAttribute("data-filter");
+          var visible = 0;
+          caseFilters.forEach(function(item){
+            var active = item === button;
+            item.classList.toggle("on", active);
+            item.setAttribute("aria-pressed", active ? "true" : "false");
+          });
+          caseCards.forEach(function(card){
+            var show = filter === "all" || card.getAttribute("data-category") === filter;
+            card.hidden = !show;
+            if (show){
+              visible++;
+              card.classList.add("in");
+            } else {
+              setCaseOpen(card, false);
+            }
+          });
+          if (caseCount) caseCount.innerHTML = "<b>" + visible + "</b> 个场景示例";
+        });
+      });
+
+      window.addEventListener("resize", function(){
+        caseCards.forEach(function(card){
+          if (!card.classList.contains("open")) return;
+          var detail = card.querySelector(".case-detail");
+          if (detail) detail.style.maxHeight = detail.scrollHeight + "px";
+        });
+      });
+    } catch (err) {
+      caseGrid.innerHTML = '<p class="case-noscript">场景数据暂时无法加载，请稍后再试。</p>';
+    }
+  }
+
+  /* ---------- 导航：滚动态 / 进度条 / 高亮 ---------- */
+  var nav = document.getElementById("nav");
+  var prog = document.getElementById("navProg");
+  var links = [].slice.call(document.querySelectorAll("#navLinks a"));
+  var secs = links.map(function(a){ return document.querySelector(a.getAttribute("href")); }).filter(Boolean);
+
+  function onScroll(){
+    var y = window.scrollY || document.documentElement.scrollTop;
+    nav.classList.toggle("solid", y > 24);
+    var h = document.documentElement.scrollHeight - window.innerHeight;
+    prog.style.width = (h > 0 ? Math.min(100, y / h * 100) : 0) + "%";
+    document.getElementById("toTop").classList.toggle("on", y > 700);
+
+    var active = 0;
+    for (var i = 0; i < secs.length; i++){
+      if (secs[i].offsetTop - 140 <= y) active = i;
+    }
+    links.forEach(function(a, i){ a.classList.toggle("active", i === active); });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  /* ---------- 移动端抽屉 ---------- */
+  var burger = document.getElementById("burger");
+  var drawer = document.getElementById("drawer");
+  function closeDrawer(){
+    burger.classList.remove("on"); drawer.classList.remove("on");
+    burger.setAttribute("aria-expanded", "false");
+  }
+  burger.addEventListener("click", function(){
+    var open = drawer.classList.toggle("on");
+    burger.classList.toggle("on", open);
+    burger.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  drawer.addEventListener("click", function(e){ if (e.target.tagName === "A") closeDrawer(); });
+  window.addEventListener("keydown", function(e){ if (e.key === "Escape") closeDrawer(); });
+
+  /* ---------- 滚动揭示 ---------- */
+  var rvs = [].slice.call(document.querySelectorAll(".rv"));
+  if (!("IntersectionObserver" in window) || reduce){
+    rvs.forEach(function(el){ el.classList.add("in"); });
+  } else {
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if (en.isIntersecting){ en.target.classList.add("in"); io.unobserve(en.target); }
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: .12 });
+    rvs.forEach(function(el){ io.observe(el); });
+  }
+
+  /* ---------- 数字滚动 ---------- */
+  var counters = [].slice.call(document.querySelectorAll("[data-count]"));
+  function runCount(el){
+    var target = parseFloat(el.getAttribute("data-count"));
+    var suffix = el.getAttribute("data-suffix") || "";
+    if (reduce){ el.textContent = target + suffix; return; }
+    var dur = 1500, t0 = null;
+    function step(ts){
+      if (t0 === null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      var v = target * e;
+      el.textContent = (target >= 1000 ? Math.round(v).toLocaleString("en-US") : Math.round(v)) + suffix;
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  if (!("IntersectionObserver" in window)){
+    counters.forEach(runCount);
+  } else {
+    var io2 = new IntersectionObserver(function(es){
+      es.forEach(function(en){ if (en.isIntersecting){ runCount(en.target); io2.unobserve(en.target); } });
+    }, { threshold: .5 });
+    counters.forEach(function(el){ io2.observe(el); });
+  }
+
+  /* ---------- 迷你柱状图 ---------- */
+  var bars = document.getElementById("bars");
+  if (bars){
+    var hs = [38,52,44,66,58,74,62,86,70,92,78,64];
+    hs.forEach(function(h, i){
+      var s = document.createElement("span");
+      s.style.height = h + "%";
+      s.style.animationDelay = (i * 0.13) + "s";
+      bars.appendChild(s);
+    });
+  }
+
+  /* ---------- Hero 打字机 ---------- */
+  var typed = document.getElementById("typed");
+  if (typed && !reduce){
+    var words = ["可检索、可追溯、可引用", "可评估、可调参、可降级", "本地索引 · 百毫秒响应", "命中关键词 · 触发 RPA"];
+    var wi = 0, ci = 0, del = false;
+    var full = words[0];
+    typed.textContent = "";
+    (function tick(){
+      full = words[wi];
+      typed.textContent = full.slice(0, ci);
+      if (!del && ci < full.length){ ci++; setTimeout(tick, 78); }
+      else if (!del && ci === full.length){ del = true; setTimeout(tick, 1900); }
+      else if (del && ci > 0){ ci--; setTimeout(tick, 34); }
+      else { del = false; wi = (wi + 1) % words.length; setTimeout(tick, 260); }
+    })();
+  } else if (typed){
+    typed.textContent = "可检索、可追溯、可引用";
+  }
+
+  /* ---------- 分页 ---------- */
+  var tabs = [].slice.call(document.querySelectorAll(".tab"));
+  var panes = [].slice.call(document.querySelectorAll(".pane"));
+  function fill(el){
+    var w = el.getAttribute("data-w");
+    el.style.width = w + "%";
+  }
+  tabs.forEach(function(t){
+    t.addEventListener("click", function(){
+      tabs.forEach(function(x){ x.classList.remove("on"); x.setAttribute("aria-selected", "false"); });
+      panes.forEach(function(p){ p.classList.remove("on"); });
+      t.classList.add("on"); t.setAttribute("aria-selected", "true");
+      var pane = document.getElementById(t.getAttribute("data-pane"));
+      if (pane){
+        pane.classList.add("on");
+        [].slice.call(pane.querySelectorAll(".fill")).forEach(function(f, i){
+          f.style.width = "0%";
+          setTimeout(function(){ fill(f); }, 90 + i * 110);
+        });
+      }
+    });
+  });
+  // 首屏可见时填充第一个 pane 的进度条
+  var p1 = document.getElementById("p1");
+  if (p1 && !("IntersectionObserver" in window)){
+    [].slice.call(p1.querySelectorAll(".fill")).forEach(function(f){ fill(f); });
+  } else if (p1){
+    var io3 = new IntersectionObserver(function(es){
+      es.forEach(function(en){
+        if (en.isIntersecting){
+          [].slice.call(p1.querySelectorAll(".fill")).forEach(function(f, i){
+            setTimeout(function(){ fill(f); }, 180 + i * 130);
+          });
+          io3.disconnect();
+        }
+      });
+    }, { threshold: .3 });
+    io3.observe(p1);
+  }
+
+  /* ---------- FAQ 手风琴 ---------- */
+  var qs = [].slice.call(document.querySelectorAll(".q"));
+  qs.forEach(function(q){
+    var btn = q.querySelector("button");
+    var ans = q.querySelector(".ans");
+    btn.addEventListener("click", function(){
+      var isOn = q.classList.contains("on");
+      qs.forEach(function(o){
+        o.classList.remove("on");
+        var a = o.querySelector(".ans");
+        if (a) a.style.maxHeight = "0px";
+      });
+      if (!isOn){ q.classList.add("on"); ans.style.maxHeight = ans.scrollHeight + "px"; }
+    });
+  });
+
+  /* ---------- 卡片光标跟随（仅在精确指针设备上启用） ---------- */
+  var canHover = !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
+  if (!reduce && canHover){
+    [].slice.call(document.querySelectorAll(".card")).forEach(function(c){
+      c.addEventListener("pointermove", function(e){
+        var r = c.getBoundingClientRect();
+        c.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 100) + "%");
+        c.style.setProperty("--my", ((e.clientY - r.top) / r.height * 100) + "%");
+      });
+    });
+
+    /* 全局光斑 */
+    var glow = document.getElementById("glow");
+    var gx = window.innerWidth / 2, gy = window.innerHeight / 2, tx = gx, ty = gy;
+    window.addEventListener("pointermove", function(e){
+      tx = e.clientX; ty = e.clientY; glow.style.opacity = 1;
+    }, { passive: true });
+    var gAlive = true;
+    function loop(){
+      if (!gAlive) return;
+      gx += (tx - gx) * 0.08; gy += (ty - gy) * 0.08;
+      glow.style.transform = "translate(" + gx + "px," + gy + "px) translate(-50%,-50%)";
+      requestAnimationFrame(loop);
+    }
+    loop();
+    document.addEventListener("visibilitychange", function(){
+      gAlive = !document.hidden;
+      if (gAlive) loop();
+    });
+  }
+
+  /* ---------- 星空 / 粒子 ---------- */
+  var cv = document.getElementById("stars");
+  var ctx = null;
+  if (cv && !reduce){
+    try { ctx = cv.getContext("2d"); } catch (err) { ctx = null; }
+    if (ctx && typeof ctx.setTransform !== "function") ctx = null;
+    if (!ctx) cv.style.display = "none";
+  }
+  if (ctx){
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var W = 0, H = 0, parts = [];
+    var mouse = { x: -999, y: -999 };
+    var paused = false, raf = 0, narrow = false;
+
+    function resize(){
+      var r = cv.parentElement.getBoundingClientRect();
+      W = r.width; H = r.height;
+      cv.width = W * dpr; cv.height = H * dpr;
+      cv.style.width = W + "px"; cv.style.height = H + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      build();
+    }
+    function build(){
+      narrow = W < 560;
+      var n = narrow
+        ? Math.max(18, Math.min(30, Math.round(W * H / 13000)))
+        : Math.max(28, Math.min(84, Math.round(W * H / 16000)));
+      parts = [];
+      for (var i = 0; i < n; i++){
+        parts.push({
+          x: Math.random() * W, y: Math.random() * H,
+          vx: (Math.random() - .5) * .22, vy: (Math.random() - .5) * .22,
+          r: Math.random() * 1.5 + .5
+        });
+      }
+    }
+    cv.parentElement.addEventListener("pointermove", function(e){
+      var r = cv.parentElement.getBoundingClientRect();
+      mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top;
+    });
+    cv.parentElement.addEventListener("pointerleave", function(){ mouse.x = mouse.y = -999; });
+
+    function draw(){
+      if (paused){ raf = 0; return; }
+      ctx.clearRect(0, 0, W, H);
+      for (var i = 0; i < parts.length; i++){
+        var p = parts[i];
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0 || p.x > W) p.vx *= -1;
+        if (p.y < 0 || p.y > H) p.vy *= -1;
+
+        var d = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+        var near = d < (narrow ? 120 : 170);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, near ? p.r * 1.5 : p.r, 0, 6.2832);
+        ctx.fillStyle = near ? "rgba(126,240,255,.85)" : "rgba(150,180,255,.32)";
+        ctx.fill();
+
+        var linkR2 = narrow ? 12000 : 17000;
+        var maxD2 = narrow ? 120 : 170;
+        for (var j = i + 1; j < parts.length; j++){
+          var q = parts[j];
+          var dx = p.x - q.x, dy = p.y - q.y;
+          var dd = dx * dx + dy * dy;
+          if (dd < linkR2){
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+            ctx.strokeStyle = "rgba(120,150,255," + (0.13 * (1 - dd / linkR2)) + ")";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+        if (near){
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y);
+          ctx.strokeStyle = "rgba(34,211,238," + (0.26 * Math.max(0, 1 - d / maxD2)) + ")";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+      raf = requestAnimationFrame(draw);
+    }
+    function resume(){ if (!paused && !raf) raf = requestAnimationFrame(draw); }
+    document.addEventListener("visibilitychange", function(){
+      paused = document.hidden;
+      if (!paused) resume();
+    });
+    if ("IntersectionObserver" in window){
+      new IntersectionObserver(function(es){
+        paused = !es[0].isIntersecting;
+        if (!paused) resume();
+      }, { threshold: 0 }).observe(cv.parentElement);
+    }
+    resize();
+    var rt; window.addEventListener("resize", function(){ clearTimeout(rt); rt = setTimeout(resize, 180); });
+    draw();
+  }
+
+  /* ---------- 回到顶部 ---------- */
+  document.getElementById("toTop").addEventListener("click", function(){
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  });
+
+})();
+</script>
+</body>
+</html>

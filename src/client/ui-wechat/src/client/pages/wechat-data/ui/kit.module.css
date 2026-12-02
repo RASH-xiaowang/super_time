@@ -1,0 +1,1016 @@
+/* ============================================================
+ * UI Kit — 本地微信数据管理 面板重构共享样式
+ * 基于 scifi-theme.css 的 --nm-* 令牌；Radix 组件按 data-state 样式化
+ * ============================================================ */
+
+/* ── 面板骨架 ─────────────────────────────── */
+
+.panelHeader {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--nm-s-4);
+  flex-wrap: wrap;
+}
+
+.panelTitleWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-1);
+  min-width: 0;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: var(--nm-fs-xl);
+  font-weight: 600;
+  color: var(--nm-text-1);
+  letter-spacing: 0;
+}
+
+/* 层级说明（第 23 轮，实测依据）
+ * 下面这几类文字原先用 `--nm-text-3`（最暗的一级），但它们承载的是**内容**而不是
+ * 装饰性提示：面板说明、表头、表格单元格数据、统计卡说明。
+ * WCAG 对比度审计实测：深色主题下 `--nm-text-3`(#64748b) 在 #050a18 上约 4.2、
+ * 在卡片 #0f172a 上约 3.9，于是全 30 个页签共 50 处低于 4.5 —— 其中表格单元格数据
+ * (.cellMono) 一类就占 33 处。改用 `--nm-text-2` 后深色达到 ~7.5、浅色 ~6.0，
+ * 两套主题都满足 AA，且**不需要改动任何令牌值**（不产生全局视觉偏移）。
+ * 占位符与空状态描述（.searchInput::placeholder / .emptyDesc）保持 text-3：
+ * 它们是约定俗成的弱化文字，不属于内容主体。
+ */
+.panelDesc {
+  margin: 0;
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+  line-height: var(--nm-lh-body);
+}
+
+.panelActions {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  flex-wrap: wrap;
+}
+
+/* ── 工具栏 ───────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nm-s-3);
+  flex-wrap: wrap;
+}
+
+.toolbarLeft,
+.toolbarRight {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* ── 搜索框 ───────────────────────────────── */
+.searchBox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 220px;
+  flex: 0 1 320px;
+}
+
+.searchIcon {
+  position: absolute;
+  left: 10px;
+  color: var(--nm-text-2);
+  pointer-events: none;
+  display: inline-flex;
+}
+.searchIcon svg { display: block; }
+
+.searchInput {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 32px;
+  font-size: var(--nm-fs-md);
+  color: var(--nm-text-1);
+  background: var(--nm-bg-input);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  outline: none;
+  transition: border-color var(--nm-t-fast), box-shadow var(--nm-t-fast);
+}
+
+.searchInput::placeholder { color: var(--nm-text-3); }
+
+.searchInput:focus { border-color: var(--nm-cyan); }
+
+.searchClear {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--nm-text-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--nm-r-md);
+  cursor: pointer;
+}
+
+.searchClear:hover { color: var(--nm-text-1); background: var(--nm-bg-hover); }
+
+/* ── 卡片 ─────────────────────────────────── */
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  box-shadow: var(--nm-shadow-card);
+  overflow: hidden;
+}
+
+.cardHd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nm-s-3);
+  padding: var(--nm-s-3) var(--nm-s-4);
+  border-bottom: 1px solid var(--nm-border);
+  min-width: 0;
+}
+
+.cardTitle {
+  font-size: var(--nm-fs-lg);
+  font-weight: 600;
+  color: var(--nm-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cardExtra {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  flex-shrink: 0;
+}
+
+.cardBd { padding: var(--nm-s-4); min-width: 0; }
+
+.cardBdFlush { padding: 0; }
+
+.cardFt {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--nm-s-2);
+  padding: var(--nm-s-3) var(--nm-s-4);
+  border-top: 1px solid var(--nm-border);
+}
+
+/* ── 统计卡片 ─────────────────────────────── */
+/* 原为 `repeat(auto-fill, minmax(172px, 1fr))`：项数不是列数整数倍时，末行右侧会空出整块
+   （实测数据健康卡 6 项 / 4 列 → 4+2，右边空两格）。改成 flex + `flex: 1 1 172px`：
+   每项至少 172px，本行剩余空间均分给该行的项，**末行也会铺满**，任何宽度下都不留空档。 */
+.statGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nm-s-3);
+}
+
+.statCard {
+  flex: 1 1 172px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-2);
+  padding: var(--nm-s-4);
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  box-shadow: var(--nm-shadow-card);
+  transition: border-color var(--nm-t-fast), transform var(--nm-t-fast);
+}
+
+.statCard:hover {
+  border-color: var(--nm-border-hover);
+}
+
+.statIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-active);
+  color: var(--nm-cyan);
+  font-size: var(--nm-fs-lg);
+}
+
+.statValue {
+  font-size: var(--nm-fs-xl);
+  font-weight: 600;
+  font-family: var(--nm-font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--nm-text-1);
+  line-height: var(--nm-lh-tight);
+}
+
+.statLabel {
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+}
+
+.statHint {
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-text-2);
+  line-height: var(--nm-lh-tight);
+}
+
+/* 语义色强调 */
+.statCard[data-tone='green'] .statIcon { background: var(--nm-success-15); color: var(--nm-success); }
+.statCard[data-tone='green'] .statValue { color: var(--nm-success); }
+.statCard[data-tone='purple'] .statIcon { background: var(--nm-purple-20); color: var(--nm-purple); }
+.statCard[data-tone='purple'] .statValue { color: var(--nm-purple); }
+.statCard[data-tone='red'] .statIcon { background: var(--nm-danger-15); color: var(--nm-danger); }
+.statCard[data-tone='red'] .statValue { color: var(--nm-danger); }
+.statCard[data-tone='amber'] .statIcon { background: var(--nm-warning-15); color: var(--nm-warning); }
+.statCard[data-tone='amber'] .statValue { color: var(--nm-warning); }
+.statCard[data-tone='blue'] .statIcon { background: var(--nm-info-15); color: var(--nm-info); }
+.statCard[data-tone='blue'] .statValue { color: var(--nm-info); }
+
+.statCardButton {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* 双列卡片栅格（详情并排区） */
+.cardGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nm-s-4);
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .cardGrid { grid-template-columns: 1fr; }
+}
+
+.cellMono {
+  font-family: inherit;
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.cellPrimary { color: var(--nm-text-1); font-weight: 500; }
+
+/* ── Tooltip ──────────────────────────────── */
+.tooltip {
+  max-width: 320px;
+  padding: 6px 10px;
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-text-1);
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-md);
+  box-shadow: var(--nm-shadow-popup);
+  line-height: var(--nm-lh-tight);
+  z-index: 80;
+}
+
+/* ── Badge ────────────────────────────────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  font-size: var(--nm-fs-xs, 11px);
+  border-radius: var(--nm-r-sm);
+  border: 1px solid transparent;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.badge[data-tone='default'] { color: var(--nm-text-2); background: var(--nm-bg-active); border-color: var(--nm-border); }
+/* 第 82 轮：色调色文字改用 --nm-*-text（与主题正文色混合到 ≥5:1），
+   原值直压同色浅底实测深色 purple 3.58 / red 4.45、浅色 amber 4.42。 */
+.badge[data-tone='cyan'] { color: var(--nm-cyan-text); background: var(--nm-cyan-10); border-color: var(--nm-cyan-20); }
+.badge[data-tone='green'] { color: var(--nm-success-text); background: var(--nm-success-15); border-color: color-mix(in srgb, var(--nm-success) 25%, transparent); }
+.badge[data-tone='red'] { color: var(--nm-danger-text); background: var(--nm-danger-15); border-color: color-mix(in srgb, var(--nm-danger) 25%, transparent); }
+.badge[data-tone='amber'] { color: var(--nm-warning-text); background: var(--nm-warning-15); border-color: color-mix(in srgb, var(--nm-warning) 25%, transparent); }
+.badge[data-tone='purple'] { color: var(--nm-purple-text); background: var(--nm-purple-20); border-color: color-mix(in srgb, var(--nm-purple) 30%, transparent); }
+.badge[data-tone='blue'] { color: var(--nm-info-text); background: var(--nm-info-15); border-color: color-mix(in srgb, var(--nm-blue) 30%, transparent); }
+
+/* ── Progress ─────────────────────────────── */
+.progress {
+  height: 6px;
+  background: var(--nm-bg-input);
+  border-radius: var(--nm-r-pill);
+  overflow: hidden;
+  border: 1px solid var(--nm-border);
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--nm-cyan);
+  border-radius: var(--nm-r-pill);
+  transition: width var(--nm-t-normal);
+}
+
+.progress[data-tone='green'] .progressFill { background: var(--nm-success); }
+.progress[data-tone='amber'] .progressFill { background: var(--nm-warning); }
+.progress[data-tone='red'] .progressFill { background: var(--nm-danger); }
+
+/* 不定量进度（M3）：总量未知时后端报 total=0，按百分比画就是一根钉在 0% 的空条，
+   用户会当成卡死。这里改画一段来回扫的短条 —— 宽度不写内联样式（组件在 indeterminate
+   时不给 style），所以这条 width 不会被覆盖掉。 */
+.progress[data-indeterminate] .progressFill {
+  width: 34%;
+  animation: progressSweep 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes progressSweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(240%); }
+}
+
+/* ── 面板胶囊按钮：已并入 `Button` 组件 ─────────────
+ * 5 个面板（group-insights / ledger / period-summary / privacy-trust / tasks）曾各自
+ * 定义**逐字节相同**的 `.btn` 及其 hover / :disabled / [data-active]（第 29 轮重复审计：
+ * 共 16 条规则、15 处用法）；第 29 轮收敛为本文件的 `.btnPill` 类，第 34 轮再收敛到
+ * `ui-primitives-shim` 的 `<Button variant="pill">` —— 也就是项目里原先**两套按钮外观**
+ * 的正式合并点：面板次级按钮（6px 圆角、1px 描边、卡片底、12px）现在是组件的一个变体，
+ * 而不是又一处本地 CSS。规则本体见 `Button.module.css` 的 `.button.pill`，请勿在
+ * 面板里重新定义；新增面板按钮直接写 `<Button variant="pill">`。
+ */
+
+/* ── 面板外壳 ─────────────────────────────
+ * 11 个面板曾各自定义**逐字节相同**的 `.panel`（第 26 轮重复规则审计：
+ * 整个规则体一致 —— height/min-height/box-sizing/flex column/gap/overflow-y/
+ * padding: var(--nm-panel-pad)/顶部径向辉光）。第 28 轮收敛到此处，
+ * 使「面板外壳」只有一个定义，新增面板直接复用。
+ *
+ * 注意：另有若干面板的根节点是**变体**，各自保留 —— chats（双层渐变底）、
+ * contacts（color-scheme: dark + position: relative）、monitor（带边框圆角卡片）、
+ * list-panel / moments / records / settings / overview（布局差异）。
+ */
+.panelShell {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--nm-panel-pad);
+}
+
+/*
+ * 面板正文里的卡片不允许被压缩。
+ *
+ * `.panelShell` 是 height:100% + overflow-y:auto 的 flex 列：内容比容器高时，子项默认的
+ * flex-shrink:1 会先把它们**缩进容器**（缩完就不再溢出，于是永远不出现滚动条），
+ * 而 Card 自带 overflow:hidden —— 卡里的内容就这样被静默裁掉，界面上看不出异常。
+ * 实测 1288px 高的窗口：「资金往来」的异常提醒卡 464/860（丢掉 396px，半张卡直接没了）、
+ * 「隐私与信任」四张卡分别丢掉 67/72/92/148px；把窗口拉高到 2100px 压缩即消失。
+ * settings.module.css 的 .card 早就写了 flex-shrink:0，这里补齐其余面板共用的 Card。
+ *
+ * 只钉「卡片类内容块」，不写成 `.panelShell > *` —— 有的面板直接子项是**布局容器**
+ * （微信问答的 .askLayout 靠自己的 flex 分配高度），钉死会把整页撑出容器、
+ * 破坏「页头固定 + 正文内滚」的契约；那种写法还会依赖两份 CSS 的打包顺序才成立。
+ */
+.panelShell > :is(.card, .cardGrid, .statGrid, .panelHeader) { flex-shrink: 0; }
+
+/*
+ * 画布容器（`card-canvas.module.css` 的 `.canvasWrap`）也要免于 flex 收缩。
+ *
+ * 原因：画布的高度是**算出来的绝对值**（`height` 内联在 `.canvas` 上，等于所有卡的
+ * 排版高度）。而 flex 子项默认 `flex-shrink: 1` —— 在定高的 `.panelShell` 里，
+ * 一旦内容超出，浏览器会先把画布压扁再去滚动，卡片的 `top` 就与容器高度对不上，
+ * 出现「卡被裁掉下半截」。
+ *
+ * 类名跨模块拿不到，所以用属性片段选择器（与本文件下方 `[class*='_cardBd']`
+ * 同一套写法）。2026-11-19 数据健康/收藏统计/数据边界三页改用画布时加入。
+ */
+.panelShell > [class*='canvasWrap'],
+.panelEmbed > [class*='canvasWrap'] { flex-shrink: 0; }
+
+/*
+ * 面板的「嵌入形态」：作为「设置」弹窗里的一节渲染时替换 .panelShell。
+ * 差别只有两点 —— 不自建 height:100%（那是整页用的，塞进弹窗右区会变成定高内滚动），
+ * 不自建内边距（弹窗右区已经给了）。滚动统一交给右区。
+ */
+.panelEmbed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+/*
+ * 面板正文的滚动容器：**页头固定、正文滚动**。
+ *
+ * 为什么需要：`.panelShell` 自身带 `overflow-y:auto`，内容放得下的面板不会滚（页头自然不动），
+ * 但内容超长的面板会把**整页连页头一起**滚走 —— 实测 数据总览 / 通话记录 / 朋友圈洞察
+ * 滚动到底后页头 top 变成 -2599 / -1765 / -2470，标题与「刷新/导出」按钮全部消失；
+ * 而其余可滚动面板（我的收藏/文件资产/存储分析/操作日志/数据配置/朋友圈/社交图谱）
+ * 因为正文另有滚动容器而保持不动。同一个导航槽出现两套契约，这里统一成一套。
+ *
+ * gap 与 `.panelShell` 一致，所以换用后视觉间距不变。
+ */
+.panelBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ── EmptyState ───────────────────────────── */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nm-s-2);
+  padding: var(--nm-s-8) var(--nm-s-4);
+  text-align: center;
+}
+
+.emptyIcon { font-size: 30px; opacity: 0.6; }
+
+.emptyTitle { font-size: var(--nm-fs-lg); font-weight: 600; color: var(--nm-text-2); }
+
+.emptyDesc {
+  font-size: var(--nm-fs-sm);
+  /* 第 82 轮：原为 --nm-text-3，深色主题下 #64748b 压 #0f172a 实测只有 3.75:1（12px 正文需 4.5）。
+     空状态描述是「必须读到」的下一步指引，改用正文次级色（深色 7.0:1）。 */
+  color: var(--nm-text-2);
+  line-height: var(--nm-lh-body);
+  max-width: 420px;
+}
+
+/* 行内空状态（用于列表/表格内部的「暂无数据」「统计中…」一行提示）。
+ *
+ * 与上面的 `.empty` 是**两个概念**，不要互换：
+ *   · `.empty`       —— 整块的空状态（大内边距 + flex 竖排，供 EmptyState 组件用）；
+ *   · `.emptyInline` —— 面板内联的一行提示，17 个模块曾各自抄了一份完全相同的定义
+ *                      （第 26 轮重复规则审计：声明体逐字节一致）。
+ * 第 27 轮收敛到此，17 份重复定义删除。`list-panel.module.css` 的 `.empty` 仍是
+ * **网格变体**（额外 `grid-column: 1 / -1`），`world-map` 的是**居中遮罩**变体，
+ * 两者语义不同，保留各自定义。 */
+.emptyInline {
+  padding: var(--nm-empty-pad);
+  text-align: center;
+  color: var(--nm-text-2);
+  font-size: var(--nm-empty-fs);
+}
+
+/* ── Select（Radix） ──────────────────────── */
+.selectTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nm-s-2);
+  min-width: 120px;
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--nm-fs-md);
+  color: var(--nm-text-1);
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  cursor: pointer;
+  outline: none;
+}
+
+.selectTrigger:hover { border-color: var(--nm-border-hover); }
+.selectTrigger:focus-visible { border-color: var(--nm-border-active); outline: 2px solid var(--nm-border-active); outline-offset: 1px; }
+
+.selectContent {
+  z-index: 90;
+  min-width: var(--radix-select-trigger-width);
+  padding: 4px;
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-lg);
+  box-shadow: var(--nm-shadow-popup);
+  max-height: 320px;
+  overflow: auto;
+}
+
+.selectItem {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  padding: 6px 10px;
+  font-size: var(--nm-fs-md);
+  color: var(--nm-text-2);
+  border-radius: var(--nm-r-sm);
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+}
+
+.selectItem[data-highlighted] {
+  color: var(--nm-cyan);
+  background: var(--nm-bg-active);
+  outline: none;
+}
+
+.selectCheck { color: var(--nm-cyan); width: 14px; display: inline-flex; }
+
+/* ── 日期输入 / 日期区间 ────────────────────────────────────────────
+   皮肤与 .selectTrigger 同源（同高、同底、同边框、同焦点态），这样筛选栏里
+   「下拉 + 日期」并排时高度与圆角完全一致。此前 8 个面板各写一套（28/32/34px
+   三种高度混用），同一条工具栏里控件高低不齐。
+   日历图标（::-webkit-calendar-picker-indicator）的可见性在 scifi-theme.css
+   统一处理，这里不重复。 */
+.dateField {
+  height: 32px;
+  padding: 0 8px;
+  font-family: inherit;
+  font-size: var(--nm-fs-md);
+  color: var(--nm-text-1);
+  background: var(--nm-bg-card);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  outline: none;
+  /* 日期数字用等宽数位，切换日期时宽度不跳动 */
+  font-variant-numeric: tabular-nums;
+}
+.dateField:hover { border-color: var(--nm-border-hover); }
+.dateField:focus-visible { border-color: var(--nm-border-active); outline: 2px solid var(--nm-border-active); outline-offset: 1px; }
+/* 空值时原生渲染的「年 / 月 / 日」占位由 color-scheme 决定色，这里只压淡未填写的观感：
+   靠 :placeholder-shown 无效（date 没有 placeholder），改用「值为空」时的 data 属性在
+   组件侧打标。 */
+.dateField[data-empty='true'] { color: var(--nm-text-3); }
+
+.dateRange { display: inline-flex; flex-direction: column; gap: 6px; }
+/*
+ * 并排变体（2026-10-17）：预设与日期区间同一行 —— 放进一行式筛选条时不再撑成两行。
+ *
+ * ⚠️ **必须 `flex-wrap: wrap` 而不是 `nowrap`**（2026-10-17 真机实测踩到）：
+ * `nowrap` 下这个组件**不会收缩**（宽度由内容决定），窄容器里它自己溢出父容器 ——
+ * 而父容器（筛选条）在换行档是 `overflow: visible` ⇒ 溢出的部分**被裁掉且不可滚**，
+ * 用户看不到「近30天」与日期框（实测 1280/1100/760/640px 四档都中招）。
+ * 用 `wrap` 后：宽容器里内容放得下 ⇒ 自然是一行；窄容器里自动折成两行，**没有控件被藏起来**。
+ * 预设行同理（它自己也要能折）。
+ */
+.dateRangeInline { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.dateRangeInline .dateRangePresets { flex-wrap: wrap; }
+.dateRangeRow { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dateRangeSep { color: var(--nm-text-3); font-size: var(--nm-fs-sm); flex-shrink: 0; }
+
+.dateRangePresets { display: flex; flex-wrap: wrap; gap: 6px; }
+.datePresetChip {
+  height: 28px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-text-2);
+  background: transparent;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  cursor: pointer;
+  transition: var(--nm-t-ui, color .15s, border-color .15s, background .15s);
+}
+.datePresetChip:hover { color: var(--nm-text-1); border-color: var(--nm-border-hover); background: var(--nm-bg-hover); }
+.datePresetChip:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+.datePresetChip[data-active] {
+  color: var(--nm-cyan);
+  border-color: color-mix(in srgb, var(--nm-cyan) 45%, transparent);
+  background: color-mix(in srgb, var(--nm-cyan) 10%, transparent);
+}
+
+.dateRangeClear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: 11px;
+  color: var(--nm-text-3);
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.dateRangeClear:hover { color: var(--nm-danger, #f87171); background: color-mix(in srgb, var(--nm-danger, #f87171) 12%, transparent); }
+.dateRangeClear:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+
+/* ── 骨架屏的形状类（第 94 轮）────────────────────────────────────────
+   全局 `.nm-skel` 提供底色与微光（见 scifi-theme.css），这里只放各形状的尺寸。
+   原先这些尺寸写成行内样式，现在搬到这里；网格容器的列数仍是动态的（列表/网格两态），
+   那一项留在行内。 */
+.skelGrid { display: grid; gap: 10px; padding: 10px; width: 100%; box-sizing: border-box; }
+/* 行是 flex 容器（头像 / 文字 / 时间并排一行）。
+   ⚠️ 全局 `.nm-skel` 现在**不再声明 display** —— 它原先写 `display: block`，
+   与本条特异性相同、胜负由文件顺序决定，实测它赢了，于是三个占位块竖着堆成 56px，
+   被行的固定高度 46px + `overflow: hidden` 裁掉 10px。别再让配色类决定布局。 */
+.skelRow { height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+.skelCard { height: 120px; }
+/* 骨架头像的圆角取 10px（真头像 `.avatar` 也是 10px）：原行内值是 9px，
+   不在圆角刻度（2/4/6/8/10/12/14/16）上，搬进 CSS 会被 audit:scale 拦下 —— 正好顺手对齐真头像。 */
+/* 这三个都是 `<span>`：必须自己声明 display，否则没有高度（全局 `.nm-skel` 已不管这件事）。 */
+.skelAvatar { display: block; width: 34px; height: 34px; border-radius: var(--nm-r-md); flex-shrink: 0; }
+.skelLine { display: block; width: 55%; height: 12px; flex-shrink: 1; }
+.skelMeta { display: block; width: 60px; height: 10px; flex-shrink: 0; margin-left: auto; }
+/* 列表哨兵：2px 占位，靠 IntersectionObserver 触发下一页。 */
+.sentinel { height: 2px; flex-shrink: 0; }
+/* 渐进列表回收头部后的等高占位；grid 下一行占满，flex/block 下保持全宽。 */
+.windowSpacer { width: 100%; min-height: 0; flex: 0 0 auto; pointer-events: none; grid-column: 1 / -1; }
+/* 顶部回收哨兵：向上滚回时按区间恢复已卸载条目，grid 下独占一行。 */
+.windowTopSentinel { width: 100%; height: 2px; flex: 0 0 auto; pointer-events: none; grid-column: 1 / -1; }
+
+.vlistRow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+/* ── 动画 ─────────────────────────────────── */
+@keyframes kitFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes kitSlideIn {
+  from { transform: translateX(24px); opacity: 0.6; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* 只被 .dialog 用到。首尾都带上 translate(-50%,-50%)：动画期间 transform 会覆盖基值，
+   如果只写 translateY/scale，弹窗在动画那 0.2s 里会先落到「视口中心为左上角」的位置再跳回。 */
+@keyframes kitPopIn {
+  from { transform: translate(-50%, -50%) translateY(8px) scale(0.98); opacity: 0.6; }
+  to { transform: translate(-50%, -50%) translateY(0) scale(1); opacity: 1; }
+}
+
+/* ────────────────────────────────────────────
+ * 批次勾选框（批量选择模式）
+ *
+ * 此前 chats.module.css 有一份实现，而 Favorites.tsx 引用的是
+ * list-panel.module.css 里**并不存在**的 .batchCheck（className 变 undefined，
+ * 勾选框完全不可见）。这里作为共享样式收口，两处共用同一实现。
+ * 用法：<span className={kitCss.batchCheck} data-checked={checked || undefined}>✓</span>
+ * ──────────────────────────────────────────── */
+.batchCheck {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-sm);
+  background: var(--nm-bg-input);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--nm-on-accent);
+  transition: all 0.15s ease;
+}
+.batchCheck[data-checked='true'] {
+  background: var(--nm-cyan);
+  border-color: var(--nm-cyan);
+}
+
+/* ────────────────────────────────────────────
+ * 错误提示（共享）
+ *
+ * 实测：14 处面板用 `<div className={css.empty}>⚠️ {error}</div>` 渲染错误 ——
+ * 与空状态同一套样式（灰字居中）、没有红色、也没有 role="alert"，
+ * 于是"出错"看起来像"没数据"，读屏软件也不会播报。
+ * 另有 8 个面板各自写了红色 .error 横幅（health/ledger/period-summary/
+ * group-insights/asset-insights/media-assets/official-assets/overview）。
+ * 这里收口为 kit 的共享样式，调用方需同时加 role="alert"。
+ * ──────────────────────────────────────────── */
+.error {
+  border: 1px solid color-mix(in srgb, var(--nm-danger) 40%, transparent);
+  border-radius: var(--nm-r-md);
+  background: color-mix(in srgb, var(--nm-danger) 8%, transparent);
+  color: var(--nm-danger);
+  font-size: var(--nm-empty-fs);
+  padding: 10px 14px;
+}
+/**
+ * 中性提示行（W3-11.1）：一次性操作的结果反馈（导出到哪了、复制成功、已清空 N 条）。
+ *
+ * 为什么 kit 要有这一份：此前这类反馈有两种坏归处 —— 要么塞进 `.error`（成功消息
+ * 显示成红色错误），要么用 `window.alert`（阻塞式原生弹窗，风格与其它面板不一致）。
+ * 与 `.error` 的分工：`.error` 是「这个面板的数据读不到」，`.hint` 是「刚才那次操作成没成」。
+ */
+.hint {
+  border: 1px solid color-mix(in srgb, var(--nm-text-2) 30%, transparent);
+  border-radius: var(--nm-r-md);
+  background: color-mix(in srgb, var(--nm-text-2) 6%, transparent);
+  color: var(--nm-text-1);
+  font-size: var(--nm-empty-fs);
+  padding: 10px 14px;
+  margin: var(--nm-s-2) 0;
+  word-break: break-all;
+}
+/* ErrorState 的内部件（R4）。类命名与 `.error*` 同域，故与 `.error` 同份 CSS。 */
+.errorMain { line-height: var(--nm-lh-body); }
+.errorDetail { margin-top: var(--nm-s-2); }
+.errorDetail > summary {
+  cursor: pointer;
+  font-size: var(--nm-fs-sm);
+  opacity: 0.85;
+}
+.errorPre {
+  margin: var(--nm-s-1) 0 0;
+  padding: var(--nm-s-2);
+  border-radius: var(--nm-r-sm);
+  background: color-mix(in srgb, var(--nm-danger) 6%, transparent);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 200px;
+  overflow: auto;
+}
+.errorRetry {
+  margin-top: var(--nm-s-2);
+  padding: 4px 12px;
+  border: 1px solid color-mix(in srgb, var(--nm-danger) 40%, transparent);
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-danger);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+}
+.errorRetry:hover { background: color-mix(in srgb, var(--nm-danger) 12%, transparent); }
+
+/* ────────────────────────────────────────────
+ * 统一加载态（R4）
+ *
+ * 三档形态的容器与文案。**刻意不复用 `.empty` / `.emptyInline`** ——
+ * R4 前 `PrivacyTrust` 的「加载中」与「暂无数据」共用 `.emptyInline`，
+ * 用户分不清「在跑」和「没有」。这里给加载态一套独立的次要色文字，
+ * 由 `state-components.wiring.spec.ts` 钉住「不得含 emptyInline」。
+ * skeleton 档不套 `.loadingState`（骨架本身就是视觉），只借 kit 的骨架类。
+ * ──────────────────────────────────────────── */
+.loadingState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nm-s-2);
+  padding: var(--nm-empty-pad);
+  text-align: center;
+}
+.loadingLabel {
+  font-size: var(--nm-empty-fs);
+  color: var(--nm-text-2);
+}
+.loadingHint {
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-3);
+  max-width: 42ch;
+  line-height: 1.55;
+}
+/* 旋转指示：2026-10-18 用户要求「用正常的加载样式」，取代原来的骨架条（头像+占位线）。 */
+.spinner {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--nm-text-2) 20%, transparent);
+  border-top-color: var(--nm-cyan);
+  animation: spinnerTurn 0.8s linear infinite;
+}
+@keyframes spinnerTurn {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2s; }
+}
+
+/* 整页第一次打开：一块说明，不画灰色占位卡。 */
+.pageBoot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: min(360px, 48vh);
+  margin: 4px 0 16px;
+  padding: 40px 28px;
+  text-align: center;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+}
+.pageBoot .spinner {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 2px;
+}
+.pageBootTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--nm-text-1);
+}
+.pageBootDetail {
+  max-width: 36em;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--nm-text-3);
+}
+
+/* ── 文字工具类 ─────────────────────────────────────────
+ * 由第 35 轮的重复规则审计得出：**四组同语义的「次要文字」**被各面板各写一遍 ——
+ *   color: var(--nm-text-2); font-size: 12px                  11 条规则 / 20 个类
+ *   color: var(--nm-text-2); font-size: 11px                   8 条规则 / 13 个类
+ *   color: var(--nm-text-2); font-size: 11px                 5 条规则 /  7 个类
+ *   color: var(--nm-text-2); font-size: 11px; + 单行省略      5 条规则 /  8 个类
+ * 合计 29 条规则、48 个类、134 处用法。这里成为它们的唯一定义处。
+ *
+ * 两档字号：meta = 12px（正文旁的元信息），caption = 11px（说明/标签）。
+ * 原来还有一个 11.5px 的野值，已**归一到 caption 档** —— 同一语义三档字号不成尺度。
+ * 颜色统一走 --nm-text-2，深浅主题自动跟随（对比度已由 st-contrast-sweep.js 复测）。
+ */
+.textMeta {
+  color: var(--nm-text-2);
+  font-size: 12px;
+}
+
+.textCaption {
+  color: var(--nm-text-2);
+  font-size: 11px;
+}
+
+/* 说明文字 + 单行省略（长名/长描述场景，避免撑破行） */
+.textCaptionTrunc {
+  color: var(--nm-text-2);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 文字链（族 C，P3 收敛，2026-09-28）—— 长得像链接的原生 <button>。
+   六个面板原来各写一份（`exportLinkBtn` / `linkBtn`×4 / `link`），现在收成这一处，
+   由 kit-fields.tsx 的 `LinkButton` 组件包住。
+
+   为什么必须是 padding:0 / border:none / background:none：这不是"忘了设内边距"，
+   是**语义**——它要随文字流走（多在表格单元格与「说明 + 操作」行里），
+   占位会撑开行高。也正因如此不能用 `Button variant="ghost"`（那个是 36px 高带内边距）。
+
+   hover 统一为**纯下划线**（用户 2026-09-28 裁决）：原来 contacts/storage 会变紫、
+   records 会加青色 text-shadow，三套花活。按 PRECISION MATRIX「去掉装饰性发光」，
+   视觉预算投给层级 —— 青色字形 + 下划线已经足够表达"可点"。 */
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--nm-cyan);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.link:hover {
+  text-decoration: underline;
+}
+
+/* 空状态 + 「可能还在后台同步」说明（第 62 轮，见 kit.tsx 的 EmptyMaybeSyncing）。
+   冷启动同步窗口里接口返回空快照，面板原本只显示「共 0 项」，读起来像数据丢了。 */
+.emptyMaybe { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; text-align: center; }
+.emptyMaybeMain { font-size: 13px; color: var(--nm-text-1); font-weight: 600; }
+.emptyMaybeNote { font-size: 11px; line-height: 1.55; color: var(--nm-text-2); max-width: 42ch; }
+
+/* ── 向上折叠条（FoldableBar）──────────────────────────────────────
+   默认收起只留一条居中把手；点开展示内容；指针离开且 10 秒无活动自动收起。
+   高度动画走 `grid-template-rows: 0fr ↔ 1fr`：由浏览器按真实内容高度插值，
+   比 `max-height` 写死上限的做法过渡更匀（后者在内容矮时前半段是空跑的）。 */
+.foldable { display: flex; flex-direction: column; flex-shrink: 0; }
+
+.foldableBody {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.foldable[data-open] .foldableBody { grid-template-rows: 1fr; }
+/* 展开过渡结束后由 JS 摘掉 data-clipped：顶栏里的搜索下拉是绝对定位、要溢出容器，
+   展开态若继续 overflow:hidden 会被切掉。 */
+.foldableBody[data-clipped] .foldableInner { overflow: hidden; }
+.foldableInner { min-height: 0; }
+
+/* 把手条：整条居中，按钮是视觉主体 */
+.foldableHandle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--nm-border);
+  background: var(--nm-bg-glass, transparent);
+}
+.foldableToggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: var(--nm-fs-xs, 11px);
+  color: var(--nm-text-2);
+  background: transparent;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.foldableToggle:hover {
+  color: var(--nm-text-1);
+  border-color: var(--nm-border-hover);
+  background: var(--nm-bg-hover);
+}
+.foldableToggle:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 2px; }
+/* 视觉上 22px 的胶囊，命中区扩到 44px：触屏够得着，桌面端又不显笨重 */
+.foldableToggle::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+.foldableChevron { transition: transform 0.2s ease; }
+.foldableChevron[data-open] { transform: rotate(180deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .foldableBody { transition: none; }
+  .foldableChevron { transition: none; }
+  /* 关掉动画后不定量进度也得能被*感知*：静止的短条至少表示「在动，只是不知道还剩多少」，
+     而不是回到一根 0% 的空条。 */
+  .progress[data-indeterminate] .progressFill { animation: none; width: 60%; }
+}
+
+/* ────────────────────────────────────────────
+ * 键盘可达性（a11y）
+ *
+ * 此前全套 kit 只在 .selectTrigger 上有 :focus-visible，其余可交互元素
+ * （页签、分段控件、搜索清除、抽屉关闭）用键盘 Tab 时看不到焦点位置。
+ * 统一在这里补上，焦点环用主题强调色，深浅两套主题都清晰可见。
+ * ──────────────────────────────────────────── */
+.searchClear:focus-visible {
+  outline: 2px solid var(--nm-border-active);
+  outline-offset: 1px;
+}
+
+/* ────────────────────────────────────────────
+ * 手机档（≤560px）：面板头与工具栏重排
+ *
+ * 断点与 `ui/use-media-query.ts#PHONE_QUERY` 同一个数（`mobile-shell.spec.ts` 钉住）。
+ *
+ * 为什么需要：面板头是「标题 + 说明」在左、「动作按钮组」在右的横排（`flex-wrap: wrap`）。
+ * 375px 下标题（18px）与动作组挤在一行时，动作组会被压到很窄、按钮文字换行；
+ * 换行后动作组又贴着标题，缺少层次。这里在手机档把面板头改成**竖排**：
+ * 标题在上、动作组在下并左对齐，动作组内部允许横向滚动（按钮多时不会撑破版面）。
+ * ──────────────────────────────────────────── */
+@media (max-width: 560px) {
+  .panelHeader {
+    align-items: stretch;
+    gap: var(--nm-s-2);
+  }
+  .panelTitleWrap { gap: 2px; }
+  .panelTitle { font-size: var(--nm-fs-lg); }
+  .panelActions {
+    width: 100%;
+    justify-content: flex-start;
+    /* 动作按钮多时横向滚动，而不是换行把面板头顶得很高 */
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .panelActions::-webkit-scrollbar { height: 0; }
+  .panelActions > * { flex-shrink: 0; }
+
+  /* 搜索框在手机档收到 36px（基础档 32px）。它是**密集筛选控件**，不是主要操作按钮 ——
+     44px 会让「段条 + 搜索行 + 分类条」三行合计 222px，吃掉 718px 内容区的 31%
+     （用户报「筛选区占比太大」）。36px 仍高于 WCAG 2.5.8 的 24px AA 下限。
+     全局 44px 规则已用 `data-search-input` 属性放过它（见 `mobile-viewport.css`），
+     所以这里不必再拼特异性。 */
+  .searchInput { height: 36px; }
+}

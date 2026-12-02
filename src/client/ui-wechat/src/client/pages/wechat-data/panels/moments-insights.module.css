@@ -1,0 +1,319 @@
+/* 朋友圈洞察 — 微信桌面端风格：内联 KPI 条 + 4 张图/榜卡（分两行栅格）。
+ *
+ * 密度令牌沿用原值（--mi-row: 22px），卡片统一 padding，不再每张卡各写一套。
+ * 颜色只用 --nm-* 令牌（灰阶层级 + 绿主色 + 语义琥珀/红），本文件不写裸 hex。
+ */
+
+/* ── 密度令牌 ───────────────────────────────────────────────────
+ * 2026-11-19 修：这个类原本从未被应用（面板根用的是 `kitCss.panelShell`），
+ * 于是 `min-height: var(--mi-row)` 里的变量是 undefined ⇒ 整条声明在计算值阶段
+ * 失效、退化成 `auto`，行高密度一直是丢失状态。现在根元素同时挂这个类。
+ * 这里**只放自定义属性**，不写任何布局规则，避免和 panelShell 抢。 */
+.panel {
+  --mi-row: 22px;
+}
+
+/* ── 内联 KPI 条（40–46px，不再堆 3 张大统计卡）────────────────────── */
+.insightBar {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-3);
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 4px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+  flex-shrink: 0;
+}
+
+.kpiRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-3);
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kpi {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.kpiValue {
+  font-size: var(--nm-fs-lg);
+  font-weight: 600;
+  color: var(--nm-text-1);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiLabel {
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.refreshBtn {
+  padding: 4px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast);
+}
+.refreshBtn:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.refreshBtn:disabled { opacity: 0.5; cursor: default; }
+.refreshBtn:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+/* ── 两行栅格已删除（2026-11-19 改用等宽瀑布流画布）─────────────────
+ * 原有 `.gridTop`（1.1fr / 0.9fr）与 `.gridBottom`（1:1）都是
+ * `flex: 1 1 0` + `grid-auto-rows: minmax(0, 1fr)`：行高由**剩余空间**决定，
+ * 于是卡片被拉成等高 —— 「互动 Top」只有 10 行却占满一行高度、热词卡下方一片空白
+ * （用户截图指的就是这个）。
+ *
+ * 改用 `CardCanvas` 后卡片高度由内容决定，这里不再需要任何栅格：
+ *   · 卡片间距由画布的 `CANVAS_GAP` 给；
+ *   · 卡宽由画布按列宽分配（每张卡默认一列）。
+ * 下面只保留**卡内**的自适应规则。
+ */
+
+/* ── 「互动 Top」的两列布局已删除（2026-11-19 二次调整）─────────────
+ * 用户要求把「点赞最多」「评论最多」拆成两张独立卡，于是 `.topCols` / `.topCol`
+ * 不再有任何用处 —— 两个榜各占一张卡，卡内只有一列。同期 `.subTitle`
+ * （卡内小标题）也一起删除：拆卡之后板块名由卡片标题承担，再画一条分隔线是重复。
+ */
+
+/* ── 列表（点赞榜 / 评论榜 / 地点榜共用）────────────────────────── */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--mi-row);
+  padding: 0 6px;
+  border-radius: var(--nm-r-sm);
+  font-size: var(--nm-fs-sm);
+  transition: background-color var(--nm-t-fast);
+}
+
+.row:hover { background: var(--nm-bg-hover); }
+
+.rowName {
+  color: var(--nm-text-1);
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowCount {
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  font-size: var(--nm-fs-xs);
+  white-space: nowrap;
+}
+
+.rowCount[data-tone='warn'] { color: var(--nm-warning); }
+
+/* ── 带条形的排行行（城市 / 地点）──────────────────────────────── */
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 0.8fr) 34px;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--mi-row);
+  padding: 0 6px;
+  border-radius: var(--nm-r-sm);
+  font-size: var(--nm-fs-sm);
+  transition: background-color var(--nm-t-fast);
+}
+
+.barRow:hover { background: var(--nm-bg-hover); }
+
+.barName {
+  color: var(--nm-text-1);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barTrack {
+  height: 6px;
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-hover);
+  overflow: hidden;
+}
+
+/* 功能性条形：单色主色，不再用青→紫渐变。 */
+.barFill {
+  height: 100%;
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-cyan);
+}
+
+.barCount {
+  text-align: right;
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--nm-fs-xs);
+}
+
+/* ── 月度发布热力图（按年分组）──────────────────────────────────
+ * 一年一行：`年份 | 12 个格子 | 总数`，格子用**颜色深浅**编码发布量。
+ * 5 档色阶：0 = 空月（描边框），1~4 = 由浅到深的主色。
+ *
+ * 2026-11-19：去掉 `flex: 1 1 0` + `overflow-y: auto`。
+ * 那两条是「卡高由栅格定死、多出来的年份在卡内滚」时代的写法；
+ * 画布下卡片高度**等于**内容高度，再内滚就成了「卡里再套一根滚动条」，
+ * 年份还要滚才看得全 —— 直接把所有年份摊开。 */
+.heat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.heatRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.heatYear {
+  flex: 0 0 36px;
+  font-size: var(--nm-fs-xs);
+  font-weight: 600;
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.heatTotal {
+  flex: 0 0 40px;
+  text-align: right;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.heatCells {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  /* 显式行高：grid 的默认 `align-items: stretch` 会把格子拉到行高。 */
+  grid-auto-rows: 14px;
+  gap: 3px;
+}
+
+.heatCell {
+  height: 14px;
+  min-width: 0;
+  border-radius: var(--nm-r-xs);
+  background: var(--nm-bg-hover);
+}
+
+.heatCell[data-level='0'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--nm-border);
+}
+
+.heatCell[data-level='1'] { background: var(--nm-cyan-20); }
+.heatCell[data-level='2'] { background: var(--nm-cyan-40); }
+.heatCell[data-level='3'] { background: var(--nm-cyan-60); }
+.heatCell[data-level='4'] { background: var(--nm-cyan); }
+
+.heatAxis {
+  display: flex;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.heatAxisPad {
+  flex: 0 0 36px;
+}
+
+.heatTick {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  font-size: 10px;
+  color: var(--nm-text-2);
+  line-height: 1;
+}
+
+.heatLegend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding-top: 4px;
+}
+
+.heatLegend .heatCell {
+  width: 10px;
+  height: 10px;
+  aspect-ratio: auto;
+}
+
+.heatLegendLabel {
+  font-size: 10px;
+  color: var(--nm-text-2);
+  padding: 0 4px;
+}
+
+/* ── 足迹 ───────────────────────────────────────────────────────
+ * 2026-11-19：地图与打卡榜**拆成两张卡**（用户要求）。
+ *   · `.footWrap`（地图 + 榜单的横排/纵排容器）与 `.footSide`（榜单栏）随之删除 ——
+ *     拆卡后没有"容器"，两张卡各由 `CardCanvas` 摆放。
+ *   · `.footMap` 保留：它只是 `min-width: 0`，防止 ECharts 画布把卡片撑出列宽。
+ * 地图本身是固定 220px 高的 ECharts canvas（见下方 `.footprintMapBox`），
+ * 宽度吃满卡宽即可。 */
+.footMap { min-width: 0; }
+
+/* 通用行内空态 / 「暂无数据」。 */
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 2px;
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+  line-height: 1.6;
+}
+
+/* ── 足迹地图画布（ECharts canvas 必须有确定高度）──────────────────
+ * 220px 只是**缺省值**（组件不传 `height` 时用它）。朋友圈洞察那张卡传 420：
+ * ECharts 用 `layoutSize: '100%'`，地图尺寸按容器**短边**算 —— 容器宽 600、高 220 时
+ * 地图只有 220 大小、两侧空一大片（用户 2026-11-19 反馈「地图看不了全身」）。
+ * 抬高到 420 后短边落在高度上，地图才铺得开。 */
+.footprintWrap { display: flex; flex-direction: column; padding: 8px 12px 10px; gap: 6px; }
+.footprintBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.footprintMapBox {
+  height: 220px;
+  min-height: 220px;
+  border-radius: var(--nm-r-md);
+  overflow: hidden;
+}
+
+/* 窄屏降高度的规则只在**调用方没指定高度**时生效：指定过的走内联 style，
+ * 优先级高于这里的媒体查询，所以不会把小屏压回 200。 */
+@media (max-width: 900px) {
+  .footprintMapBox {
+    height: 200px;
+    min-height: 200px;
+  }
+}

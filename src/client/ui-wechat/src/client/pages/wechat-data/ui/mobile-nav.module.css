@@ -1,0 +1,222 @@
+/**
+ * 手机端底部标签栏 + 「更多」全屏 sheet 的样式（2026-10-16 全新设计）。
+ *
+ * ## 设计口径
+ *
+ * 参考微信 / 现代移动 App 的底部导航，把「拇指可达 + 一眼看清在哪」放在第一位：
+ *   · **底部栏 56px**（原 48px）—— 图标 24px + 标签 11px 之间留出呼吸，不再挤成一团；
+ *     56px 也高于 44px 触摸下限，整格都是热区。
+ *   · **激活态**：图标/文字变品牌绿，不使用顶部指示条或柔光。
+ *   · **「更多」sheet 改 3 列大格**（原 4 列）—— 375px 下 4 列每格仅约 80px，中文标签
+ *     频繁截断；3 列每格约 108px，标签能完整显示，格子也更好点。
+ *   · **分组卡片化**：每组一个圆角容器 + 组名，视觉上把「概览 / 会话 / 社交…」分开，
+ *     而不是一长条平铺。
+ *
+ * ## 三条硬口径（都被守卫盯着，新文件零容忍）
+ *
+ * 圆角只用令牌或 0；间距避开 5 / 7 / 9 / 18px；`nm` 令牌引用一律带兜底。
+ *
+ * ## 两个手机端专属的写法
+ *
+ *   · 底部栏用 `position: fixed` + `env(safe-area-inset-bottom)` —— 全面屏的手势条会盖住
+ *     最后一排像素，不加内边距的话「更多」那一格点不到；
+ *   · 格子最小高度 56px（> 44px 的触摸目标下限），标签 11px 且**不换行** ——
+ *     底部栏放不下两行，超长的名字用省略号，全名在「更多」sheet 里看得到。
+ */
+
+/* ── 底部标签栏 ───────────────────────────────────────── */
+.bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  align-items: stretch;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--nm-border);
+  background: var(--nm-bg-1);
+}
+
+.barItem {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 2px 6px;
+  font: inherit;
+  color: var(--nm-text-2);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--nm-t-fast, 0.15s);
+}
+
+.barItem[data-active] {
+  color: var(--nm-cyan);
+}
+
+.barIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 24px;
+  border-radius: var(--nm-r-sm, 8px);
+  transition: background var(--nm-t-fast, 0.15s);
+}
+
+.barLabel {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ── 「更多」全屏 sheet ───────────────────────────────── */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.sheetScrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.sheetPanel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 86%;
+  border-top-left-radius: var(--nm-r-lg, 12px);
+  border-top-right-radius: var(--nm-r-lg, 12px);
+  background: var(--nm-bg-2);
+}
+
+/* 顶部抓手：移动端 sheet 的通用暗示（可下拉关闭） */
+.sheetGrip {
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: var(--nm-r-pill, 999px);
+  background: color-mix(in srgb, var(--nm-text-3, #64748b) 50%, transparent);
+  flex-shrink: 0;
+}
+
+.sheetHd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px 10px;
+  border-bottom: 1px solid var(--nm-border);
+}
+
+.sheetTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--nm-text-1);
+}
+
+.sheetClose {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: inherit;
+  color: var(--nm-text-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--nm-r-sm, 6px);
+  cursor: pointer;
+}
+
+.sheetBody {
+  overflow-y: auto;
+  padding: 12px 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 16px));
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* 分组卡片：每组一个圆角容器，把「概览 / 会话 / 社交…」在视觉上分开 */
+/* 微信式分组：白底圆角容器 + 灰字组名，不使用彩色底 */
+.sheetGroup {
+  padding: 8px 0 4px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg, 12px);
+  background: var(--nm-bg-2);
+}
+
+.sheetGroup + .sheetGroup {
+  margin-top: 12px;
+}
+
+.sheetGroupLabel {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--nm-text-2);
+}
+
+/* 3 列大格：375px 下每格约 108px，中文标签能完整显示 */
+.sheetGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sheetItem {
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+  font: inherit;
+  color: var(--nm-text-2);
+  background: transparent;
+  border: none;
+  border-radius: var(--nm-r-md, 6px);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--nm-t-fast, 0.15s), background var(--nm-t-fast, 0.15s);
+}
+
+.sheetItem[data-active] {
+  color: var(--nm-cyan);
+  background: var(--nm-bg-active);
+}
+
+.sheetItemLabel {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 极窄屏（320px 一档的老设备）：3 列会挤到标签变省略号，退成 2 列 */
+@media (max-width: 360px) {
+  .sheetGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

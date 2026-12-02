@@ -1,0 +1,155 @@
+/* 单聊「聊天信息」抽屉（P2-6）——UI-GEOMETRY-SPEC 全令牌样板：
+   圆角/间距零字面量；形态复刻已审计的群抽屉（300px 侧栏、48px 行、标签左/值右）。 */
+.drawer {
+  /* 与群抽屉同款的抽屉本地令牌（单 tile 网格用 48px 头像，官方口径）。 */
+  --wx-info-avatar: 48px;
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--nm-border);
+  background: var(--nm-bg-card);
+  overflow: hidden;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* 上下 8px 配 32px 关闭按钮命中区，总高 48px（与群抽屉同款） */
+  padding: var(--nm-s-2) var(--nm-s-3);
+  border-bottom: 1px solid var(--nm-border);
+  color: var(--nm-text-1);
+}
+
+.title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--nm-text-1);
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  color: var(--nm-text-2);
+  border-radius: var(--nm-dense-r);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-1);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--nm-s-3);
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+}
+
+.zones { display: flex; flex-direction: column; }
+
+.empty {
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+  padding: var(--nm-s-3) 0;
+  text-align: center;
+}
+
+/* 单聊抽屉里的客户画像入口：整行可点，与下方只读资料行明确分层。 */
+.portraitEntry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nm-s-2);
+  margin: var(--nm-s-2) 0 var(--nm-s-3);
+  padding: var(--nm-s-2) var(--nm-s-3);
+  border: 1px solid var(--nm-cyan-20);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-cyan-6);
+  color: var(--nm-text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--nm-t-ui);
+}
+
+.portraitEntry:hover {
+  border-color: var(--nm-cyan-35);
+  background: var(--nm-cyan-10);
+}
+
+.portraitEntry:focus-visible {
+  outline: 2px solid var(--nm-cyan);
+  outline-offset: 1px;
+}
+
+.portraitEntry > span:first-child {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.portraitEntry strong {
+  font-size: var(--nm-fs-sm);
+  font-weight: 600;
+}
+
+.portraitEntry small {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.portraitChevron {
+  flex: 0 0 auto;
+  color: var(--nm-cyan-text);
+  font-size: var(--nm-fs-xl);
+  line-height: 1;
+}
+
+/* 导出入口：胶囊次级按钮（联动既有导出对话框） */
+.exportRow {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--nm-border);
+  background: var(--nm-bg-card);
+}
+
+.exportAction {
+  width: 100%;
+  height: 32px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  transition: var(--nm-t-ui);
+}
+
+.exportAction:hover {
+  background: var(--nm-bg-hover);
+  border-color: var(--nm-border-hover);
+}
+
+/* 底部动作位的主操作（新建任务）：微信绿实心；导出保持次按钮。 */
+.exportActionPrimary {
+  border-color: transparent;
+  background: var(--nm-brand);
+  color: var(--nm-on-accent);
+}
+
+.exportActionPrimary:hover {
+  background: color-mix(in srgb, var(--nm-brand) 88%, #000);
+  border-color: transparent;
+}

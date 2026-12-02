@@ -1,0 +1,204 @@
+/* Storage — 微信灰阶 + 绿色主操作。
+   只读盘点：KPI 条 + 分类分布（绿单色阶）+ 会话/发送者排行 + 大文件清单。
+   去掉了旧版的 Hero 渐变文字、毛玻璃、发光阴影；环形图色阶表达占比，不表达"霓虹感"。 */
+
+.panel [class*='_tableWrap_'] {
+  max-height: none;
+  overflow-y: visible;
+}
+
+.panel [class*='cardBdFlush'] {
+  overflow: visible;
+}
+
+.panel {
+  height: 100%;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-3);
+  min-height: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--nm-panel-pad);
+  color: var(--nm-text-1);
+}
+
+/* 存储分析：真实布局用的是共享 `kit.cardGrid`（两列、align-items: start）。
+ * 三张卡 + 两列 ⇒ 排成 "2 + 1"：第三张「发送者排行」独占第二行左半边，右半整块空出。
+ * 这里用 `:has(.donut)` 把作用域限定到**本面板**（甜甜圈图只有「分类分布」有），让最后一张卡通栏。 */
+[class*='cardGrid']:has(.donut) > :last-child {
+  grid-column: 1 / -1;
+}
+
+/* 环形图 */
+.donutRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-4);
+}
+
+.donut {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  position: relative;
+  border: 1px solid var(--nm-border);
+}
+
+.donut::after {
+  content: '';
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  background: var(--nm-bg-card);
+}
+
+.donutLegend {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-2);
+}
+
+.legendRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  font-size: var(--nm-fs-sm);
+}
+
+.legendDot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--nm-r-xs);
+  flex-shrink: 0;
+}
+
+.legendLabel {
+  width: 64px;
+  color: var(--nm-text-1);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.legendMeta {
+  flex: 1;
+  min-width: 0;
+  color: var(--nm-text-2);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--nm-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 条形（单色，表示相对大小） */
+.barRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  margin-bottom: var(--nm-dense-g3);
+  font-size: var(--nm-fs-sm);
+  min-width: 0;
+}
+
+.barLabel {
+  flex: 0 1 150px;
+  width: auto;
+  min-width: 0;
+  color: var(--nm-text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.barTrack {
+  flex: 1 1 80px;
+  min-width: 48px;
+  height: 8px;
+  border-radius: var(--nm-r-xs);
+  background: var(--nm-bg-hover);
+  border: 1px solid var(--nm-border);
+  overflow: hidden;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: var(--nm-r-xs);
+  background: var(--nm-cyan);
+}
+
+.barValue {
+  flex: 0 0 120px;
+  text-align: right;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs, 11px);
+  font-family: var(--nm-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.kpiTopChat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nm-s-1);
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+.kpiShare { flex: 0 0 auto; }
+
+.sessionCell {
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.sessionLink {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+
+@media (max-width: 620px) {
+  .donutRow {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .barLabel {
+    flex-basis: 120px;
+  }
+
+  .barValue {
+    flex-basis: 100px;
+  }
+}
+
+/* ============================================================
+ * Wave 2：2026-10-18 响应式审计，38 tab × 6 视口。
+ *
+ * `.panel` 是「height:100% + overflow-y:auto」的定高 flex 列，卡片默认
+ * `flex-shrink: 1`。最后一张「大文件清单」卡里的表格自带滚动（min-height:auto 很小），
+ * 于是所有压缩都落到它身上、被 kit Card 的 `overflow:hidden` 静默裁掉 ——
+ * 实测 2560×1440 卡高 455 / 内容 824（裁 371px high），其余 5 个视口卡高 2px
+ * （clientHeight = 0，整卡内容不可见）。卡片按内容高，超出由 `.panel` 滚动。
+ * ============================================================ */
+.panel > * { flex-shrink: 0; }
+
+/* The large-file list intentionally leaves scrolling to the panel itself. Keep this
+ * one card exempt from the global card-height cap as well, otherwise its non-scrolling
+ * table body is clipped after roughly one screen. */
+.fileCard.fileCard.fileCard { max-height: none; }
+.fileCard.fileCard.fileCard > [class*='cardBd'] {
+  max-height: none;
+  overflow: visible;
+}

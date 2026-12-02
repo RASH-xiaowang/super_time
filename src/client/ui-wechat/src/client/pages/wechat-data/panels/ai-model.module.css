@@ -1,0 +1,972 @@
+/* AI 大模型设置：当前连接、配置切换、主编辑器、高级能力各占独立层级。 */
+
+.console {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  font-family: var(--nm-font-sans, system-ui, sans-serif);
+}
+
+.consoleLoading,
+.consoleError {
+  padding: 12px 16px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-2);
+  font-size: 12px;
+}
+
+.consoleError {
+  border-color: color-mix(in srgb, var(--nm-danger) 30%, var(--nm-border));
+  color: var(--nm-danger-text);
+}
+
+.sectionKicker {
+  display: block;
+  color: var(--nm-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+
+/* ── 当前连接 ───────────────────────────────────────────── */
+.overviewCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(168px, 220px);
+  gap: 12px 16px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+}
+
+.overviewMain {
+  min-width: 0;
+}
+
+.overviewEyebrow {
+  color: var(--nm-text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+.overviewTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.overviewTitle {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overviewStatus,
+.draftBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.overviewStatus[data-tone='ok'] {
+  border-color: color-mix(in srgb, var(--nm-brand) 30%, var(--nm-border));
+}
+
+.overviewStatus[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--nm-amber) 36%, var(--nm-border));
+  color: var(--nm-amber);
+}
+
+.draftBadge {
+  border-color: color-mix(in srgb, var(--nm-amber) 36%, var(--nm-border));
+  background: color-mix(in srgb, var(--nm-amber) 9%, transparent);
+  color: var(--nm-amber);
+}
+
+.overviewMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-sm);
+  line-height: 1.6;
+}
+
+.overviewMeta > span {
+  position: relative;
+}
+
+.overviewMeta > span + span::before {
+  content: '·';
+  position: absolute;
+  left: -8px;
+  color: var(--nm-text-3);
+}
+
+.overviewProfile {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--nm-text-1);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overviewFootnote {
+  margin-top: 8px;
+  color: var(--nm-text-3);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.overviewActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.overviewActions .probeRow {
+  display: contents;
+  margin-top: 0;
+}
+
+.overviewActions .modelGhost,
+.overviewActions .modelMsg {
+  width: 100%;
+}
+
+.overviewActions .modelMsg {
+  grid-column: 1 / -1;
+}
+
+/* ── 已保存配置 ─────────────────────────────────────────── */
+.configWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.profileBlock {
+  padding: 12px 16px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+}
+
+.profileHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profileHeading {
+  min-width: 0;
+}
+
+.profileTitle,
+.editorTitle,
+.advancedTitle {
+  margin: 2px 0 0;
+  color: var(--nm-text-1);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.profileHint,
+.editorDesc,
+.advancedDesc {
+  margin: 4px 0 0;
+  color: var(--nm-text-3);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.profileCount {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.profileList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.profileChip {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.profileChip:hover {
+  border-color: var(--nm-border-hover);
+}
+
+.profileChip[data-active] {
+  border-color: var(--nm-brand);
+  background: color-mix(in srgb, var(--nm-brand) 7%, var(--nm-bg-card));
+}
+
+.profilePick {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  grid-template-areas:
+    'dot label'
+    '. model'
+    '. state';
+  column-gap: 6px;
+  row-gap: 3px;
+  align-items: center;
+  width: 100%;
+  min-height: 88px;
+  padding: 12px 28px 12px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--nm-text-1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.profilePick:focus-visible {
+  outline: 2px solid var(--nm-brand);
+  outline-offset: -2px;
+}
+
+.profilePick:disabled {
+  cursor: default;
+}
+
+.profileDot {
+  grid-area: dot;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--nm-text-3);
+}
+
+.profileChip[data-active] .profileDot {
+  background: var(--nm-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nm-brand) 12%, transparent);
+}
+
+.profileLabel {
+  grid-area: label;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profileModel {
+  grid-area: model;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--nm-text-2);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profileState {
+  grid-area: state;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+}
+
+.profileChip[data-active] .profileState {
+  color: var(--nm-text-2);
+}
+
+.profileDel {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-3);
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.profileDel:hover:enabled {
+  opacity: 1;
+  color: var(--nm-danger);
+  background: color-mix(in srgb, var(--nm-danger) 12%, transparent);
+}
+
+.profileDel:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+
+.profileAddCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 88px;
+  padding: 12px;
+  border: 1px dashed var(--nm-border-hover);
+  border-radius: var(--nm-r-md);
+  background: transparent;
+  color: var(--nm-text-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.profileAddCard:hover:enabled {
+  border-color: var(--nm-brand);
+  background: color-mix(in srgb, var(--nm-brand) 4%, transparent);
+  color: var(--nm-text-1);
+}
+
+.profileAddCard:focus-visible {
+  outline: 2px solid var(--nm-brand);
+  outline-offset: 2px;
+}
+
+.profileAddCard:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.profileDraftCard {
+  border-color: color-mix(in srgb, var(--nm-amber) 42%, var(--nm-border));
+  color: var(--nm-amber);
+}
+
+.profileAddIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.profileAddTitle {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.profileAddHint {
+  margin-top: 2px;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+}
+
+.profileEmpty {
+  display: block;
+  margin-top: 8px;
+  color: var(--nm-text-3);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* 设置页里按阅读顺序单列排：当前连接、已保存配置、编辑表单、高级能力。
+   不把配置列表和编辑器并成两列，否则编辑器会被拉成一条很高的侧栏。 */
+
+/* ── 对话模型编辑区 ─────────────────────────────────────── */
+.editorCard,
+.advancedSection {
+  padding: 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+}
+
+.editorHead,
+.advancedHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.editorHeadText {
+  min-width: 0;
+}
+
+.editState {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  white-space: nowrap;
+}
+
+.editState[data-dirty] {
+  border-color: color-mix(in srgb, var(--nm-amber) 36%, var(--nm-border));
+  background: color-mix(in srgb, var(--nm-amber) 8%, transparent);
+  color: var(--nm-amber);
+}
+
+.templateBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+}
+
+.templateText {
+  min-width: 0;
+}
+
+.templateTitle {
+  display: block;
+  color: var(--nm-text-1);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.templateHint {
+  display: block;
+  margin-top: 2px;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+}
+
+.templateSelect {
+  flex: 0 0 min(230px, 42%);
+  min-width: 160px;
+}
+
+.formSection {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--nm-border);
+}
+
+.formSectionHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.formStep {
+  flex: 0 0 auto;
+  padding-top: 1px;
+  color: var(--nm-brand);
+  font-size: var(--nm-fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.formTitle {
+  margin: 0;
+  color: var(--nm-text-1);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.formHint {
+  margin: 2px 0 0;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+}
+
+.formGrid,
+.modelGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.fieldWide {
+  grid-column: 1 / -1;
+}
+
+.modelField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fieldHint {
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+}
+
+.modelInput {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-dense-r);
+  background: var(--nm-bg-input);
+  color: var(--nm-text-1);
+  font-family: inherit;
+  font-size: var(--nm-fs-md);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.modelInput:focus {
+  border-color: var(--nm-brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nm-brand) 12%, transparent);
+}
+
+.keyWrap {
+  position: relative;
+  display: flex;
+}
+
+.modelInputKey {
+  padding-right: 36px;
+}
+
+.keyEye {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-3);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.keyEye:hover {
+  color: var(--nm-text-1);
+  background: var(--nm-bg-hover);
+}
+
+.keyEye[data-on] {
+  color: var(--nm-brand);
+}
+
+.modelPicker {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.modelPickerField {
+  flex: 1;
+}
+
+.modelPickerMeta {
+  min-height: 16px;
+  margin-top: 6px;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+}
+
+/* ── 高级能力：继续使用可折叠面板外壳 ───────────────────── */
+.advancedTitle {
+  margin-top: 2px;
+}
+
+.advancedCount {
+  flex: 0 0 auto;
+  max-width: 48%;
+  padding: 3px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+  text-align: right;
+}
+
+.panelCard {
+  margin-top: 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+  overflow: hidden;
+}
+
+.panelCard:first-of-type {
+  margin-top: 12px;
+}
+
+.panelCard[data-open] {
+  border-color: var(--nm-border-hover);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.panelHead:hover {
+  background: var(--nm-bg-hover);
+}
+
+.panelHead:focus-visible {
+  outline: 2px solid var(--nm-brand);
+  outline-offset: -2px;
+}
+
+.panelHeadText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.panelTitle {
+  color: var(--nm-text-1);
+  font-size: var(--nm-dense-fs);
+  font-weight: 700;
+}
+
+.panelSub {
+  overflow: hidden;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+  text-overflow: ellipsis;
+}
+
+.panelStatus {
+  flex: 0 0 auto;
+  max-width: 40%;
+  overflow: hidden;
+  padding: 2px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-sm);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panelStatus[data-tone='idle'] {
+  color: var(--nm-text-3);
+}
+
+.panelStatus[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--nm-amber) 38%, var(--nm-border));
+  color: var(--nm-amber);
+}
+
+.panelCaret {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--nm-text-3);
+}
+
+.panelCaret svg {
+  transition: transform var(--nm-t-fast, 0.15s) ease;
+}
+
+.panelCaret[data-open] svg {
+  transform: rotate(180deg);
+}
+
+.panelBody {
+  padding: 2px 12px 12px;
+  border-top: 1px solid var(--nm-border);
+}
+
+.roleTip {
+  margin: 12px 0 0;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.6;
+}
+
+/* ── 探针与通用按钮 ─────────────────────────────────────── */
+.probeRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.modelPrimary,
+.modelGhost {
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: var(--nm-r-md);
+  font-size: var(--nm-fs-md);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.modelPrimary {
+  border: 1px solid var(--nm-brand);
+  background: var(--nm-brand);
+  color: var(--nm-on-accent);
+}
+
+.modelPrimary:hover:enabled {
+  filter: brightness(0.96);
+}
+
+.modelGhost {
+  border: 1px solid var(--nm-border);
+  background: var(--nm-bg-input);
+  color: var(--nm-text-2);
+  font-weight: 500;
+}
+
+.modelGhost:hover:enabled {
+  border-color: var(--nm-border-hover);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-1);
+}
+
+.modelPrimary:disabled,
+.modelGhost:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.modelMsg {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--nm-dense-r);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.msgOk {
+  border: 1px solid color-mix(in srgb, var(--nm-success) 22%, transparent);
+  background: color-mix(in srgb, var(--nm-success) 7%, transparent);
+  color: var(--nm-success-text);
+}
+
+.msgErr {
+  border: 1px solid color-mix(in srgb, var(--nm-danger) 24%, transparent);
+  background: color-mix(in srgb, var(--nm-danger) 7%, transparent);
+  color: var(--nm-danger-text);
+}
+
+/* ── 粘性保存栏 ─────────────────────────────────────────── */
+.saveDock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+}
+
+.saveFeedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  color: var(--nm-text-2);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.saveFeedback[data-tone='draft'] {
+  color: var(--nm-amber);
+}
+
+.saveFeedback[data-tone='ok'] {
+  color: var(--nm-success-text);
+}
+
+.saveFeedback[data-tone='err'] {
+  color: var(--nm-danger-text);
+}
+
+.saveFeedbackMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: var(--nm-fs-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.saveFeedbackText {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.saveActions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+@media (max-width: 768px) {
+  .overviewCard {
+    grid-template-columns: 1fr;
+  }
+
+  .templateBox {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .templateSelect {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .saveDock {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .saveActions {
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 560px) {
+  .formGrid,
+  .modelGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .fieldWide {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .overviewCard,
+  .profileBlock,
+  .editorCard,
+  .advancedSection {
+    padding: 12px;
+  }
+
+  .overviewActions {
+    grid-template-columns: 1fr;
+  }
+
+  .editorHead,
+  .advancedHead,
+  .profileHead {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .profileCount,
+  .advancedCount {
+    max-width: 100%;
+    text-align: left;
+  }
+
+  .profileList {
+    grid-template-columns: 1fr;
+  }
+
+  .modelPicker {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .saveActions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .saveActions .modelPrimary,
+  .saveActions .modelGhost {
+    width: 100%;
+  }
+}

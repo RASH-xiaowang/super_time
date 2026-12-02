@@ -1,0 +1,540 @@
+/* Moments (朋友圈) 面板 — 微信桌面端风格：白/浅灰底、1px 分隔、灰阶层级、绿色主操作。
+   保留全部被 TSX 引用的类名与既有语义（工具行、筛选抽屉、时间线、卡片、弹层）。 */
+
+.panel {
+  /* 去掉 contain，避免隔离布局、干扰内部滚动容器测量 */
+  /* Elevated surface: the scroll containers inside inherit a rebinder for the
+     scrollbar pair (see ui-theme styles/scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+
+  height: 100%;
+  display: flex; flex-direction: column; gap: 10px; min-height: 0; box-sizing: border-box;
+}
+/* 时间线满宽：右栏筛选已改为抽屉，不再长期占 1/3 宽度。 */
+.layout { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; order: 1; position: relative; }
+/* 抽屉内的筛选面板：抽屉正文自己滚，这里只负责纵向排布。 */
+.sidebar { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+/* 回到顶部：普通圆形按钮，无发光（46px → 36px，白底 1px 边框）。 */
+.backTop {
+  position: fixed; right: 24px; bottom: 24px; z-index: 2147483000;
+  width: 38px; height: 38px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--nm-bg-2); border: 1px solid var(--nm-border-hover);
+  color: var(--nm-text-2); font-size: var(--nm-fs-lg); line-height: 1; cursor: pointer;
+  transition: background-color var(--nm-t-fast), color var(--nm-t-fast), border-color var(--nm-t-fast);
+}
+.backTop:hover { background: var(--nm-bg-hover); color: var(--nm-text-1); }
+
+/* ── 页头工具行：搜索 + 共 N 条（灰字）+ 更多 ▾ ───────────────────────── */
+.momentBar {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  flex-wrap: wrap;
+  min-height: 36px;
+  flex-shrink: 0;
+}
+.countText {
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.barSpacer { flex: 1 1 auto; }
+.moreWrap { position: relative; }
+.moreMenu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-2);
+  box-shadow: var(--nm-shadow-popup);
+}
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nm-s-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.menuItem:hover:not(:disabled) { background: var(--nm-bg-hover); }
+.menuItem[data-on] { color: var(--nm-cyan); }
+.menuItem:disabled { opacity: 0.5; cursor: default; }
+.menuItem:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: -2px; }
+.syncStatus { font-size: var(--nm-fs-xs); color: var(--nm-text-2); white-space: nowrap; padding: 2px 8px; }
+.btn {
+  padding: 4px 12px; border: 1px solid var(--nm-border); border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card); font-size: var(--nm-fs-sm); cursor: pointer; color: var(--nm-text-1);
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.btn:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.btn[data-on] { border-color: var(--nm-cyan); color: var(--nm-cyan); background: var(--nm-cyan-10); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+/* 筛选面板（分组布局） */
+.filterPanel {
+  border: 1px solid var(--nm-border); border-radius: var(--nm-r-lg); background: var(--nm-bg-card);
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.filterGroup { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.filterLabel { width: 40px; flex-shrink: 0; font-size: 12px; color: var(--nm-text-2); line-height: 26px; }
+/* 第 95 轮：范围筛选里的「至」字标签不需要固定 40px（原为行内 `width: auto`）。 */
+.filterToLabel { width: auto; }
+.filterChips { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.authorChip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 220px; min-width: 0;
+  padding: 4px 12px; border: 1px solid var(--nm-border); border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card); color: var(--nm-text-1); font-size: var(--nm-fs-sm); cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.authorChip:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.authorChip[data-on] { border-color: var(--nm-cyan); color: var(--nm-cyan); background: var(--nm-cyan-10); }
+.chipIdentity { flex: 1 1 auto; }
+.chipName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+.chipCount { font-size: var(--nm-fs-xs, 11px); color: var(--nm-text-2); font-variant-numeric: tabular-nums; }
+.clearMark { flex: 0 0 auto; }
+.segTrack {
+  display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill); background: var(--nm-bg-input);
+}
+.segChip {
+  padding: 4px 14px; border: 1px solid transparent; border-radius: var(--nm-r-pill);
+  background: transparent; color: var(--nm-text-1); font-size: var(--nm-fs-sm); cursor: pointer;
+  transition: background-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.segChip:hover { background: var(--nm-bg-hover); }
+.segChip[data-on] {
+  border-color: var(--nm-cyan); color: var(--nm-cyan); background: var(--nm-cyan-10);
+}
+.clearBtn {  align-self: flex-start; padding: 4px 12px; border: 1px solid var(--nm-border); border-radius: var(--nm-r-pill);
+  background: transparent; color: var(--nm-text-2); font-size: var(--nm-fs-sm); cursor: pointer;
+  transition: border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.clearBtn:hover { color: var(--nm-text-1); border-color: var(--nm-border-hover); }
+
+/* 月度柱状图卡片 */
+.monthCard {
+  border: 1px solid var(--nm-border); border-radius: var(--nm-r-lg); background: var(--nm-bg-card);
+  padding: 12px;
+}
+.monthCard:hover { border-color: var(--nm-border-hover); }
+.monthTitle { font-size: 13px; font-weight: 700; color: var(--nm-text-1); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.monthTitleLead { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; min-width: 0; }
+.monthAuthor { margin: 0 2px; }
+.monthHint { font-size: 11px; font-weight: 400; color: var(--nm-text-2); }
+
+/* 月份柱状图：多行换行、最多约 6 行（超出在该区域纵向滚动） */
+.monthBars { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px 4px; max-height: 336px; overflow-y: auto; scrollbar-gutter: stable; }
+/* 整列即点击目标：min-width/min-height 保证 WCAG 2.2 SC 2.5.8 的 24×24 目标尺寸。
+   padding 用横向 2px 把外框撑到 24px，柱子仍是 100% 内容宽（20px），视觉宽度不变。 */
+.monthCol { flex: 0 0 auto; min-width: 24px; min-height: 24px; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; cursor: pointer; box-sizing: border-box; }
+.monthColActive .monthLabel { color: var(--nm-cyan); font-weight: 700; opacity: 1; }
+.monthValue { font-size: var(--nm-fs-xs, 11px); color: var(--nm-text-2); min-height: 10px; font-variant-numeric: tabular-nums; }
+.monthFill {
+  width: 100%; background: var(--nm-cyan);
+  border-radius: 4px 4px 0 0; min-height: 2px; transition: background-color var(--nm-t-fast); cursor: pointer;
+}
+.monthFill[data-peak] { background: var(--nm-cyan); }
+.monthFill[data-on] { outline: 1px solid var(--nm-cyan); outline-offset: 1px; }
+.monthFill:hover { background: var(--nm-cyan-70); }
+.monthLabel { font-size: var(--nm-fs-xs, 11px); color: var(--nm-text-2); white-space: nowrap; opacity: 0; transition: opacity 0.15s; }
+.monthCol:hover .monthLabel { opacity: 1; }
+/* 触摸上没有 hover ⇒ 十二个月的柱子永远没有标签（2026-10-14 真数据实测）。
+   常显就得容得下：一列约 29px，11px 的「12月」要 33px ⇒ 收字号并允许列内裁切，
+   9.5px 与本文件其它紧凑标注（starM/rhythmDow 同档）同口径。 */
+@media (hover: none) {
+  .monthLabel { opacity: 1; font-size: 9.5px; overflow: hidden; }
+}
+
+/* 洞察统计 */
+.insight {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px;
+  border: 1px solid var(--nm-border); border-radius: var(--nm-r-lg); background: var(--nm-bg-card); padding: 12px;
+}
+.stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.statIcon { font-size: 14px; line-height: 1; opacity: 0.75; }
+.statNum {
+  font-size: 20px; font-weight: 600; color: var(--nm-text-1);
+  font-variant-numeric: tabular-nums;
+}
+/* 动态流 */
+.scroll {
+  /* 滚动容器：去掉 contain/will-change/强约束，避免影响布局测量与滚动；用
+     scrollbar-gutter:stable 预留滚动条宽度，避免滚动条出现/消失导致卡片宽度与高度跳动 */
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.dayGroup { display: flex; flex-direction: column; gap: 8px; }
+.dayLabel {
+  /* 粘性标签优化 */
+  contain: layout style paint; position: sticky; top: 0; z-index: 1;
+  font-size: var(--nm-fs-xs); font-weight: 600; color: var(--nm-text-2);
+  padding: 3px 10px; border-radius: var(--nm-r-pill); background: var(--nm-bg-2);
+  border: 1px solid var(--nm-border); align-self: flex-start;
+}
+.card {
+  /* 图片格、视频和链接封面共用这一格，详情弹层在 .detailCard 上再声明一次（弹层挂到 body，继承不到卡片）。 */
+  --moment-gap: 4px;
+  --moment-cell: 176px;
+  /* 卡片独立层；去掉 contain/content-visibility，避免占位高度与真实高度不一致导致滚动跳动；
+     同时去掉每卡 backdrop-filter（数百卡叠加绘制开销大，仅保留少量静态面板的模糊） */
+  display: flex; gap: 12px; padding: 14px 16px; border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg); background: var(--nm-bg-card);
+  transition: border-color var(--nm-t-fast), background-color var(--nm-t-fast);
+  /* 2026-10-19：卡片高度随内容展开，滚动只交给外层 `.scroll`。
+     不要在卡内再造滚动条（max-height + overflow-y:auto 会让长文/长图出现第二条滚动条）。 */
+}
+.card:hover { border-color: var(--nm-border-hover); }
+.selfTag { font-size: var(--nm-fs-xs, 11px); color: var(--nm-cyan); border: 1px solid var(--nm-cyan); border-radius: var(--nm-r-pill); padding: 0 6px; line-height: 16px; background: var(--nm-cyan-10); }
+.videoDur { position: absolute; right: 4px; bottom: 4px; font-size: var(--nm-fs-xs, 11px); color: #fff; background: rgba(0, 0, 0, 0.55); border-radius: var(--nm-r-xs); padding: 0 4px; font-variant-numeric: tabular-nums; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--nm-bg-active); color: var(--nm-text-2); font-weight: 600; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.avatarImg { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: var(--nm-bg-hover); border: 1px solid var(--nm-border); }
+.avatarClick { flex-shrink: 0; cursor: pointer; }
+.avatarClick:hover img, .avatarClick:hover .avatar { border-color: var(--nm-border-hover); }
+.miniAvatar { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; display: inline-block; vertical-align: -3px; margin-right: 4px; background: var(--nm-bg-hover); border: 1px solid var(--nm-border); }
+.miniAvatarFallback { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; font-size: var(--nm-fs-xs, 11px); color: var(--nm-text-2); background: var(--nm-bg-active); vertical-align: -3px; margin-right: 4px; }
+.linkCard { display: flex; gap: 12px; align-items: center; background: var(--nm-bg-hover); border: 1px solid var(--nm-border); border-radius: var(--nm-r-md); padding: 10px 12px; max-width: min(100%, calc(var(--moment-cell, 176px) * 3 + var(--moment-gap, 4px) * 2)); transition: border-color var(--nm-t-fast); }
+.linkCard:hover { border-color: var(--nm-border-hover); }
+.linkCover { width: 96px; height: 96px; border-radius: var(--nm-r-sm); overflow: hidden; background: var(--nm-bg-card); border: 1px solid var(--nm-border); flex-shrink: 0; }
+.linkCover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 封面加载失败时的占位：.linkCover 是固定 96×96 的框，没有占位就留一个空格子 */
+.linkCoverFallback { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 20px; opacity: 0.55; }
+.linkBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.linkTitle { font-size: 14px; font-weight: 600; color: var(--nm-text-1); text-decoration: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; transition: all 0.15s; }
+.linkTitle:hover { color: var(--nm-blue); }
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.meta { display: flex; align-items: baseline; gap: 10px; cursor: pointer; }
+.meta:hover .author { text-decoration: underline; }
+.author { font-size: 13px; font-weight: 600; color: var(--nm-blue); }
+.content { font-size: 13px; line-height: 1.65; color: var(--nm-text-1); white-space: pre-wrap; word-break: break-word; }
+.images { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 320px; }
+.imagesSingle { grid-template-columns: 1fr; max-width: 180px; }
+.imgWrap { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: var(--nm-dense-r); cursor: zoom-in; background: var(--nm-bg-hover); border: 1px solid var(--nm-border); transition: border-color var(--nm-t-fast); }
+.imgWrap:hover { border-color: var(--nm-border-hover); }
+.img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 实况标记贴在图片左下角，不参与网格尺寸计算，也不额外撑高卡片。 */
+.liveBadge {
+  position: absolute; left: 6px; bottom: 6px; z-index: 2;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: var(--nm-s-4); padding: 0 var(--nm-s-2); border-radius: var(--nm-r-pill);
+  color: #fff; background: rgba(0, 0, 0, 0.58);
+  font-size: 10px; line-height: 1; white-space: nowrap;
+  pointer-events: none;
+}
+.liveBadgeDot {
+  width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto;
+  background: #fff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
+}
+.imgFallback { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--nm-bg-hover); color: var(--nm-text-2); font-size: 12px; }
+.imgFallbackContent { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; text-align: center; }
+.imgFallbackIcon { font-size: 24px; opacity: 0.6; }
+.imgFallbackText { font-size: 11px; color: var(--nm-text-2); font-weight: 500; }
+.imgFallbackHint { font-size: var(--nm-fs-xs, 11px); color: var(--nm-text-2); opacity: 0.7; }
+.videos { display: flex; gap: 8px; }
+.videoTile { width: min(100%, calc(var(--moment-cell, 176px) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; border-radius: var(--nm-r-sm); background: var(--nm-bg-hover); border: 1px solid var(--nm-border); display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; transition: border-color var(--nm-t-fast); }
+.videoCover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.videoTile:hover { border-color: var(--nm-border-hover); }
+.videoBadge { color: var(--nm-text-1); font-size: 15px; }
+/* 视频不在本机缓存里（朋友圈视频要在微信里播放过才会落盘）：
+   给一句能照做的说明，而不是一个看不出含义的 ×。 */
+.videoMissing {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; font-size: 11px; color: #fff; text-align: center; padding: 0 6px; line-height: 1.25;
+  background: rgba(0, 0, 0, 0.58);
+}
+.videoMissing em { font-style: normal; font-size: var(--nm-fs-xs, 11px); color: rgba(255, 255, 255, 0.72); }
+.videoLoading {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 11px; background: rgba(0, 0, 0, 0.42);
+}
+.tags { display: flex; gap: 8px; flex-wrap: wrap; }
+.social { display: flex; flex-direction: column; gap: 6px; background: var(--nm-bg-hover); border: 1px solid var(--nm-border); border-radius: var(--nm-r-md); padding: 10px 12px; }
+.comments { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--nm-text-1); }
+.commentsHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.commentsHeadActs { display: flex; gap: 8px; align-items: center; }
+.commentsTitle { font-size: 11px; color: var(--nm-text-2); font-weight: 600; }
+.comment { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 4px; line-height: 1.5; min-width: 0; }
+.commentIdentity { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; margin-right: 4px; }
+.commentName { font-weight: 600; color: var(--nm-blue); min-width: 0; max-width: min(240px, 70vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commentReply { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; color: var(--nm-text-2); margin-right: 4px; }
+.commentReplyName { min-width: 0; max-width: min(180px, 55vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commentImg { width: 72px; height: 72px; border-radius: var(--nm-r-sm); object-fit: cover; display: inline-block; vertical-align: middle; margin-left: 6px; background: var(--nm-bg-hover); border: 1px solid var(--nm-border); }
+.commentImgFallback { color: var(--nm-text-2); font-size: 11px; margin-left: 4px; }
+.timeRow { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--nm-text-2); }
+.delIcon { font-size: 12px; color: var(--nm-danger); cursor: pointer; }
+.hint { font-size: 11px; color: var(--nm-text-2); margin: 4px 0 0; }
+.exportResult {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; border: 1px solid var(--nm-border); border-radius: var(--nm-r-md);
+  background: var(--nm-bg-hover); color: var(--nm-text-1); font-size: 12px;
+}
+.exportResultPath { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.exportResult .btn { margin-left: auto; padding: 4px 12px; }
+.moreRow { display: flex; justify-content: center; gap: 8px; padding: 6px 0 12px; }
+.moreBtn {
+  padding: 8px 20px; border: 1px solid var(--nm-border); border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card); color: var(--nm-text-1); font-size: var(--nm-fs-sm); cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast);
+}
+.moreBtn:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.moreBtn:disabled { opacity: 0.5; cursor: default; }
+
+/* 隐私模式 + 图片查看器 + 导出弹窗 */
+.blurCard { filter: blur(9px); transition: filter 0.2s; }
+.blurCard:hover { filter: none; }
+/* 遮罩：纯色半透明，不使用毛玻璃（微信弹窗观感）。 */
+.overlay { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; }
+/* 灯箱需浮在详情浮层之上（两者都用 .overlay，DOM 顺序会让详情盖住灯箱） */
+.overlayTop { z-index: 2147483001; }
+.lightbox {
+  background: var(--nm-bg-2); border: 1px solid var(--nm-border); border-radius: var(--nm-r-lg);
+  padding: 14px; max-width: 86vw; max-height: 88vh; display: flex; flex-direction: column; gap: 10px;
+  box-shadow: var(--nm-shadow-popup);
+}
+.lightboxHead { display: flex; align-items: center; justify-content: space-between; color: var(--nm-text-1); font-size: 13px; }
+.detailAuthor { display: inline-flex; align-items: center; min-width: 0; max-width: calc(100% - 34px); }
+.detailAuthorText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lightboxImg { max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: var(--nm-dense-r); background: #000; width: auto; align-self: center; }
+.lightboxNav { display: flex; gap: 8px; justify-content: center; }
+.exportForm { display: flex; flex-direction: column; gap: 10px; min-width: 360px; }
+.exportField { display: flex; align-items: center; gap: 10px; }
+.exportLabel { font-size: 12px; color: var(--nm-text-2); width: 40px; flex-shrink: 0; }
+.exportHint { font-size: 12px; color: var(--nm-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+.exportChips { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.exportChips .btn[data-on] { border-color: var(--nm-cyan); color: var(--nm-cyan); background: var(--nm-cyan-10); }
+.exportCheck { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--nm-text-1); cursor: pointer; }
+.exportCheck input { accent-color: var(--nm-cyan); }
+/* 洞察统计补充说明 */
+.insightNote { font-size: 11px; color: var(--nm-text-2); margin: -4px 0 0; }
+
+/* 长文本 展开/收起、评论 展开全部 */
+.textToggle {
+  margin-left: 6px; padding: 0 2px; border: none; background: none; cursor: pointer;
+  color: var(--nm-cyan); font-size: 12px; line-height: inherit; vertical-align: baseline;
+}
+.textToggle:hover { text-decoration: underline; }
+.textToggle[data-on] { color: var(--nm-text-1); font-weight: 700; text-decoration: underline; }
+/* 手机档：「展开/收起」是嵌在正文行里的 inline-block，M7 那条全局 44px 触摸下限会把
+   它所在的那一行撑高（实测 28×44 挤在 13px 文字里）。让它**独占一行** ——
+   44px 的点击目标保住，正文行高也不被拉花。 */
+@media (max-width: 560px) {
+  .momentBar {
+    flex-wrap: nowrap;
+    height: 44px;
+    min-height: 44px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .momentBar::-webkit-scrollbar { width: 0; height: 0; }
+  .momentBar > .hdSearch {
+    flex: 0 0 min(286px, 72vw);
+    min-width: 190px;
+  }
+  .moreWrap { flex: 0 0 auto; }
+  .textToggle { display: block; margin-top: 4px; }
+
+  /* 洞察统计条：5 列在手机上每格约 100px，桌面那套 20px 数字 + 12px 内边距偏大
+     （2026-10-16 实测：整条占 96px 高，而它只是 5 个计数）。收紧一档，
+     数字降到 16px、内边距降到 8px，整条压到约 72px。 */
+  .insight { gap: 6px; padding: 8px 6px; }
+  .statNum { font-size: 16px; }
+  .statIcon { font-size: 12px; }
+}
+
+/* 点赞数量徽标 + 可展开名字 */
+.likesRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; color: var(--nm-text-1); min-width: 0; }
+.likesCount { font-weight: 700; color: var(--nm-cyan); font-variant-numeric: tabular-nums; }
+.likeNames { display: inline-flex; flex: 1 1 240px; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; color: var(--nm-text-1); }
+.likePerson { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
+.commentText { color: var(--nm-text-1); }
+.commentTime { color: var(--nm-text-2); font-size: 11px; white-space: nowrap; }
+
+/* 视频播放 */
+.videoTile { cursor: pointer; }
+/* 播放态：**按视频真实宽高比定尺寸**（--video-ar 由 onLoadedMetadata 写入），
+   容器与画面同比例，`object-fit: contain` 自然就没有黑边。
+   早先是固定 280×180 的横框，竖屏视频左右各一条黑边。 */
+.videoTilePlaying {
+  width: auto;
+  height: calc(var(--moment-cell, 176px) * 2);
+  max-width: 100%;
+  aspect-ratio: var(--video-ar, 16 / 9);
+  cursor: default;
+  background: transparent;
+}
+.videoPlayer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: var(--nm-r-sm); }
+/* 播放器操作按钮：右下角一排，悬停/聚焦时才明显，避免压住画面 */
+.videoActions {
+  position: absolute; right: 6px; bottom: 6px; display: flex; gap: 6px; z-index: 2;
+  opacity: 0.85; transition: opacity 0.15s;
+}
+.videoTilePlaying:hover .videoActions { opacity: 1; }
+.videoActBtn {
+  width: 26px; height: 26px; border-radius: var(--nm-r-sm); cursor: pointer;
+  border: 1px solid var(--nm-border-hover);
+  background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 12px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.videoActBtn:hover { background: rgba(0, 0, 0, 0.65); }
+.liveTool {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--nm-s-1);
+  min-width: 32px; height: 30px; padding: 0 var(--nm-s-2);
+  border: 0; border-radius: var(--nm-r-md);
+  color: #e8ebf2; background: transparent; font-size: 12px; cursor: pointer;
+}
+.liveTool:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+.liveTool[data-on] { color: #9fd3c7; background: rgba(159, 211, 199, 0.14); }
+.liveTool:disabled { opacity: 0.5; cursor: default; }
+.liveError { color: #f1b7ad; font-size: 11px; white-space: nowrap; }
+.videoPlayBadge {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 16px; background: rgba(0, 0, 0, 0.32);
+}
+
+/* 图片查看器增强（缩放/平移/保存/失败/缩略图） */
+.lightboxHeadActions { display: flex; gap: 6px; align-items: center; }
+
+/* 单条动态详情 */
+.detailCard {
+  --moment-gap: 4px;
+  --moment-cell: 176px;
+  background: var(--nm-bg-2); border: 1px solid var(--nm-border); border-radius: var(--nm-r-lg);
+  padding: 16px 20px; max-width: 560px; max-height: 82vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  box-shadow: var(--nm-shadow-popup);
+}
+.detailBody { display: flex; flex-direction: column; gap: 10px; }
+
+/* 搜索覆盖提示 */
+.searchBanner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--nm-border); border-radius: var(--nm-r-md); background: var(--nm-bg-hover); color: var(--nm-text-1); font-size: 12px; }
+.searchBanner .btn { margin-left: auto; padding: 4px 12px; }
+
+/* 可点击的作者/点赞/评论名 */
+.clickableName { cursor: pointer; }
+.clickableName:hover { text-decoration: underline; color: var(--nm-blue); }
+
+/* 详情内视频更大 */
+/* 详情视图里的播放器：比列表里更大，但同样按视频宽高比（不出现黑边）。 */
+.videoTileDetail { width: auto !important; height: calc(var(--moment-cell, 176px) * 2.5); max-width: 100%; aspect-ratio: var(--video-ar, 16 / 9); }
+/* 第 95 轮：导出按钮靠右（原为行内 `align-self: flex-end`）。 */
+.btnBottom { align-self: flex-end; }
+.lightboxImgWrap {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; max-width: 86vw; max-height: 68vh; min-width: 220px; min-height: 120px;
+  border-radius: var(--nm-dense-r); background: #000; touch-action: none;
+}
+.lightboxImg { max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: var(--nm-dense-r); width: auto; align-self: center; user-select: none; will-change: transform; }
+.lightboxFail { color: var(--nm-text-2); font-size: 13px; }
+.lightboxThumbs { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.lightboxThumb { width: 52px; height: 52px; border-radius: var(--nm-r-sm); object-fit: cover; cursor: pointer; border: 2px solid transparent; opacity: 0.7; transition: all 0.15s; }
+.lightboxThumb:hover { opacity: 1; }
+.lightboxThumbActive { border-color: var(--nm-cyan); opacity: 1; }
+
+/* ── 页头搜索框的宽度策略 ─────────────────────────────────────────────
+   工具行里搜索框吸收剩余宽度；右侧只剩「更多」一个按钮（隐私/刷新/同步/导出都在菜单里），
+   1200px 宽下也不会折行。 */
+.hdSearch { flex: 1 1 260px; min-width: 160px; max-width: 420px; }
+
+
+/* 九宫格与单图共用同一格。单图类必须写在三列规则之后，否则列数会被改回 3，
+   一张图只占第一格，看起来比多图里的每一张都小。 */
+.images {
+  --moment-gap: 4px;
+  --moment-cell: 176px;
+  width: min(100%, calc(var(--moment-cell) * 3 + var(--moment-gap) * 2));
+  max-width: 100%;
+  gap: var(--moment-gap);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.imagesSingle {
+  width: min(100%, var(--moment-cell));
+  max-width: 100%;
+  grid-template-columns: 1fr;
+}
+.imgWrap { min-width: 0; }
+
+/* ═══ 响应式适配（2026-09-29 重设计）════════════════════════════════════════
+ *
+ * 现状问题：全表 360 行**一条 `@media` 都没有**，而 `.insight` 写死五列、
+ * `.images` 写死三列、`.videoTile` 写死 120×80 —— 窗口一窄只能把每格压扁，
+ * 出现文字挤压 / 图片变小 / 横向溢出。
+ *
+ * 做法：**只追加、不改既有行**（既有五列/三列/固定尺寸保持原样）。两点考虑：
+ *   ① 宽窗观感与现在**逐像素一致** ⇒ 零回归风险；
+ *   ② 这些规则有"按源码文本匹配"的守卫（moments-*.wiring.spec.ts），改动既有行容易踩雷。
+ * 断点取 1280 / 1024 / 760：分别对应"侧栏还在"、"侧栏挤"、"应当单列"三种可用宽度。
+ */
+
+/* ① ≤1280：洞察统计 5 列 → 3 列，避免每格窄到文字折行 */
+@media (max-width: 1280px) {
+  .insight { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* ② ≤1024：九宫格 3 列 → 2 列；视频缩略图跟着列宽走（不再写死 120×80） */
+@media (max-width: 1024px) {
+  .insight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .images { grid-template-columns: repeat(2, 1fr); max-width: 100%; width: min(100%, calc(var(--moment-cell) * 2 + var(--moment-gap))); }
+  .imagesSingle { grid-template-columns: 1fr; width: min(100%, var(--moment-cell)); }
+  .videoTile { width: min(100%, calc(var(--moment-cell, 176px) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; }
+}
+
+/* ③ ≤760：单列，并放开"写死的最小宽度"（否则表单/大图在窄屏横向溢出）。
+   单列仍用同一格，避免一张图被拉成整行。 */
+@media (max-width: 760px) {
+  .images { grid-template-columns: 1fr; max-width: 100%; width: min(100%, var(--moment-cell)); }
+  .imagesSingle { grid-template-columns: 1fr; width: min(100%, var(--moment-cell)); }
+  .exportForm { min-width: 0; }
+  .monthBars { max-height: 220px; }
+  .videoTileDetail { height: auto; aspect-ratio: 16 / 9; }
+}
+
+/* ═══ Wave 1（2026-10-18 响应式审计）：缺图兜底文案不许被九宫格切掉 ═══════════════
+ *
+ * 症状（基线 6 个视口全中，横向裁 46–69px）：`.imgWrap` 是 `aspect-ratio: 1` +
+ * `overflow: hidden` 的方格，而「本机没有这张图…（md5=… id=…）」的兜底文案直接摆在
+ * 里面 —— md5 是 32 位无空格长串，`text-align: center` 不会给它断行机会，于是
+ * 文案横向顶出方格、被 `overflow: hidden` 切掉（**没有任何滚动条**）。
+ *
+ * 为什么必须修：这张图为什么没显示，用户只能靠这段文案判断（http 地址被代理丢弃 /
+ * 本机没有解密结果 / 代理取图失败）；切掉 md5 与 id 等于把唯一线索删了。
+ *
+ * 做法（只追加、不改既有行，遵守本文件尾部的响应式约定）：
+ *   ① 文案任意位置断行（`anywhere` 才会在 32 位哈希中间断开）；
+ *   ② 兜底层改成可滚（滚动条全局隐藏）—— 极端长错误串在 ~100px 的方格里也读不全，
+ *      但不能被静默裁掉；滚动可达 = 内容没丢；
+ *   ③ 字号/内边距收一档，让常规「正在取原图…（md5=… id=…）」在 100px 方格里放得下，
+ *      不触发滚动（收字号是为了**不多出滚动**，不是为了截断）。
+ */
+/* 占位只留「取图中 / 未找到」。md5 与 id 在 title 里，方格里不再滚动。 */
+.imgFallback { overflow: hidden; }
+.imgFallbackContent { min-width: 0; max-width: 100%; padding: 4px; gap: 0; }
+.imgFallbackText,
+.imgFallbackHint {
+  max-width: 100%;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,909 @@
+/* WeChat Q&A — NEON MATRIX 科技风（与年度报告/每日总结/存储面板共用令牌）。
+   ════════════════════════════════════════════════════════════════════════
+   布局规范（本轮整体重排）
+   ────────────────────────────────────────────────────────────────────────
+   askLayout（单栏，flex:1，不参与滚动；外壳用 kit .panelShell）
+   ├─ askPage      统一阅读列 max-width 720px 居中，flex column，gap 10
+   │  ├─ PanelHeader     面板头（固定）
+   │  ├─ panelBody       唯一滚动容器
+   │  │  └─ askMain / askStack   对话流或空态卡（贴底生长）
+   │  ├─ error / optStrip        本次输入的上下文（固定，紧贴输入框上方）
+   │  ├─ composer        提问面（固定）：输入行 + 次要动作行
+   │  └─ privacyNote     隐私说明（固定）
+
+   设计尺度：正文 12.5、辅助 10–11.5；圆角 8/10/12/14/999；间距 4/6/8/10/12/20；
+             控件高 30（触屏 40）、发送键 32、输入框最小高 32。
+   断点：≤760 空态示例单列；≤680 单列 + 触屏尺寸，隐藏快捷键提示。
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* ── 布局容器 ──────────────────────────────────────────────
+   历史上这里是「对话栏 + 侧栏」两栏；侧栏（模型配置、检索设置）均已迁出/移除，
+   现在是单栏。保留 flex 是有意的：它是常规流内元素 —— 没有 position:fixed、
+   没有 z-index、没有遮罩，结构上就不存在「谁盖住谁」。旧实现用 fixed 覆盖式抽屉，
+   实测 <1100px 时把输入框右端与发送键整块盖住（elementFromPoint 命中的是抽屉体，
+   发送键点不到），且 top:76px 在任意宽度都压住顶部栏底部 31px。 */
+.askLayout {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  /* 窄屏时引用详情面板改成 absolute 覆盖（见 ask-cite-detail.module.css）——
+     它需要这里当定位祖先，否则会一路找到视口。 */
+  position: relative;
+  /* 居中用 `justify-content` 而不是子项的 `margin: auto`：
+     `margin: auto` 会**先吃掉剩余空间**，导致 `flex-shrink` 不再触发
+     （实测：详情面板打开后对话列仍宽 1080，与面板重叠 320px）。 */
+  justify-content: center;
+}
+
+/* ── 统一内容列 ───────────────────────────────────────────────
+   头部、上下文条、对话正文、输入面全部落在这一个列里 —— 四者的左右边界
+   完全对齐（上一版 panelBody/dock 是 1080px 居中、面板头却是整个 1572px 通栏，
+   输入框比标题右移了 246px）。
+
+   ⚠️ 这里**不能写 `width: 100%`**：`width` 会覆盖 flex-basis，让本列在
+   「对话列 + 引用详情」并排时**不收缩**（实测 1080 + 12 + 320 = 1412 > 容器 1230
+   ⇒ 溢出，详情面板被挤进对话列内部、视觉上重叠）。用 `flex: 1 1 auto` 让它
+   按剩余空间收缩，`max-width` 仍保证宽窗口下不超过阅读宽度。 */
+.askPage {
+  /* `flex-basis: 0`（不是 `auto`）：`auto` 会解析成 `max-content`（内容宽），
+     而旧的 `max-width: 1080px` 把它钉在 1080 —— 此时 `flex-shrink` 虽然按比例分配，
+     但**基准值本身**就是 1080，收缩后仍可能大于可用空间（实测：容器 1230、
+     详情 320、间距 12 ⇒ 可用 898，而本列仍是 1080，与详情重叠 320px）。
+     `basis: 0` 让本列从 0 开始按 `flex-grow` 分配，`max-width` 只当上限。 */
+  flex: 1 1 0;
+  max-width: 720px;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.askTitle {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.askDesc {
+  color: var(--nm-text-3);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+/* 引用详情是右侧**覆盖式抽屉**（见 ask-cite-detail.module.css），不占本行布局 ⇒
+   引用打开时对话列不再左移，正文始终满宽。 */
+
+/* ── ③ 对话区（唯一滚动容器）──────────────────────────────────
+   不要给 askMain 加 `flex:1; min-height:0`：可伸缩的 flex 项会收缩到容器高度，
+   超出部分不再计入 panelBody 的 scrollHeight，长对话会变得不可滚动。
+   保持自然高度（min-height:auto）才能正确溢出。
+   askStack 用 `margin-top:auto` 贴底：内容不足时整块推到输入框上方（聊天契约：
+   消息从底部向上生长），内容超出时 auto 归零、从顶部开始正常滚动。 */
+.askMain {
+  width: 100%;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.askStack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.askStack[data-empty] { margin-top: auto; }
+
+/* ── 空态：引导区（引导 + 示例在同一块里，示例就在输入框上方）──
+   刻意**不画卡片壳**：没有背景、没有描边、没有阴影 —— 引导内容直接落在面板底色上。
+   原先那层 `color-mix(--nm-text-1 3%)` 的半透明填充会透出面板背景的网格纹理，
+   看起来像一块发灰的脏底；去掉后与「对话本体无卡片框」的既有约定一致。 */
+.emptyIntro {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 8px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.emptyIcon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-2);
+  font-size: 16px;
+}
+.emptyTitle { font-size: 13.5px; font-weight: 600; color: var(--nm-text-1); margin-top: 2px; }
+.emptySub { font-size: 11px; color: var(--nm-text-2); line-height: 1.6; }
+.emptySub[data-warn] { color: var(--nm-warning-text); }
+/* 能力行：三条说明，窄屏可换行 */
+.emptyCaps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin-top: 8px;
+}
+.emptyCap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--nm-text-2);
+  user-select: none;
+}
+.emptyCap svg { flex-shrink: 0; color: var(--nm-cyan); opacity: 0.85; }
+.emptyExHead {
+  align-self: flex-start;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--nm-text-2);
+  user-select: none;
+}
+.emptyExGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.emptyExCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: 12px;
+  line-height: 1.55;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.emptyExCard:hover {
+  border-color: var(--nm-border-hover);
+  background: var(--nm-bg-hover);
+}
+.emptyExTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--nm-cyan) 22%, transparent);
+  border-radius: var(--nm-r-pill);
+  background: color-mix(in srgb, var(--nm-cyan) 8%, transparent);
+  color: var(--nm-cyan);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+.emptyExText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.emptyHint { margin-top: 4px; font-size: 11px; color: var(--nm-text-3); }
+
+/* ── 多轮对话：微调间距，增加对话层级感 ── */
+.thread { display: flex; flex-direction: column; gap: 24px; padding: 16px 0; }
+/* 面板头「清空对话」：常驻可见（不随对话滚动），ghost 样式 hover 转红 */
+.headerClear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-dense-r);
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.headerClear:hover { border-color: color-mix(in srgb, var(--nm-danger) 55%, transparent); color: var(--nm-danger); background: color-mix(in srgb, var(--nm-danger) 8%, transparent); }
+
+/* 面板头「历史记录」：与「清空对话」同形态（ghost 描边小按钮，12px 文字 + 12px 图标），
+   但 hover 走青色 —— 它是**查看**类动作，不该和「清空」共用危险色。
+   常驻可见：历史是跨会话累积的，跟当前对话有没有轮次无关。 */
+.headerHistory {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 3px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-dense-r);
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.headerHistory:hover {
+  border-color: color-mix(in srgb, var(--nm-cyan) 55%, transparent);
+  color: var(--nm-cyan);
+  background: var(--nm-cyan-10);
+}
+.headerHistory svg { flex-shrink: 0; opacity: 0.9; }
+
+/* 用户气泡与「AI 问答」保持一致：右对齐，适当增加呼吸感。 */
+.chatUser { display: flex; justify-content: flex-end; padding: 0 4px; }
+.chatUserBubble {
+  max-width: min(78%, 520px);
+  padding: 11px 16px;
+  border-radius: var(--nm-r-lg) var(--nm-r-lg) var(--nm-r-sm) var(--nm-r-lg);
+  background: var(--nm-brand);
+  color: var(--nm-on-accent);
+  font-size: 13.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.chatAi { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; align-items: flex-start; }
+
+/* ── 过程时间线（2026-10-16）─────────────────────────────────────────
+   把「思考 + 工具调用步骤」渲染成一条可折叠的时间线。改造前这些信息是两行平铺的
+   chip（PlanLine + RetrMeta），看不出先后、看不出哪一步在跑 —— 没有「过程感」。 */
+.process {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-hover);
+}
+/* 生成中：描边提亮，与已落定的过程区分开 */
+.process[data-streaming] { border-color: var(--nm-border-hover); }
+.processHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.processHead:hover { color: var(--nm-text-1); }
+.processChevron { flex-shrink: 0; transition: transform 0.15s; }
+.processHead[aria-expanded='true'] .processChevron { transform: rotate(90deg); }
+.processTitle { font-weight: 600; }
+
+.processBody { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.stageList {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.stageRow {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--nm-text-2);
+}
+.stageLabel { color: var(--nm-text-1); white-space: nowrap; }
+.stageMark {
+  padding: 0 6px;
+  border-radius: var(--nm-r-sm);
+  background: color-mix(in srgb, var(--nm-text-1) 8%, transparent);
+  color: var(--nm-text-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+/* 进行中：青色高亮 + 呼吸；跳过：整体压暗（如实说明「这一步没跑」） */
+.stageRow[data-status='running'] .stageMark { background: var(--nm-cyan-20); color: var(--nm-cyan-text); }
+.stageRow[data-status='failed'] .stageMark {
+  background: color-mix(in srgb, var(--nm-danger) 12%, transparent);
+  color: var(--nm-danger);
+}
+.stageRow[data-status='skipped'] { opacity: 0.6; }
+.stageDetail {
+  min-width: 0;
+  color: var(--nm-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 思考过程：单独一块，默认收起（思考通常很长，展开会淹没答案） */
+.think {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--nm-text-1) 12%, transparent);
+}
+.thinkHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.thinkHead:hover { color: var(--nm-text-1); }
+.thinkTitle { font-weight: 600; }
+.thinkToggle { color: var(--nm-text-3); font-size: 10.5px; }
+.thinkBody {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border-radius: var(--nm-r-sm);
+  background: color-mix(in srgb, var(--nm-text-1) 4%, transparent);
+  color: var(--nm-text-2);
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 检索规划行：默认收起一行（意图），点击展开检索词 —— 保留检索管线的可见证据但不平铺噪音 */
+.planLine {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  max-width: 100%;
+  padding: 3px 8px 3px 4px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--nm-dense-r);
+  background: transparent;
+  color: var(--nm-text-3);
+  font-size: 11px;
+  line-height: 1.6;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s;
+}
+.planLine:hover:enabled { background: color-mix(in srgb, var(--nm-text-1) 6%, transparent); }
+.planLine:disabled { cursor: default; }
+.planChevron { flex-shrink: 0; transition: transform 0.15s; }
+.planLine[data-open] .planChevron { transform: rotate(90deg); }
+.planIntent { color: var(--nm-text-2); }
+/* 规划器识别出的时间/人物线索：常驻显示（收起来等于没有——用户只会在答案不对时想起它） */
+.planChip {
+  padding: 1px 6px;
+  border-radius: var(--nm-r-sm);
+  background: var(--nm-cyan-10);
+  color: var(--nm-cyan-text);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.planQueries { color: var(--nm-text-3); }
+.chatAnswer {
+  padding: 14px var(--nm-s-4);
+  border: 1px solid var(--nm-border);
+  border-radius: 4px 14px 14px 14px;
+  background: var(--nm-bg-card);
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--nm-text-1);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* 流式生成中的正文：描边提亮一点，和后落定的回答区分开 */
+.chatAnswer[data-streaming] { border-color: color-mix(in srgb, var(--nm-cyan) 32%, transparent); }
+/* 流式光标：静态细竖条（去掉闪烁动画，微信化「克制动效」）。 */
+.streamCaret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--nm-cyan);
+}
+/* 引用来源块：2 列网格 + 默认前 4 条折叠（20 条单列平铺会吞没整屏） */
+/* 宽窄按**本块自己的宽度**判定，而不是窗口宽度：会话内 AI 面板（「新对话」）比
+   微信问答窄，它在窗口里往往并排着一个很宽的消息列 —— 窗口媒体查询未必命中，
+   2 列引用网格就会把每格压到 ~170px（见 .citeGrid 的 @container）。
+   container-type 只加内联轴尺寸包含，本块宽度仍由父级决定，不改变布局。 */
+.citeBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+}
+.citeHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.citeHeadTitle { font-size: 12px; color: var(--nm-text-2); min-width: 0; }
+/* 数据来源说明（由后端按检索结果算出）：小字、不抢眼。
+   它是 `.answerFoot` 的第一个 flex 子项（占满剩余宽度），不再是独立一行。
+   `.answerFoot` / `.footActions` / `.distillBtn` 都在 `retrieval.module.css`
+   （与 `fbBar` 同属「回答附属信息」，且本文件已贴 1000 行上限）。 */
+.answerBasis {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--nm-text-3);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  /* 依据行里可能出现路径/标识串等不带空格的长内容，允许在任意位置断行。 */
+  overflow-wrap: anywhere;
+}
+/* 接地提示：回答里的金额在所引原文里找不到，或一条来源都没引用。
+   用警示色但不做成错误块 —— 模型可能是在做推算，措辞也是「请核对」而非「错误」。 */
+.citeWarn {
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--nm-danger);
+  background: color-mix(in srgb, var(--nm-danger) 12%, transparent);
+  color: var(--nm-text-1);
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 6px 10px;
+  border-radius: 0 6px 6px 0;
+}
+.citeMore {
+  border: 0;
+  background: transparent;
+  color: var(--nm-cyan);
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: var(--nm-r-sm);
+  cursor: pointer;
+  transition: background 0.15s;
+  /* 展开按钮是可操作项，不能被长标题挤没；换行交给标题自己。 */
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.citeMore:hover { background: var(--nm-cyan-10); }
+.citeGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+/* 窄容器（会话内 AI 面板）改单列。
+   2 列时每格仅 ~172px，而一行最多要塞 [序号] + 会话名 + 时间 + 摘要：
+   序号 ~17px、会话名 ~55px、时间 ~105px、间距 18px、内边距 22px —— 最小内容宽 ~217px，
+   旧实现里会话名/时间都不可压缩，整行必然溢出格子（实测约 45px，压到相邻列上）。
+   单列后每行 ~350px，四项都在，且长名字仍有余量。 */
+@container (max-width: 460px) {
+  .citeGrid { grid-template-columns: 1fr; }
+}
+.citeBtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  /* 兜底：即使内部某项仍算出更宽的最小内容尺寸，也只在自己格子里裁掉，
+     绝不外溢到相邻按钮上（裁剪边由 border-radius 收口）。 */
+  overflow: hidden;
+  padding: 8px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: color-mix(in srgb, var(--nm-cyan) 2%, transparent);
+  color: var(--nm-text-1);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s;
+}
+.citeBtn:hover { border-color: var(--nm-border-hover); background: var(--nm-bg-hover); }
+/* 被回答真正引用过的来源：描边与序号提亮，和未引用来源一眼可分
+   （否则「来源 20 条」里哪些被用到只能靠用户逐个对 [n]） */
+.citeBtn[data-cited] {
+  border-color: color-mix(in srgb, var(--nm-cyan) 45%, transparent);
+  background: color-mix(in srgb, var(--nm-cyan) 8%, transparent);
+}
+.citeBtn[data-cited] .citeIdx { color: var(--nm-cyan); }
+/* 知识库来源：用中性灰蓝区分。
+   两类来源在同一条列表里，但点开的去向完全不同（文件 → 知识库·文件；消息 → 会话），
+   只靠名字区分太弱 —— 用户点之前就该看出这条不是聊天记录。 */
+.citeBtn[data-src='kb'] {
+  border-color: color-mix(in srgb, var(--nm-sky) 32%, var(--nm-border));
+  background: color-mix(in srgb, var(--nm-sky) 6%, transparent);
+}
+.citeBtn[data-src='kb'] .citeIdx { color: var(--nm-sky); }
+.citeBtn[data-src='kb']:hover {
+  border-color: color-mix(in srgb, var(--nm-sky) 55%, var(--nm-border));
+}
+.citeBtn[data-src='kb'][data-cited] {
+  border-color: color-mix(in srgb, var(--nm-sky) 60%, var(--nm-border));
+  background: color-mix(in srgb, var(--nm-sky) 12%, transparent);
+}
+.citeBtn[data-src='kb'][data-cited] .citeIdx { color: var(--nm-sky); }
+/* 无法跳转的来源（如缺 username 的残缺引用）：不给指针，别骗点击。 */
+.citeBtn[data-src='unknown'] { cursor: default; }
+.citeIdx { color: var(--nm-cyan); font-weight: 700; flex-shrink: 0; }
+/* 会话名是这行里唯一「长起来没边」的项，压缩全部由它承担：可收缩 + 省略号。
+   团聊时这里是「群名 · 发送者」，可能很长。 */
+.citeName { font-weight: 600; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+/* 时间定长且信息密度高，保持完整不换行；让位的是会话名与摘要。 */
+.citeTime { color: var(--nm-text-2); flex-shrink: 0; white-space: nowrap; }
+.citeSnippet {
+  color: var(--nm-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  /* 空间不够时摘要最先让位（可以压到 0），保证序号/会话名/时间始终可见。 */
+  flex: 1 1 0;
+}
+.chatPending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--nm-text-2);
+  padding: 4px 2px;
+}
+/**
+ * 「停止生成」（W3-6.1）。
+ *
+ * 刻意做得不起眼但点得到：它出现在回答还没出来的那段时间里，而那段区域本身只有一行
+ * 「正在分析…」或一段正在写的正文 —— 按钮做成同色系小字按钮，不抢正在生成的回答的注意力，
+ * 但也不需要用户去找。hover 才提亮，因为它是**逃生门**而不是主路径。
+ */
+.stopBtn {
+  align-self: flex-start;
+  margin: 2px 0 4px;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--nm-text-2);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--nm-text-2) 35%, transparent);
+  border-radius: var(--nm-r-sm);
+  cursor: pointer;
+}
+.stopBtn:hover {
+  color: var(--nm-text-1);
+  border-color: color-mix(in srgb, var(--nm-text-2) 60%, transparent);
+  background: color-mix(in srgb, var(--nm-text-2) 8%, transparent);
+}
+.chatDots {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-text-3);
+  flex-shrink: 0;
+}
+
+/* ── ④ 提问面 ────────────────────────────────────────────────
+   一个面只做一件事：输入 + 发送。填充底改为中性叠色（不再是整块青色填充），
+   焦点状态只用背景微亮表达，**不再**把整面换成青色描边 —— 青描边叠上全局
+   textarea 的 focus ring 会让输入框看起来套了两层高亮框。 */
+.composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--nm-s-2) var(--nm-s-2) var(--nm-s-1);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-xl);
+  background: color-mix(in srgb, var(--nm-bg-card) 92%, var(--nm-text-1) 3%);
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 5%, transparent);
+  transition: background 0.2s ease, border-color 0.2s ease;
+  flex-shrink: 0;
+}
+/* 聚焦只提亮背景，不动 border 也不加辉光：焦点的可见性交给光标，容器边框始终保持 --nm-border。 */
+.composer:focus-within {
+  border-color: color-mix(in srgb, var(--nm-cyan) 32%, var(--nm-border));
+  background: var(--nm-bg-card);
+}
+.inputRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+/* 输入区：透明无边框（面本身即容器），随行数自动增高（JS 控高，上限 200px 后内部滚动）。
+   必须显式 `flex: 1 1 auto; min-width: 0`：否则 textarea 用固有宽度（约 20 列），
+   发送键会贴在它右边而不是整行右端。 */
+.composerInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--nm-s-2) var(--nm-s-1) 3px;
+  border: 0;
+  background: transparent;
+  color: var(--nm-text-1);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.55;
+  resize: none;
+  /* 全局 scifi-theme.css 有一条 `textarea:focus-visible { outline: 2px solid var(--nm-cyan) }`
+     （特异性 0-1-1），而这里光写 `.composerInput:focus-visible` 也是 0-1-1 —— 胜负取决于
+     两条规则谁后加载，不可靠。带上元素选择器提到 0-1-2 才稳。
+     为什么要抑制：本输入框的焦点已由 .composer 的背景变化表达，再叠一圈 2px 实心亮青框
+     就是用户截图里那道「高亮边框」；而且它和 .composer 自己的 border 变色叠在一起，
+     看起来像外面还套了一层。 */
+  outline: none;
+}
+textarea.composerInput:focus-visible { outline: none; }
+.composerInput::placeholder { color: color-mix(in srgb, var(--nm-text-1) 58%, transparent); }
+
+/* 发送按钮（主操作，44×44 触控目标）：空输入＝描边 + 淡底（主操作必须始终看得见）；
+   可发送＝微信绿实心（无渐变 / 发光 / 位移）；生成中＝半透明绿底 + 旋转环。 */
+.send {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--nm-text-1) 20%, transparent);
+  border-radius: var(--nm-r-pill);
+  background: color-mix(in srgb, var(--nm-text-1) 6%, transparent);
+  color: color-mix(in srgb, var(--nm-text-1) 55%, transparent);
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+.send:enabled {
+  border-color: transparent;
+  background: var(--nm-brand);
+  color: var(--nm-on-accent);
+}
+.send:enabled:hover { background: color-mix(in srgb, var(--nm-brand) 88%, #000); }
+.send:disabled { cursor: default; }
+.send[data-busy] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--nm-brand) 55%, transparent);
+  color: var(--nm-on-accent);
+}
+/* 生成中的原位停止键：沿用发送键的尺寸与位置，避免用户为了停止滚到回答末尾。 */
+.sendStop {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--nm-danger) 45%, transparent);
+  border-radius: var(--nm-r-pill);
+  background: color-mix(in srgb, var(--nm-danger) 10%, transparent);
+  color: var(--nm-danger);
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s;
+}
+.sendStop:hover {
+  border-color: var(--nm-danger);
+  background: color-mix(in srgb, var(--nm-danger) 16%, transparent);
+}
+.sendStop:focus-visible {
+  outline: 2px solid var(--nm-danger);
+  outline-offset: 2px;
+}
+.sendStopGlyph {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--nm-r-xs);
+  background: currentColor;
+}
+.sendSpinner {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--nm-r-pill);
+  border: 2px solid color-mix(in srgb, var(--nm-on-accent) 35%, transparent);
+  border-top-color: var(--nm-on-accent);
+  animation: send-spin 0.8s linear infinite;
+}
+@keyframes send-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sendSpinner { animation-duration: 2s; } }
+
+/* 次要动作行：优化提问（左）+ 快捷键提示（右，窄屏隐藏） */
+.composerFooter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.optBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: 10.5px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.optBtn:hover:enabled {
+  border-color: var(--nm-border-hover);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-1);
+}
+.optBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+.actionHint { margin-left: auto; font-size: 10px; color: var(--nm-text-3); white-space: nowrap; }
+/* 当前检索范围。会话名和时间各是一段，悬浮后各自露出小叉，只取消这一段。 */
+.scopeActive {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  color: var(--nm-cyan-text);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.scopeToken {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.scopeActiveIdentity {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.scopeClear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 0;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.scopeToken:hover .scopeClear,
+.scopeToken:focus-within .scopeClear {
+  width: 14px;
+  opacity: 1;
+}
+.scopeClear:hover,
+.scopeClear:focus-visible {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+@media (hover: none) {
+  .scopeClear { width: 14px; opacity: 1; }
+}
+
+/* 隐私说明：输入面下方次级小字（常驻底部），微调间距以缓解视觉压迫感。 */
+.privacyNote {
+  padding: 12px 0 4px;
+  color: var(--nm-text-3);
+  font-size: 10.5px;
+  line-height: 1.5;
+  border-top: 1px solid var(--nm-border);
+  margin-top: 8px;
+  text-align: left;
+}
+.privacyNote b { color: var(--nm-text-2); font-weight: 500; }
+.askError { flex-shrink: 0; }
+
+/* ── 提问优化（内联建议条：出现在输入面上方，可一键采用） ── */
+.optStrip {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--nm-purple) 30%, transparent);
+  border-radius: var(--nm-r-md);
+  background: color-mix(in srgb, var(--nm-purple) 6%, transparent);
+  flex-shrink: 0;
+  max-height: 40vh;
+  /* 手机键盘顶起时 100vh 不缩（虚拟键盘不算视口缩短），建议条会盖住输入面；dvh 会缩。 */
+  max-height: 40dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.optTitle { font-size: 12px; font-weight: 600; color: var(--nm-purple-text); margin-bottom: 4px; }
+.optText { font-size: 13px; line-height: 1.6; color: var(--nm-text-1); word-break: break-word; }
+.optList { margin: 4px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.7; color: var(--nm-text-2); }
+.optActions { display: flex; gap: 8px; margin-top: 10px; }
+.optApply {
+  padding: 6px 14px;
+  border: 1px solid var(--nm-cyan);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-cyan-10);
+  color: var(--nm-cyan-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.optApply:hover { background: color-mix(in srgb, var(--nm-cyan) 20%, transparent); }
+.optDismiss {
+  padding: 6px 14px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.optDismiss:hover { border-color: var(--nm-border-hover); color: var(--nm-text-1); }
+.optError { font-size: 12px; color: var(--nm-danger); flex-shrink: 0; }
+
+/* ── 侧栏样式已全部迁出/移除 ──
+   ① .modelGrid/.modelInput/.modelPanel：原「模型配置」侧栏 → 已迁到「数据配置」页面
+      （见 ai-model.module.css）；
+   ② .modelPanel/.panelBack/.drawerHdRight 与 askPanelIn 入场动画：原「检索设置」侧栏
+      → 该面板已于 2026-09-18 从界面移除（检索参数固化为内置默认）。
+   随之一并删除的还有 `.askLayout[data-side-open] .askPage { display:none }`
+   —— 那个 ≤900px 的「整栏对换」规则失去了触发者，留着只会误导下一个人。 */
+
+/* ── 滚动顺滑度（对话滚动容器 = kit .panelBody + 本类）──
+   overscroll-behavior: contain —— 滚到底/顶时不把滚动链抛给外层。
+   视觉上完全隐藏滚动条，但保留滚轮、触控板与键盘滚动能力。 */
+.askShell { overflow: hidden; }
+.askBody { overscroll-behavior: contain; scrollbar-width: none; }
+.askBody::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.composerInput,
+.optStrip { scrollbar-width: none; }
+.composerInput::-webkit-scrollbar,
+.optStrip::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* ── 响应式 ─────────────────────────────────────────────────
+   ≤760：空态示例单列
+   ≤680：触屏尺寸（胶囊 40、优化按钮 36）、引用单列、抽屉表单单列。
+         页脚允许换行，提示落到第二行也不裁。 */
+@media (max-width: 760px) {
+  .emptyExGrid { grid-template-columns: 1fr; }
+  .emptyExCard { min-height: 0; flex-direction: row; align-items: center; }
+}
+@media (max-width: 680px) {
+  .askPage [class*='_panelHeader_'] {
+    align-items: center;
+  }
+
+  .askPage [class*='_panelTitleWrap_'] {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .askPage [class*='_panelActions_'] {
+    width: auto;
+    margin-left: auto;
+  }
+
+  .optBtn { height: 36px; }
+  .send,
+  .sendStop { width: 40px; height: 40px; }
+  /* 快捷键提示：页脚允许换行，提示掉到第二行也不隐藏（窄屏最多折成两行）。 */
+  .composerFooter { flex-wrap: wrap; row-gap: 4px; }
+  .actionHint { white-space: normal; font-size: 11px; line-height: 1.4; text-align: right; }
+  .input { width: 100%; }
+  .citeGrid { grid-template-columns: 1fr; }
+  .modelActions { grid-template-columns: 1fr; }
+  .chatUserBubble { max-width: 84%; }
+}
+
+/* ── 沉淀为笔记：回答脚注行里的次要动作 ──
+   比赞/踩反馈更低调（反馈高频、沉淀偶尔为之），但同高（24px）同胶囊形。
+   样式在 `retrieval.module.css`（与 `.fbBtn` 同处，便于对照两者的主次关系）。 */

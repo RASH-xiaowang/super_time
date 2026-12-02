@@ -1,0 +1,362 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.input,
+.textarea,
+.select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+  color: var(--nm-text-1);
+  font-family: inherit;
+  font-size: var(--nm-fs-md);
+  outline: none;
+  transition: border-color var(--nm-t-fast), box-shadow var(--nm-t-fast);
+}
+
+.input,
+.select {
+  height: 32px;
+  padding: 0 10px;
+}
+
+.textarea {
+  min-height: 180px;
+  padding: 8px 10px;
+  line-height: var(--nm-lh-body);
+  resize: vertical;
+}
+
+.input::placeholder,
+.textarea::placeholder {
+  color: var(--nm-text-3);
+}
+
+.input:focus,
+.textarea:focus,
+.select:focus {
+  border-color: var(--nm-border-active);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nm-cyan) 14%, transparent);
+}
+
+.select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.hint,
+.counter {
+  margin: 0;
+  font-size: var(--nm-fs-xs);
+  line-height: var(--nm-lh-body);
+}
+
+.hint {
+  color: var(--nm-text-2);
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: color-mix(in srgb, var(--nm-bg-1) 88%, var(--nm-cyan) 12%);
+  cursor: pointer;
+}
+
+.toggleCopy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.toggleLabel {
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  font-weight: 650;
+}
+
+.toggleHint {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  line-height: var(--nm-lh-body);
+}
+
+.toggleInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toggleSwitch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex: none;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-input);
+  transition: border-color var(--nm-t-fast), background var(--nm-t-fast);
+}
+
+.toggleSwitch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--nm-text-3);
+  content: '';
+  transition: transform var(--nm-t-fast), background var(--nm-t-fast);
+}
+
+.toggleInput:checked + .toggleSwitch {
+  border-color: var(--nm-border-active);
+  background: color-mix(in srgb, var(--nm-cyan) 24%, var(--nm-bg-input));
+}
+
+.toggleInput:checked + .toggleSwitch::after {
+  background: var(--nm-cyan);
+  transform: translateX(16px);
+}
+
+.toggleInput:focus-visible + .toggleSwitch {
+  outline: 2px solid var(--nm-border-active);
+  outline-offset: 2px;
+}
+
+.toggleInput:disabled + .toggleSwitch,
+.toggleRow:has(.toggleInput:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.kbSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-2);
+  padding: 10px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-1);
+}
+
+.kbHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.kbCheck {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--nm-cyan);
+}
+
+.kbTitle {
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  font-weight: 650;
+}
+
+.webhookSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-2);
+  padding: 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-1);
+}
+
+.sectionTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sectionTitle {
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-md);
+  font-weight: 650;
+}
+
+.safetyLines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.safetyLines span {
+  padding: 1px 8px;
+  border-radius: var(--nm-r-pill);
+  background: color-mix(in srgb, var(--nm-danger) 12%, transparent);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.webhookStatus {
+  margin-left: auto;
+  padding: 2px var(--nm-s-2);
+  border: 1px solid color-mix(in srgb, var(--nm-amber) 42%, var(--nm-border));
+  border-radius: var(--nm-r-pill);
+  color: var(--nm-warning-text);
+  background: color-mix(in srgb, var(--nm-amber) 12%, transparent);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.35;
+}
+
+.webhookStatus[data-configured='true'] {
+  border-color: color-mix(in srgb, var(--nm-green) 42%, var(--nm-border));
+  color: var(--nm-success-text);
+  background: color-mix(in srgb, var(--nm-green) 12%, transparent);
+}
+
+.webhookRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.webhookRow .input {
+  min-width: 0;
+  flex: 1;
+  font-family: var(--nm-font-mono, ui-monospace, monospace);
+  font-size: var(--nm-fs-sm);
+}
+
+.counter {
+  align-self: flex-end;
+  color: var(--nm-text-3);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.footerSpacer {
+  flex: 1;
+}
+
+@media (max-width: 560px) {
+  .webhookRow {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * 预设人格
+ *
+ * 一组「一键填充」的卡片：名称在上、一句话说明在下。用按钮而不是下拉，
+ * 是因为说明文字是选择依据，藏在下拉里看不见。
+ * ------------------------------------------------------------------ */
+.presetSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.presetHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.presetTitle {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.presetHint {
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+}
+
+.presetGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  min-width: 0;
+}
+
+.presetChip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+  color: var(--nm-text-1);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--nm-t-fast), background var(--nm-t-fast);
+}
+
+.presetChip:hover:not(:disabled) {
+  border-color: var(--nm-border-active);
+  background: var(--nm-bg-hover);
+}
+
+.presetChip:focus-visible {
+  outline: 2px solid var(--nm-border-active);
+  outline-offset: 2px;
+}
+
+.presetChip:disabled {
+  cursor: not-allowed;
+  /* R6：按钮禁用态统一 .5（与全仓其它按钮一致）。 */
+  opacity: 0.5;
+}
+
+.presetChip[data-active='true'] {
+  border-color: var(--nm-cyan);
+  background: color-mix(in srgb, var(--nm-cyan) 10%, var(--nm-bg-card));
+}
+
+.presetName {
+  font-size: var(--nm-fs-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.presetSummary {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}

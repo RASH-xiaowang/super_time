@@ -1,0 +1,22 @@
+{
+  "//": "H11：客户端已量过 0 处报错，比基座更严一档（noUncheckedIndexedAccess）。基座侧的账见 tsconfig.base.json 顶部注释。",
+  "//paths": "后端类型与 UI shim 都只从仓库里的源码取，不取 node_modules 里那份 file: 拷贝 —— 那份只在 npm install 时刷新，很容易落后于源码（前者因此把 48 条类型错误带进过前端；后者在构建侧也踩过，见 M17）。",
+  "//include": "本包 src 全部进入类型检查；原上游宿主插槽注册点已删除，不再用 exclude 掩盖 TS2307。",
+  "extends": "../../../tsconfig.base.client.json",
+  "compilerOptions": {
+    "noImplicitAny": true,
+    "noImplicitThis": true,
+    "strictFunctionTypes": true,
+    "noUncheckedIndexedAccess": true,
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "exactOptionalPropertyTypes": false,
+    "paths": {
+      "@deepseek-ai/dsh-wechat-data/types": ["../../backend/wechat-data/lib/types/types.d.ts"],
+      "@deepseek-ai/dsh-client-ui-primitives": ["../../ui-primitives-shim/src/index.ts"]
+    }
+  },
+  "include": [
+    "src"
+  ]
+}

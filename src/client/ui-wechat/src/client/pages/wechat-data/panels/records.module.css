@@ -1,0 +1,167 @@
+/* Records — 微信灰阶 + 绿色主操作（去渐变 / 毛玻璃 / 发光）。 */
+.panel {
+
+  height: 100%;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  display: flex; flex-direction: column; gap: 8px; min-height: 0; box-sizing: border-box;
+  overflow-y: auto; padding: var(--nm-panel-pad);
+  color: var(--nm-text-1);
+}
+
+/* 页头紧凑化（2026-10-18）：页头是 `.panel` 的第一个子元素（kit PanelHeader 根 div）。
+ * 只在本面板作用域内收 h2/p 的 UA 外边距与对齐 —— 不动 kit 的全局口径。 */
+.panel > div:first-child { flex: 0 0 auto; align-items: center; }
+.panel > div:first-child h2 { margin: 0; font-size: var(--nm-fs-lg); line-height: 1.35; }
+.panel > div:first-child p { margin: 0; font-size: 11.5px; line-height: 1.45; }
+
+/* 刷新类动作（页头唯一动作）。 */
+.btn {
+  padding: 4px 14px; border: 1px solid var(--nm-border); border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card); font-size: 12px; color: var(--nm-text-1); cursor: pointer;
+  transition: background var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+  corner-shape: round;
+}
+.btn:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+/* 第 1 排筛选：分类下拉 + 搜索（原先把三组控件塞进一个 Toolbar，1440 宽也折 3 排）。 */
+.kindRow {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: var(--nm-s-2);
+  flex-wrap: wrap; min-width: 0;
+}
+/* 搜索框宽度只在本行内收（kit 默认 320/220，这里 260/160）；选择器带祖先，稳压 kit 的
+   单类规则（CSS Modules 打包顺序不可依赖）。 */
+.kindRow .search { flex: 0 1 260px; min-width: 160px; }
+
+/* 卡片：从「不许被压缩」升级为「撑满面板 + 卡内滚动」（2026-10-18）。
+ *
+ * 历史（2026-09-26）：`.panel` 是 `display:flex; column; overflow-y:auto`，卡片是 flex 子项、
+ * 默认会被压，再被自己的 `overflow:hidden` 切掉 85px；当时用 `flex-shrink: 0` 让卡片保持自然高度，
+ * 超出交给 `.panel` 滚。
+ *
+ * 现在（用户报「其他面板的卡片要撑满屏幕」）：卡片 `flex: 1` 吃掉面板剩余高度、`max-height: none`
+ * 解除全局卡高上限，溢出由卡内 `.tableScroll` 滚动接住 —— 仍是 U4「要么滚、要么全显，不切一半」。
+ */
+.panel > .recordsCard {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+}
+.panel > .recordsCard > [class*='_cardBd'] {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.panel > .recordsCard .tableScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+/* 表格可视高度（2026-10-18 重校准）：表格卡撑满面板高度后，这里只作为
+ * 「卡片还没撑满时」的兜底上限；卡片是 flex 子项时由上面的 flex 规则覆盖。 */
+.tableScroll { max-height: 60vh; max-height: max(320px, calc(100dvh - 300px)); overflow-y: auto; }
+
+/* 数据表格 —— mono 数字、粘性表头、仅 hover 浅灰（去斑马纹）。 */
+.table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.table th {
+  text-align: left; padding: 8px 10px; font-size: 11px; color: var(--nm-text-2);
+  font-weight: 600; background: var(--nm-table-header-bg); border-bottom: 1px solid var(--nm-border);
+  position: sticky; top: 0; z-index: 2; white-space: nowrap;
+}
+/* 高于 compact-chrome 的 `table[class*='_table_'] tbody tr td`（6/10 内边距），
+   否则固定 36px 行会被全局紧凑规则重新撑高，虚拟器估算与真实高度再次分叉。 */
+.panel .table tbody tr td {
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--nm-border);
+  color: var(--nm-text-1);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.table tbody tr { transition: background var(--nm-t-fast); }
+.table tbody tr:hover { background: var(--nm-bg-hover); }
+.mono {
+  font-family: var(--nm-font-mono, monospace); font-size: 11px; color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+}
+.muted { color: var(--nm-text-2); white-space: nowrap; }
+.ellipsis { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recordIdentityLink { display: inline-flex; min-width: 0; max-width: 100%; padding: 0; text-align: left; }
+
+/* 数据表里的身份链接属于单元格内容，不按主按钮的 44px 触摸高度撑行。
+ * 28px 仍高于 WCAG 2.5.8 的 24px AA 下限，行高回到 32px。 */
+.recordIdentityLink {
+  min-height: 24px;
+  align-items: center;
+}
+
+@media (max-width: 560px) {
+  .kindRow {
+    flex-wrap: nowrap;
+    height: 44px;
+    min-height: 44px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .kindRow::-webkit-scrollbar { width: 0; height: 0; }
+  .kindRow > * { flex: 0 0 auto; }
+  .kindRow .search {
+    flex-basis: 220px;
+    min-width: 180px;
+  }
+}
+
+/* 状态徽章：语义色浅底 + 深字，无发光。 */
+.badge {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--nm-r-pill);
+  font-size: 11px; font-weight: 600; white-space: nowrap; border: 1px solid transparent;
+  corner-shape: round;
+}
+.badgeInfo { background: var(--nm-info-15); color: var(--nm-info); border-color: color-mix(in srgb, var(--nm-info) 20%, transparent); }
+.badgeSuccess { background: var(--nm-success-15); color: var(--nm-success-text); border-color: color-mix(in srgb, var(--nm-success) 20%, transparent); }
+.badgeWarn { background: var(--nm-warning-15); color: var(--nm-warning-text); border-color: color-mix(in srgb, var(--nm-warning) 25%, transparent); }
+.badgeDanger { background: var(--nm-danger-15); color: var(--nm-danger-text); border-color: color-mix(in srgb, var(--nm-danger) 30%, transparent); }
+.badgeMuted { background: var(--nm-bg-hover); color: var(--nm-text-2); border-color: var(--nm-border); }
+
+/* 提示条 / 空态 / 加载更多。 */
+.notice {
+  font-size: 12px; color: var(--nm-text-1); padding: 8px 12px; border-radius: var(--nm-dense-r);
+  background: var(--nm-bg-hover); border: 1px solid var(--nm-border);
+}
+/* 第 94 轮：原来是 Records.tsx 里的行内 `display:flex; justifyContent:center; padding:12`。
+   flex 居中其实是多余的 —— `.loadMore` 自己就是 `display:block; margin:12px auto`，
+   去掉 flex 后仍然居中；这里只保留原来的 12px 纵向留白。 */
+.loadMoreWrap { padding: 12px 0; }
+.loadMore {
+  display: block; margin: 12px auto; padding: 6px 14px; border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill); background: var(--nm-bg-card); color: var(--nm-text-1); font-size: 12px; cursor: pointer;
+  transition: background var(--nm-t-fast), border-color var(--nm-t-fast);
+  corner-shape: round;
+}
+.loadMore:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.loadMore:disabled { opacity: 0.5; cursor: default; }
+
+/* 类型词提示：关键词恰好是「转账 / 红包」这类数据源名时，后端不筛选，这里讲清原因。 */
+.stopwordHint {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--nm-warning) 35%, transparent);
+  border-radius: var(--nm-dense-r);
+  background: color-mix(in srgb, var(--nm-warning) 8%, transparent);
+  color: var(--nm-text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}

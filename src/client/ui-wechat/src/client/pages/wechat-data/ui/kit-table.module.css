@@ -1,0 +1,230 @@
+/* UI Kit · 数据表格（M21 第十七刀拆分自 kit.module.css）。
+   表格容器 / 表头排序按钮 / 骨架单元格。
+   规则逐字未改：只是换了文件，类名经 CSS Modules 处理，引用侧同时改前缀。
+   ⚠️ 焦点环那条选择器列表按归属一分为二（声明逐字相同）：overlay 侧在本文件，
+   `.searchClear` 那半留在 kit.module.css。 */
+/* ── 数据表格 ─────────────────────────────── */
+.tableWrap {
+  width: 100%;
+  /* 第 89 轮：原为 overflow-x: hidden —— 配合下面 `.table { table-layout: fixed; width: 100% }`，
+     窄窗口下「弹性那一列」会被压到 32px（实测操作日志在 860px 时上下文列只剩 32px，
+     文字被单元格裁掉）。改成表格给一个可读的最小宽度、容器横向可滚：
+     宽窗口下 100% ≥ min-width，行为不变；窄窗口下所有列都可达。 */
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: 62vh;
+}
+
+.table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: var(--nm-fs-md);
+  table-layout: fixed;
+  /*
+   * 表格布局与绘制与外部隔离。
+   *
+   * 为什么：表格是**一次性把整页 100 行全挂上**的（`usePagedList` 的 pageSize=100，
+   * 且 `useLazySentinel` 会随滚动继续追加），操作日志实测 100 行 × 6 列 = 1327 个节点。
+   * 没有 contain 时，滚动每一帧都要让表格布局与滚动容器互相参与重排/重绘 ——
+   * 真机实测 p99 31ms、单帧最长 954ms（CDP 滚动探针的基线三轮）。
+   *
+   * 效果（同一脚本，各跑三轮）：p99 31ms → **3~6ms**，单帧最长 38ms → **19~21ms**，
+   * 超 33ms 的帧从 1~29 次降到 **0 次**。`contain: paint` 让浏览器能跳过屏外行的绘制，
+   * `contain: layout` 让表格布局独立于滚动容器。
+   *
+   * 为什么安全：`contain: paint` 会创建包含块，但**表格内没有任何 `position: fixed`
+   * 后代**（唯一的 fixed 是 `notice.module.css` 的提醒卡，挂在 `.panel` 下、不在表内）；
+   * `sticky` 表头不受影响 —— 它相对的是最近的滚动祖先（`.tableWrap`），
+   * 而 `.tableWrap` 在表格**外面**，A/B 实测滚动与表头吸顶均正常。
+   */
+  contain: layout style paint;
+}
+
+/*
+ * 静态包装：调用方自己当滚动容器时用（面板内只保留一个滚动容器）。
+ * 与 .tableWrap 的差别只有「不滚」：overflow 与 max-height 都交还给外层，
+ * 表头 sticky 随之改相对外层的滚动容器生效。
+ */
+.tableWrapStatic {
+  width: 100%;
+  overflow: visible;
+  max-height: none;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--nm-s-2) var(--nm-s-3);
+  text-align: left;
+  font-weight: 600;
+  font-size: var(--nm-fs-sm);
+  letter-spacing: 0;
+  color: var(--nm-text-2);
+  background: var(--nm-table-header-bg);
+  border-bottom: 1px solid var(--nm-border);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.thSortable { cursor: pointer; }
+.thSortable:hover { color: var(--nm-text-1); }
+
+/* 排序控件：真正的 <button>，让键盘也能排序（此前只有 <th onClick>，鼠标专属）。
+ * 重置按钮外观但不能改版式：padding/border/margin 归零，字体与对齐**继承** th，
+ * 这样 text-align:right 的数值列仍然右对齐，.thInner 的 inline-flex 也照旧。 */
+.thBtn {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  corner-shape: round;
+}
+.thBtn:focus-visible {
+  outline: 2px solid var(--nm-cyan);
+  outline-offset: 2px;
+  border-radius: var(--nm-r-xs);
+}
+
+.thInner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nm-s-1);
+}
+
+.thArrow { opacity: 0; font-size: var(--nm-fs-xs, 11px); }
+.thSortable[data-sorted] .thArrow { opacity: 1; }
+
+/* 表头右边缘的列宽拖拽手柄。放在 th 内、右对齐，避免被表格的 paint containment 裁掉。 */
+.colResizeHandle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.colResizeHandle::after {
+  content: '';
+  position: absolute;
+  top: 20%;
+  right: 3px;
+  bottom: 20%;
+  width: 2px;
+  border-radius: var(--nm-r-pill);
+  background: transparent;
+  transition: background-color var(--nm-t-fast), box-shadow var(--nm-t-fast);
+}
+
+.table thead th:hover .colResizeHandle::after {
+  background: var(--nm-border-hover);
+}
+
+.colResizeHandle:hover::after,
+.colResizeHandle:focus-visible::after,
+.colResizeHandle[data-resizing='true']::after {
+  background: var(--nm-text-2);
+  box-shadow: none;
+}
+
+.colResizeHandle:focus-visible {
+  outline: none;
+}
+
+.table[data-column-resizing='true'] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.table tbody td {
+  padding: var(--nm-s-2) var(--nm-s-3);
+  border-bottom: 1px solid var(--nm-border);
+  color: var(--nm-text-2);
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 480px;
+}
+
+.table tbody tr:last-child td { border-bottom: none; }
+
+/*
+ * 屏外行跳过布局与绘制。
+ *
+ * 为什么：表格是**一次性把整页 100 行全挂上**的（`usePagedList` 的 pageSize=100），
+ * 操作日志实测 100 行 × 6 列 = 600 个单元格、1328 个节点。滚动时浏览器每帧都要为
+ * 全部行重算布局并重绘 —— 真机实测 p99 115ms、单帧最长 161ms、两次 57/58ms 长任务
+ * （CDP 滚动探针），滚起来是明显的顿挫。
+ *
+ * 为什么安全：`table-layout: fixed` 下**列宽由 colgroup 决定**，与行内容无关；
+ * 真机 A/B 验证过（CDP 注入对比）—— 加与不加，6 列宽度逐列相同
+ * （150/72/200/70/76/660），行高同为 37px。`contain-intrinsic-size` 的 `auto 37px`
+ * 让浏览器记住已量过的真实高度，未量过的按 37px 占位（真机实测行高就是 37px，
+ * 所以滚动条长度不会跳）。
+ *
+ * 为什么不用虚拟化：表格行高由内容决定且列宽要跨行对齐，虚拟化要自己接管
+ * 表头对齐与 sticky，收益不抵复杂度；`content-visibility` 是浏览器原生实现，
+ * 且对 `:hover`、`aria-sort` 等交互样式无影响。
+ * 真正把长帧压到 0 的是上面 `.table` 的 `contain`（见那条注释的实测数据）。
+ */
+.table tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 37px;
+}
+
+.rowClickable { cursor: pointer; }
+.rowClickable:hover { background: var(--nm-table-row-hover) !important; }
+/* 整行可点时聚焦环朝内画，避免被表格容器裁掉 */
+.rowClickable:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: -2px; }
+.skelTdLine { display: inline-block; width: 60%; height: 12px; }
+
+/* ── 手机档（≤560）：首列钉住 ─────────────────────────────────────────────
+   表格有 640px 的最小宽度（第 89 轮定的：窄窗口下每列才都可达、弹性列不会被压成 32px），
+   而手机上滚动容器只有 349px（2026-10-14 真数据实测：资金往来 / 操作日志）⇒ 横滚 291px
+   之后不知道这一行是谁的。把首列钉在左边。
+   底色必须**不透明**：td/th 原本全透明，表头是半透明叠色（实测
+   `--nm-table-header-bg` = rgba(0,240,255,.04)），直接贴上去会让内容从粘住的列底下穿出来。
+   所以：卡片底色 `--nm-bg-card`（实测 #0f172a 与卡片同色）打底，
+   再把表头那层半透明叠色用渐变原样叠回去 —— 粘住的列与其余格子才同色。 */
+@media (max-width: 560px) {
+  .table thead th:first-child,
+  .table tbody td:first-child {
+    position: sticky;
+    left: 0;
+    background-color: var(--nm-bg-card, #0f172a);
+    box-shadow: 1px 0 0 var(--nm-border);
+  }
+  .table thead th:first-child {
+    z-index: 3;
+    background-image: linear-gradient(var(--nm-table-header-bg), var(--nm-table-header-bg));
+  }
+  .table tbody td:first-child { z-index: 2; }
+  /* 手机档：把 640px 的最小宽度收掉，让列按内容自适应。
+   *
+   * 为什么（2026-10-16 实测）：640px 是**桌面窄窗口**的校准值（第 89 轮），
+   * 而手机滚动容器只有约 350–510px ⇒ 表格横向溢出 104 处（操作日志）/ 18 处（资金往来），
+   * 用户要横滚 291px 才知道这一行是谁的。手机上「横滚看表」是很差的手感。
+   *
+   * 收掉 min-width 后列会按 `table-layout: fixed` 均分，长文本靠 `text-overflow: ellipsis`
+   * 截断（已有），首列仍钉住。这样表格**不横滚**，代价是长内容被截断 ——
+   * 手机上「一眼看到结构」比「横滚看全」更重要，完整内容点进详情页看。
+   *
+   * 内边距也收紧一档：桌面 `--nm-s-2/--nm-s-3`（8/12px）在 350px 宽的表里占掉太多。 */
+  .table { min-width: 0; }
+  .table thead th,
+  .table tbody td { padding: 6px 8px; }
+  .table tbody td { max-width: none; }
+}

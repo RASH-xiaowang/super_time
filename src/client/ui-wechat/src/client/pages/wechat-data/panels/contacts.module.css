@@ -1,0 +1,889 @@
+/* Contacts panel — 微信桌面端风格：白/浅灰底、1px 分隔、灰阶层级、绿色主操作。
+   保留全部被 TSX 引用的类名与既有语义（工具行、分类分段、字母索引、列表、资料卡）。
+   本文件的圆角/间距一律走 --nm-* 令牌（几何守卫不允许新增字面量圆角）。 */
+
+.panel {
+  height: 100%;
+  /* 第 81 轮：删除此处的 `color-scheme: dark`。主题的 color-scheme 由
+     `:root` / `:root.theme-light`（scifi-theme.css）统一切换，面板再写死一次会让
+     面板内的**原生控件与滚动条**在浅色主题下仍按深色渲染（审计第 3 节点名过这一行）。
+     面板底色由 shell 决定，这里不再叠任何径向渐变/辉光。 */
+  /* 内部滚动容器继承双层配色（见 ui-theme styles/scrollbar.css 的绑定约定） */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  box-sizing: border-box;
+  position: relative;
+}
+
+/* ── 36px 工具行：标题 + 搜索 + 分类分段 + 筛选 + 更多 ─────────────────── */
+.toolRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  flex-wrap: wrap;
+  min-height: 36px;
+  flex-shrink: 0;
+}
+
+.toolTitle {
+  font-size: var(--nm-fs-lg);
+  font-weight: 600;
+  color: var(--nm-text-1);
+  white-space: nowrap;
+  margin-right: var(--nm-s-1);
+}
+
+.toolSearch {
+  /* 接管 kit SearchInput 的宽度策略：工具栏里它该吸收剩余宽度，而不是钉死 320px。 */
+  flex: 1 1 220px;
+  max-width: 340px;
+  min-width: 160px;
+}
+
+.toolCount {
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.toolSpacer { flex: 1 1 auto; }
+
+.segWrap { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+
+/* 工具行按钮（筛选 / 更多）：与分段同高、描边按钮，主色只在选中态出现。 */
+.toolBtn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-1);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.toolBtn:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.toolBtn[data-on] { border-color: var(--nm-border-active); color: var(--nm-cyan); }
+.toolBtn:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+/* ── 下拉菜单 ──────────────────────────────────────────────────────────── */
+.menuWrap { position: relative; }
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-2);
+  box-shadow: var(--nm-shadow-popup);
+}
+
+.menuLabel {
+  padding: 2px 8px;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nm-s-2);
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.menuItem:hover:not(:disabled) { background: var(--nm-bg-hover); }
+.menuItem[data-on] { color: var(--nm-cyan); }
+.menuItem:disabled { opacity: 0.5; cursor: default; }
+.menuItem:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: -2px; }
+
+.menuCount { color: var(--nm-text-2); font-variant-numeric: tabular-nums; }
+
+/* 资料抽屉里的操作按钮（抽屉本体用 kit Drawer 皮肤）。 */
+.catBtn {
+  padding: 4px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card);
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-1);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.catBtn:hover {
+  background: var(--nm-bg-hover);
+  border-color: var(--nm-border-hover);
+}
+.catBtn[data-active='true'] {
+  background: var(--nm-cyan-10);
+  color: var(--nm-cyan);
+  font-weight: 600;
+  border-color: var(--nm-cyan);
+}
+.catBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+.catBtn:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+/* ── 字母索引（仅列表 >50 时渲染）────────────────────────────────────────
+   多列网格后行高更矮、列表更靠上，索引栏起点随之上移。
+   top 与 .scroll 的上边界对齐（工具行 36px + gap 10px + 边框 1px ≈ 47px）。 */
+.indexBar {
+  position: absolute; top: 47px; right: 4px; bottom: 6px; z-index: 5;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+  padding: 4px 2px; pointer-events: none;
+}
+
+.indexLetter {
+  pointer-events: auto; display: inline-flex; align-items: center; justify-content: center;
+  box-sizing: border-box; width: 18px; height: 15px; border: none; background: transparent;
+  color: var(--nm-text-2); font-size: var(--nm-fs-xs, 11px); line-height: 1; cursor: pointer; border-radius: var(--nm-r-xs);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--nm-t-fast), background-color var(--nm-t-fast);
+  /* WCAG 2.2 SC 2.5.8：A–Z 索引是紧凑的定高栏，把每格撑到 24px 会让整栏达 648px
+     而失去索引的意义（属该条目的 Essential 例外；面板另有搜索作为等价路径）。
+     这里以伪元素把**实际命中区**扩到约 24×24，视觉尺寸与栏高都不变。
+     注意：审计脚本按边界框计量，因此这一处仍会被报为 18×15（已知例外）。 */
+  position: relative;
+}
+.indexLetter::after { content: ''; position: absolute; inset: -5px -3px; }
+.indexLetter:hover { background: var(--nm-bg-hover); color: var(--nm-cyan); }
+
+.scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  border: 1px solid var(--nm-border); border-radius: var(--nm-r-lg); background: var(--nm-bg-card); padding: 8px;
+  /*
+   * 这里**故意没有** `backdrop-filter` —— 底色 `--nm-bg-card` 完全不透明，
+   * 模糊一层看不见的东西只是一层多余的合成（滚动时每帧重算）。
+   */
+}
+
+.group { margin-bottom: 2px; }
+
+/*
+ * 「已加载前 N 位联系人」提示条。
+ *
+ * 位置在列表**末尾**（`ListSentinel` 之前）：它是「为什么下面没有了」的解释，
+ * 放在列表上方会先于内容出现，读起来像一条错误。用 `--nm-text-2` 而不是警示色 ——
+ * 触顶是**设计行为**（DOM 上界），不是故障。
+ */
+.capNote {
+  padding: 8px 10px;
+  margin-top: 6px;
+  border-radius: var(--nm-r-sm);
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+  background: var(--nm-bg-hover);
+  text-align: center;
+}
+
+.letterHd {
+  font-size: var(--nm-fs-xs);
+  font-weight: 600;
+  color: var(--nm-text-2);
+  padding: 6px 8px 4px;
+  position: sticky; top: 0; z-index: 2; background: var(--nm-bg-card);
+  font-variant-numeric: tabular-nums;
+  /* 分组头下压一条极淡的分隔，多列网格里靠它划开相邻字母，不然会连成一片。 */
+  border-bottom: 1px solid var(--nm-border);
+  margin-bottom: 4px;
+}
+
+/* ── 联系人网格 ───────────────────────────────────────────────
+   用 `grid` 而不是 `flex: 1 1 <min>`：flex 下每一项的最终宽度是「基准 + 按内容/剩余
+   空间分到的那一份」，于是同一行里**卡片长短不一**（长备注名更宽、短名更窄），末行
+   还会被拉伸成巨块。网格的列宽由容器一次算定、与被放入的内容无关，所以整屏所有卡片
+   长宽完全一致。
+
+   列数与最小列宽：
+     · `repeat(auto-fill, minmax(240px, 1fr))` —— 列数随可用宽度自适应（宽屏 4–6 列），
+       每列等宽。
+     · 240px 的下限是实测算出来的：34px 头像 + 9px 间距 + 8px×2 内边距 = 59px，
+       留给文字的 181px 足够放下「备注名」与截断后的微信号。
+     · 为什么不用 `auto-fit`：它会**合并空列**，导致「只有 1–2 个联系人的字母」
+       被拉成一整行宽 —— 正是要避免的长短不一。`auto-fill` 保留空列，卡片宽度恒定。
+     · 末行不足一列时右侧必然留白，这是「所有卡片等宽」的必然代价（与
+       `kit.module.css` 的 `.statGrid` 当初为「末行铺满」改用 flex 的取向相反；
+       此处按明确要求优先保证卡片尺寸一致）。 */
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 2px 8px;
+}
+
+.contactItem {
+  /* 固定行高：内容（一行名 + 一行 meta）与头像都不影响卡片高度，
+     因此整屏卡片的长宽是同一个值，不会出现「有的高有的矮」。 */
+  height: 46px;
+  min-width: 0;
+  display: flex; align-items: center; gap: 8px; padding: 0 8px;
+  border-radius: var(--nm-r-sm);
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast);
+}
+.contactItem:hover {
+  background: var(--nm-bg-hover);
+  border-color: var(--nm-border);
+}
+
+.avatar {
+  /* 兜底底色用中性灰（白字压 #666 约 5.7:1）：真正有名字的首字格子由
+     utils/format.ts: avatarColors() 给色。 */
+  border-radius: var(--nm-r-md); background: #666666;
+  color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  border: 1px solid var(--nm-border);
+}
+
+.contactInfo { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+
+.contactName {
+  font-size: var(--nm-fs-sm); font-weight: 500; color: var(--nm-text-1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  /* 固定行高：卡片高度被钉在 46px，两行文字必须自带行高，否则默认 `normal`
+     （约 1.4 倍）会让 12px + 10.5px 两行合计约 49px，在固定高度里被裁掉。 */
+  line-height: 17px;
+}
+
+.contactMeta {
+  font-size: var(--nm-fs-xs, 11px); color: var(--nm-text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 14px;
+}
+
+.notice {
+  padding: 6px 12px; font-size: var(--nm-fs-sm); color: var(--nm-success);
+  background: var(--nm-bg-hover);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+}
+
+.profileContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-5);
+  padding-bottom: var(--nm-s-2);
+}
+
+.profileHero {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nm-s-4);
+  overflow: hidden;
+  padding: var(--nm-s-4);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-xl);
+  background: var(--nm-bg-card);
+}
+
+.profileAvatar {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  padding: 3px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-xl);
+  background: var(--nm-bg-2);
+  box-shadow: var(--nm-shadow-card);
+}
+
+.profileIdentity {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.profileEyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  flex-wrap: wrap;
+  min-height: 20px;
+}
+
+.profileType {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--nm-cyan-25);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-cyan-10);
+  color: var(--nm-success-text);
+  font-size: var(--nm-fs-xs);
+  font-weight: 600;
+}
+
+.profileEnterprise,
+.profileCount {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.profileNameRow {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.profileName {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-2xl);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.profileGender {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-weight: 600;
+}
+
+.profileGender[data-gender='1'] {
+  border-color: var(--nm-cyan-25);
+  background: var(--nm-cyan-10);
+  color: var(--nm-success-text);
+}
+
+.profileGender[data-gender='2'] {
+  border-color: var(--nm-danger-15);
+  background: var(--nm-danger-15);
+  color: var(--nm-danger-text);
+}
+
+.profileMeta {
+  margin-top: var(--nm-s-1);
+  overflow-wrap: anywhere;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-sm);
+  line-height: var(--nm-lh-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.profileSignature {
+  margin: var(--nm-s-2) 0 0;
+  padding: 2px 0 2px var(--nm-s-3);
+  border-left: 2px solid var(--nm-cyan-35);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-md);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.profileActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nm-s-2);
+}
+
+.profilePrimaryAction,
+.profileSecondaryAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--nm-r-pill);
+  font-size: var(--nm-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+
+.profilePrimaryAction {
+  flex: 1.3 1 136px;
+  border: 1px solid var(--nm-cyan);
+  background: var(--nm-cyan);
+  color: var(--nm-on-accent);
+}
+
+.profileSecondaryAction {
+  flex: 1 1 112px;
+  border: 1px solid var(--nm-border);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-1);
+}
+
+.profileSecondaryAction:hover {
+  border-color: var(--nm-border-hover);
+  background: var(--nm-bg-hover);
+}
+
+.profileSecondaryAction:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+.profileExportNotice {
+  padding: var(--nm-s-2) 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-sm);
+  line-height: var(--nm-lh-body);
+  overflow-wrap: anywhere;
+}
+
+.profilePrimaryAction:focus-visible,
+.profileSecondaryAction:focus-visible,
+.profileFactCopy:focus-visible,
+.profileActivityLink:focus-visible,
+.profileGroupCard:focus-visible {
+  outline: 2px solid var(--nm-cyan);
+  outline-offset: 1px;
+}
+
+.profilePrimaryAction svg,
+.profileSecondaryAction svg,
+.profileActivityIcon svg,
+.profileActivityLink svg,
+.profileGroupCard svg,
+.profileFactCopy svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.profileSectionTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  margin-bottom: var(--nm-s-3);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-md);
+  font-weight: 700;
+}
+
+.profileSectionHeading {
+  flex: 0 0 auto;
+  margin: 0;
+  font: inherit;
+}
+
+.profileSectionLine {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--nm-border);
+}
+
+.profileSectionMeta {
+  flex: 0 0 auto;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.profileFacts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px var(--nm-s-5);
+}
+
+.profileFact { min-width: 0; }
+
+.profileFactLabel {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+}
+
+.profileFactValue {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  margin-top: 3px;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-md);
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.profileFactText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.profileFactEmpty .profileFactText { color: var(--nm-text-3); }
+
+.profileFactMono .profileFactText {
+  font-family: var(--nm-font-mono);
+  font-size: var(--nm-fs-sm);
+}
+
+.profileFactCopy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-3);
+  cursor: pointer;
+}
+
+.profileFactCopy:hover {
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-1);
+}
+
+.profileFactCopy svg { width: 14px; height: 14px; }
+
+.profileFactIdentity {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.profileFactLink {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  text-align: left;
+}
+
+.profileActivity,
+.profileActivityLoading,
+.profileUnavailable {
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+}
+
+.profileActivity { padding: var(--nm-s-3); }
+
+.profileActivityMain {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nm-s-2);
+}
+
+.profileActivityIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-cyan-10);
+  color: var(--nm-success-text);
+}
+
+.profileActivityCopy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.profileActivityCopy strong {
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-md);
+  font-weight: 600;
+}
+
+.profileActivityCopy span,
+.profileActivityTime {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.profileActivityTime {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.profileMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--nm-s-3);
+}
+
+.profileMetrics > span {
+  padding: 3px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-hover);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.profileActivityLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nm-s-4);
+  margin-top: var(--nm-s-3);
+}
+
+.profileActivityLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--nm-cyan-text);
+  font-size: var(--nm-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profileActivityLink svg { width: 14px; height: 14px; }
+.profileActivityLink:hover { color: var(--nm-cyan); }
+
+.profileActivityLoading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-2);
+  min-height: 112px;
+  padding: var(--nm-s-4);
+}
+
+.profileActivityLoading > span {
+  display: block;
+  height: 12px;
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-hover);
+  opacity: 0.62;
+}
+
+.profileActivityLoading > span:nth-child(1) { width: 42%; }
+.profileActivityLoading > span:nth-child(2) { width: 72%; }
+.profileActivityLoading > span:nth-child(3) { width: 56%; }
+
+.profileUnavailable {
+  padding: var(--nm-s-4);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-sm);
+}
+
+.profileGroups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nm-s-2);
+}
+
+.profileGroupCard {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-s-2);
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--nm-s-2);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast);
+}
+
+.profileGroupCard:hover:not(:disabled) {
+  border-color: var(--nm-border-hover);
+  background: var(--nm-bg-hover);
+}
+
+.profileGroupCard:disabled { cursor: default; opacity: 0.5; }
+
+.profileGroupInfo {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profileGroupName {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.profileGroupMeta {
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.profileGroupCard > svg {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--nm-text-3);
+}
+
+.avatarImg {  display: block; object-fit: cover;
+  border-radius: var(--nm-r-md);
+  border: 1px solid var(--nm-border);
+}
+/* 第 94 轮：以下两个类的样式原来写在 Contacts.tsx 的行内 style 里。 */
+/* 与 ContactRowItem 传给 ContactAvatar 的 size 保持一致（多列网格下由 36 收到 34，
+   行高随之下降，一屏能多放一行）。 */
+.avatarPlaceholder { width: 34px; height: 34px; }
+.avatarImgRound { border-radius: var(--nm-r-sm); }
+
+/*
+ * 窄屏（2026-09-17 随「社交图谱并入通讯录」一并补的小屏适配；2026-10-18 Wave 2 改写）。
+ *
+ * `.indexBar` 是 `position: absolute; right: 4px` 的一列 A–Z，它之所以能这么放，
+ * 前提是右侧有**属于列表自己的**空白（宽屏下网格是 4–6 列，索引栏压在最后一列的
+ * 右侧内边距上）。窄屏网格退化成 1 列后，那点留白没有了，竖排索引栏会直接压在联系人
+ * 卡片上、挡住微信号与类型。
+ *
+ * 2026-10-18 的响应式审计把它记为「业务内容消失」（hidden，high）—— 搜索与字母跳转
+ * 并不是等价操作：搜索是「记得名字才找得到」，索引是「按首字母扫一遍」。按方案
+ * §2.1「只允许换形态」，这里改成列表上方的**横向字母条**（`.indexBar` 在 DOM 里就在
+ * `.scroll` 之前，`position: static` 后自然占一条工具带、点按仍走 `jumpToLetter`）。
+ * 宽屏（>700px）的竖排靠边形态不变。
+ */
+@media (max-width: 700px) {
+  .indexBar {
+    display: flex;
+    position: static;
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-height: 32px;
+    box-sizing: border-box;
+    padding: 4px 8px;
+    overflow-x: auto;
+    border: 1px solid var(--nm-border);
+    border-radius: var(--nm-r-md);
+    background: var(--nm-bg-card);
+    flex: 0 0 auto;
+    /* 横向条自己就是滚动容器：打开容器命中（竖排档是 pointer-events:none，只放行字母） */
+    pointer-events: auto;
+  }
+  .indexLetter {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* 窄窗：工具行里的分段可以换行占满一整行，避免把搜索框压到不可用。 */
+@media (max-width: 900px) {
+  .segWrap { width: 100%; order: 3; }
+  .toolSearch { max-width: none; }
+}
+
+/* 资料抽屉在手机底部 sheet 中重新排布，避免主按钮与双列卡片互相挤压。 */
+@media (max-width: 560px) {
+  .toolRow {
+    flex-wrap: nowrap;
+    align-items: center;
+    height: 44px;
+    min-height: 44px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .toolRow::-webkit-scrollbar { width: 0; height: 0; }
+  .toolRow > * { flex: 0 0 auto; }
+  .toolSearch {
+    flex-basis: 190px;
+    min-width: 190px;
+    max-width: 190px;
+  }
+  .segWrap {
+    width: auto;
+    order: initial;
+    flex: 0 0 auto;
+  }
+  .segWrap [class*='_seg_'] {
+    flex-wrap: nowrap;
+    width: max-content;
+    max-width: none;
+  }
+  .profileHero {
+    gap: var(--nm-s-3);
+    padding: var(--nm-s-3);
+  }
+  .profilePrimaryAction { flex-basis: 100%; }
+  .profileSecondaryAction { flex-basis: 120px; }
+  .profileActivityMain { flex-wrap: wrap; }
+  .profileActivityTime {
+    width: 100%;
+    margin-left: 0;
+    padding-left: 42px;
+  }
+}
+
+@media (max-width: 430px) {
+  .profileFacts,
+  .profileGroups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .profileName { font-size: var(--nm-fs-xl); }
+}

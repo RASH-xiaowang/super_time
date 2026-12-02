@@ -1,0 +1,831 @@
+/* 社交 / 知识图谱 — 微信桌面端风格：白/浅灰画布、中性灰连线、绿主色强调。
+   本文件只负责布局与控件皮肤；画布内的取色在 graph-canvas-theme.ts。
+   约束（由 spec 钉住，改动前先读）：
+   · .rail 是绝对定位浮层（不占布局宽度），width: min(300px, calc(100% - 20px))；
+   · .railToggle[data-open] / .minimap[data-hidden] 的 display:none 形状；
+   · 手机档统计条 auto-fit / 去掉边框底色 / .statRow 隐藏；
+   · 图例里两条虚线（同备注编号 / 首字相同）必须是 repeating-linear-gradient。 */
+
+.panel {
+
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+/* ── 工具行按钮 ────────────────────────────────────────────────────────── */
+.chip {
+  padding: 4px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.chip:hover { border-color: var(--nm-border-hover); color: var(--nm-text-1); }
+.chip[data-on] { background: var(--nm-cyan-10); border-color: var(--nm-cyan); color: var(--nm-cyan); }
+.chip:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+.shapeSwitch {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+
+/* ── 「导出」下拉 ──────────────────────────────────────────────────────── */
+.menuWrap { position: relative; }
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-2);
+  box-shadow: var(--nm-shadow-popup);
+}
+
+.menuLabel {
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+
+.menuRow {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.menuChip {
+  padding: 4px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.menuChip:hover { border-color: var(--nm-border-hover); color: var(--nm-text-1); }
+.menuChip[data-on] { background: var(--nm-cyan-10); border-color: var(--nm-cyan); color: var(--nm-cyan); }
+
+.menuItem {
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast);
+}
+.menuItem:hover:not(:disabled) { background: var(--nm-bg-hover); }
+.menuItem:disabled { opacity: 0.5; cursor: default; }
+.menuItem:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: -2px; }
+
+/* ── 节点右键菜单 ───────────────────────────────────────────────────────
+ * 定位用视口坐标（portal + fixed），不能用画布坐标系 —— 否则页头/统计条
+ * 会让菜单偏离鼠标几十到上百像素。max-height 兜住窄屏，内容自滚。 */
+.nodeContextMenu {
+  position: fixed;
+  z-index: 1000;
+  width: min(248px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-2);
+  box-shadow: var(--nm-shadow-popup);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  box-sizing: border-box;
+}
+
+.nodeContextHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border-bottom: 1px solid var(--nm-border);
+}
+.nodeContextTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.nodeContextIdentity { flex: 1; min-width: 0; }
+.nodeContextKind {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+}
+
+.nodeContextGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 4px;
+}
+.nodeContextGroup:not([data-first]) {
+  margin-top: 3px;
+  border-top: 1px solid var(--nm-border);
+}
+
+.nodeContextItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.nodeContextItem:hover:not(:disabled) { background: var(--nm-bg-hover); }
+.nodeContextItem:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: -2px; }
+.nodeContextItem:disabled { opacity: 0.5; cursor: default; }
+.nodeContextItem[data-danger] { color: var(--nm-danger); }
+.nodeContextItem[data-danger]:hover:not(:disabled) { background: color-mix(in srgb, var(--nm-danger) 10%, transparent); }
+.nodeContextHint { flex: none; color: var(--nm-text-3); font-size: var(--nm-fs-xs); }
+
+/* ── 搜索 ──────────────────────────────────────────────────────────────── */
+.searchWrap { position: relative; }
+
+.searchInput {
+  width: 170px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-input);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  font-family: inherit;
+  outline: none;
+  transition: border-color var(--nm-t-fast);
+}
+.searchInput::placeholder { color: var(--nm-text-3); }
+.searchInput:focus { border-color: var(--nm-cyan); }
+
+.searchDrop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 220px;
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-2);
+  box-shadow: var(--nm-shadow-popup);
+}
+.searchHit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.searchHit:hover { background: var(--nm-bg-hover); }
+.searchHitIdentity { flex: 1 1 auto; }
+.searchHitName { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.searchHitId { color: var(--nm-text-3); font-size: var(--nm-fs-xs); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.searchEmpty { padding: 8px 10px; color: var(--nm-text-2); font-size: var(--nm-fs-sm); }
+
+/* ── 主体：画布独占整宽（控制栏是浮层，不参与布局）────────────────────── */
+.body { flex: 1; min-height: 0; display: flex; gap: 10px; }
+.stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-lg);
+  overflow: hidden;
+  background: var(--nm-bg-0);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* ── 加载画面：一行旋转指示 + 文案（旧版的光环/脉动/环绕节点装饰已删除）── */
+.graphLoading {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  box-sizing: border-box;
+}
+.graphLoadingSpinner {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--nm-border-hover);
+  border-top-color: var(--nm-cyan);
+  animation: graphSpin 0.8s linear infinite;
+}
+@keyframes graphSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .graphLoadingSpinner { animation-duration: 2s; }
+}
+.graphLoadingLabel { font-size: var(--nm-fs-md); font-weight: 600; color: var(--nm-text-1); }
+.graphLoadingSub { font-size: var(--nm-fs-sm); color: var(--nm-text-2); }
+
+/* ── 画布（位图：尺寸由宿主按 dpr 写行内 style，这里只声明布局）────────── */
+.graphCanvas {
+  flex: 1 1 0%;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.graphCanvas[data-locked] { cursor: default; }
+.graphCanvas:active { cursor: grabbing; }
+
+/* ── 图例（画布左下浮层）────────────────────────────────────────────────
+   实色底 + 1px 边框，不再用毛玻璃。只有两条虚线是**语义**（推断层），
+   其余都画成与画布一致的实线。 */
+.legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(280px, calc(100% - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-2);
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+  line-height: 1.35;
+}
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legendRow { display: flex; gap: 6px; align-items: center; }
+.legendDot { width: 8px; height: 8px; border-radius: 50%; background: #9aa0a6; }
+/* 知识图谱的笔记节点图例：与画布上的笔记节点同色（画布侧是字面色值）。 */
+.legendDotNote { width: 8px; height: 8px; border-radius: 50%; background: #8b7ff0; }
+.legendLine { width: 18px; height: 2px; background: rgba(120, 128, 140, 0.8); }
+.legendLineBlue { width: 18px; height: 2px; background: var(--nm-blue); }
+/* 绿实线 = 后端观测到的好友/邀请/回复/@提及等直接互动（与 edgeSocial 同义）。 */
+.legendLineGreen { width: 18px; height: 2px; background: var(--nm-green); }
+/* 金虚线 = 同备注编号（与画布的 edgeClass 虚线同义，图例本身也画成虚线） */
+.legendLineGold {
+  width: 18px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--nm-amber) 0 4px, transparent 4px 7px);
+}
+/* 蓝虚线 = 首字相同（与画布的 edgeInitial 同义）。
+   与「蓝实线 = 与我亲密度」同色系，靠**虚线**区分 —— 图例的措辞也必须写出「实线/虚线」。 */
+.legendLineBlueDash {
+  width: 18px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--nm-blue) 0 4px, transparent 4px 7px);
+}
+.legendBar { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid rgba(120, 128, 140, 0.8); }
+/* 文档实体层三类：与 docColors() 的浅色档一致（画布按主题切深/浅两支）。 */
+.legendDotFile { width: 8px; height: 8px; border-radius: 50%; background: var(--nm-cyan); }
+.legendDotSection { width: 8px; height: 8px; border-radius: 50%; background: #9aa0a6; }
+/* 琥珀 = 「这是模型说的」。与虚线边同一族语言：图上凡是琥珀的都不可当原文引用。 */
+.legendDotEntity { width: 8px; height: 8px; border-radius: 50%; background: var(--nm-amber); }
+.legendLineAmberDash {
+  width: 18px;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--nm-amber) 0 4px, transparent 4px 7px);
+}
+
+/* ── 右侧控制面板（悬浮弹层）────────────────────────────────────────────
+ * 绝对定位在 `.stage` 右侧、**不参与布局**：画布永远独占整宽，
+ * 收起时只剩右上角一个按钮，展开时浮层盖在画布上。
+ * top/right/bottom 留 10px；max-height + overflow-y 自滚；z-index 高于图例/小地图。 */
+.rail {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 20;
+  width: min(300px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--nm-border-hover);
+  border-radius: var(--nm-r-lg);
+  background: var(--nm-bg-2);
+  box-sizing: border-box;
+  box-shadow: var(--nm-shadow-popup);
+}
+
+/* 折叠/展开按钮：**始终可见**（收起时它是唯一的入口）。 */
+.railToggle {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 21;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-2);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  transition: border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.railToggle:hover { color: var(--nm-cyan); border-color: var(--nm-border-active); }
+/* 展开时按钮让位给浮层标题栏（浮层自己有「收起」），避免两个按钮叠在一起 */
+.railToggle[data-open] { display: none; }
+
+/* 浮层标题栏：标题 + 收起按钮 */
+.railHd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--nm-border);
+}
+.railHdTitle { font-size: var(--nm-fs-sm); font-weight: 600; color: var(--nm-text-1); }
+.railClose {
+  border: none;
+  background: transparent;
+  color: var(--nm-text-2);
+  cursor: pointer;
+  font-size: var(--nm-fs-lg);
+  line-height: 1;
+  padding: 2px 4px;
+}
+.railClose:hover { color: var(--nm-text-1); }
+.railClose:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+/* 分区收紧：标题贴着内容、间距统一 6px，减少「每个滑杆一张卡」的松散感。 */
+.railSection { display: flex; flex-direction: column; gap: 6px; }
+.railTitle {
+  font-size: var(--nm-fs-sm);
+  font-weight: 600;
+  color: var(--nm-text-1);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--nm-border);
+}
+.railHint { font-size: var(--nm-fs-xs); color: var(--nm-text-2); line-height: 1.6; padding: 2px; }
+
+/* 选中详情（kit 抽屉式卡片：实色底 + 1px 边框，无彩色底） */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+}
+.detailHd { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.detailAvatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: var(--nm-fs-lg);
+  border: 1px solid var(--nm-border);
+}
+.detailTitles { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.detailName { font-size: var(--nm-fs-md); font-weight: 600; color: var(--nm-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detailClose { border: none; background: transparent; color: var(--nm-text-2); cursor: pointer; font-size: var(--nm-fs-lg); line-height: 1; }
+.detailSub { font-size: var(--nm-fs-xs); font-weight: 600; color: var(--nm-text-2); }
+.detailChips { display: flex; flex-wrap: wrap; gap: 4px; }
+.detailConnections { max-height: 320px; overflow-y: auto; padding-right: 2px; align-content: flex-start; }
+.detailEdgeHint { color: var(--nm-text-3); font-size: var(--nm-fs-xs); line-height: 1.45; }
+.edgeEvidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nm-s-2);
+  margin-top: var(--nm-s-2);
+}
+
+.edgeEvidenceItem {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--nm-s-2);
+  border-radius: var(--nm-r-md);
+  background: color-mix(in srgb, var(--nm-text-1) 4%, transparent);
+}
+
+.edgeEvidenceItem strong {
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-xs);
+}
+
+.edgeEvidenceItem p {
+  margin: 0;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.5;
+}
+.detailChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--nm-dense-fs-sm);
+  color: var(--nm-text-1);
+  background: var(--nm-bg-hover);
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  padding: 3px 8px;
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.detailChipIdentity { min-width: 0; max-width: 100%; }
+.detailChipLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.detailEdgeChip {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  max-width: 240px;
+  white-space: normal;
+  text-align: left;
+}
+.detailEdgeChip:disabled { cursor: default; opacity: 0.55; }
+.detailEdgeTop { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.detailEdgeMeta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--nm-fs-xs);
+  color: var(--nm-text-2);
+}
+.detailChip:hover { background: var(--nm-bg-active); border-color: var(--nm-border-hover); color: var(--nm-text-1); }
+/* 同班级名册里「被挡在图外」的成员：不可点，压暗提示它没参与连边 */
+.detailChip[data-dim] { opacity: 0.45; cursor: default; }
+.detailChip[data-dim]:hover { background: var(--nm-bg-hover); color: inherit; }
+.detailBtns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* 排行（最亲近 / 圈子） */
+.rank {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--nm-t-fast);
+}
+.rank:hover { background: var(--nm-bg-hover); }
+.rank[data-on] { background: var(--nm-cyan-10); }
+.rankNum { width: 18px; text-align: center; font-weight: 600; color: var(--nm-text-2); font-variant-numeric: tabular-nums; }
+.rankIdentity { flex: 1 1 auto; }
+.rankName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rankW { color: var(--nm-text-2); font-variant-numeric: tabular-nums; }
+
+/* 控件 */
+.seg {
+  display: flex;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  padding: 2px;
+  gap: 2px;
+  background: var(--nm-bg-input);
+}
+.segBtn {
+  flex: 1;
+  border: none;
+  border-radius: var(--nm-r-pill);
+  padding: 4px 6px;
+  font-size: var(--nm-fs-sm);
+  color: var(--nm-text-2);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--nm-t-fast), color var(--nm-t-fast);
+}
+.segBtn[data-on] { background: var(--nm-cyan-10); color: var(--nm-cyan); font-weight: 600; }
+.ctlRow { display: flex; align-items: center; gap: 8px; font-size: var(--nm-fs-sm); color: var(--nm-text-1); min-width: 0; }
+.ctlRow[data-disabled] { opacity: 0.45; }
+.ctlRow[data-disabled] .ctlRange { cursor: not-allowed; }
+.ctlLabel {
+  width: 104px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctlRange { flex: 1; min-width: 0; accent-color: var(--nm-cyan); }
+.ctlValue { width: 46px; text-align: right; color: var(--nm-text-2); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.ctlToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  padding: 2px 0;
+  /* WCAG 2.2 SC 2.5.8：实测该开关行仅 20px 高，补到 24px 达标（宽度本就有 216px）。 */
+  min-height: 24px;
+}
+.ctlTrack { width: 30px; height: 16px; border-radius: var(--nm-r-pill); background: var(--nm-bg-active); position: relative; transition: background-color var(--nm-t-fast); }
+.ctlToggle[data-on] .ctlTrack { background: var(--nm-cyan); }
+.ctlKnob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left var(--nm-t-fast); }
+.ctlToggle[data-on] .ctlKnob { left: 16px; }
+.animBtn {
+  padding: 6px 10px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast);
+}
+.animBtn:hover { background: var(--nm-bg-hover); border-color: var(--nm-border-hover); }
+.animBtn:focus-visible { outline: 2px solid var(--nm-cyan); outline-offset: 1px; }
+
+/* ── 统计条：一行「数值 + 标签」的轻量分组 ───────────────────────────── */
+.statRow { display: flex; gap: 6px; flex-wrap: wrap; }
+.statChip {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-xs);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.miniBtn {
+  padding: 4px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-dense-r);
+  background: var(--nm-bg-card);
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-xs);
+  cursor: pointer;
+  transition: background-color var(--nm-t-fast), border-color var(--nm-t-fast), color var(--nm-t-fast);
+  white-space: nowrap;
+}
+.miniBtn:hover { border-color: var(--nm-border-hover); }
+.miniBtn[data-on] { background: var(--nm-cyan-10); border-color: var(--nm-cyan); color: var(--nm-cyan); }
+.miniBtn:disabled { opacity: 0.5; cursor: default; }
+.rowBtns { display: flex; gap: 6px; }
+.rowBtns .miniBtn { flex: 1; }
+.clearChip {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-pill);
+  background: var(--nm-bg-card);
+  color: var(--nm-cyan);
+  font-size: var(--nm-fs-xs);
+  cursor: pointer;
+}
+
+/* ── 画布内浮层：小地图 ────────────────────────────────────────────────── */
+.minimap {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 148px;
+  height: 96px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-2);
+  cursor: crosshair;
+  z-index: 5;
+  touch-action: none;
+  box-shadow: var(--nm-shadow-card);
+}
+/* 参数浮层展开时收起小地图：浮层（z-index 20）正好盖住它（z-index 5）。 */
+.minimap[data-hidden] { display: none; }
+
+/* ── 顶部统计条 ─────────────────────────────────────────────────────────
+ * 列数必须跟着格子数走：社交模式 5 格、知识模式 8 格。`auto-fit` 让每行都填满。 */
+.statBar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 10px;
+  padding: 0 14px 10px;
+}
+.statBox {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid var(--nm-border);
+  border-radius: var(--nm-r-md);
+  background: var(--nm-bg-card);
+  min-width: 0;
+}
+.statNum {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--nm-text-1);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+/* 宽屏（>560px）：统计条压成一行紧凑横条（40px），数字与标签并排。 */
+@media (min-width: 561px) {
+  .statBar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+    padding: 0 14px 8px;
+  }
+  .statBox {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+    padding: 4px 14px;
+    border: none;
+    border-left: 1px solid var(--nm-border);
+    border-radius: 0;
+    background: transparent;
+  }
+  .statBox:first-child { border-left: none; padding-left: 0; }
+  .statNum { font-size: 16px; }
+}
+/* 中屏（≤1100px）：列数交给 auto-fit，只收紧间距。 */
+@media (max-width: 1100px) {
+  .statBar { gap: 8px; }
+}
+
+/* 手机档（≤560px）：统计条压成一行紧凑横条。 */
+@media (max-width: 560px) {
+  .statBar {
+    grid-template-columns: repeat(auto-fit, minmax(56px, 1fr));
+    gap: 6px;
+    padding: 0 10px 8px;
+  }
+  .statBox {
+    gap: 1px;
+    padding: 6px 4px;
+    border: none;
+    background: transparent;
+    align-items: center;
+    text-align: center;
+  }
+  .statNum { font-size: 15px; }
+
+  /* 右侧控制栏的「节点 / 连线 / 圈子」与顶部统计条**完全重复**。 */
+  .statRow { display: none; }
+}
+
+/* 窄屏：画布高度地板。 */
+@media (max-width: 900px) {
+  .stage { min-height: 260px; }
+}
+
+/* 窄屏浮层避让：图例换行占满宽、小地图挪到左上（右上被折叠按钮占）。
+   小地图尺寸由 JS 行内样式决定，这里只改位置。 */
+@media (max-width: 820px) {
+  .legend {
+    left: 8px;
+    right: 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: none;
+    gap: 6px 10px;
+    padding: 6px 10px;
+    border-radius: var(--nm-r-md);
+  }
+  .minimap {
+    top: 8px;
+    left: 8px;
+    right: auto;
+    bottom: auto;
+  }
+}
+
+/* ── 知识笔记：侧栏列表 ───────────────────────────────────────────────── */
+.noteRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--nm-border);
+  padding: 2px 0;
+}
+.noteTitle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--nm-text-1);
+  font-size: var(--nm-fs-sm);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.noteTitle:hover { color: var(--nm-cyan); }
+.noteMetric {
+  flex: none;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.noteEdit,
+.noteDel {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--nm-r-sm);
+  background: transparent;
+  color: var(--nm-text-2);
+  font-size: var(--nm-fs-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+.noteEdit:hover { color: var(--nm-text-1); background: var(--nm-bg-hover); }
+.noteDel:hover { color: var(--nm-danger); background: var(--nm-bg-hover); }
