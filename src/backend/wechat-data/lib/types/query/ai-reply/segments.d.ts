@@ -1,7 +1,9 @@
-export declare const CHAT_AI_REPLY_SEGMENT_MAX_UTF16 = 20;
 /**
- * @deprecated 与 {@link CHAT_AI_REPLY_SEGMENT_MAX_UTF16} 相同，保留给旧调用。
+ * 允许分成下一条的最小长度，取这组对话里一句话的常见字数。
+ * 可见的完整句子大约 16–24 个字，平均接近 20。
  */
+export declare const CHAT_AI_REPLY_SEGMENT_MAX_UTF16 = 20;
+/** @deprecated 与 {@link CHAT_AI_REPLY_SEGMENT_MAX_UTF16} 相同，保留给旧调用。 */
 export declare const CHAT_AI_REPLY_PRIVATE_SEGMENT_MAX_UTF16 = 20;
 export declare const CHAT_AI_REPLY_TEXT_MAX = 4000;
 export declare const CHAT_AI_REPLY_MAX_SEGMENTS = 50;
@@ -24,7 +26,7 @@ export interface ChatAiReplySourceRefParts {
 export declare function parseChatAiReplySourceRef(value: string | undefined): ChatAiReplySourceRefParts | null;
 export declare function chatAiReplySegmentSourceRef(baseSourceRef: string, segmentIndex: number): string;
 /**
- * 优先按空行分段，再按句末标点、次级标点和 UTF-16 安全硬切逐级降级。
- * 每段长度不超过 cap，且不会把 emoji 的代理对拆开。
+ * 换行、空行都并成一条再发送。没超过 cap 不切开；
+ * 超过时才按句末标点切开，仍超长再硬切。不会拆开 emoji 的代理对。
  */
 export declare function splitChatAiReplyText(text: string, limit?: number): string[];

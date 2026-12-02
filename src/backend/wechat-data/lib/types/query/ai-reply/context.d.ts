@@ -76,5 +76,5 @@ talker: string, candidates: readonly ReplyImageCandidate[], options?: ChatAiRepl
 export declare function buildChatAiReplyPrompt(lines: readonly string[], imageCount?: number, 
 /** `group` 时说明触发条件：只有 @ 我 的消息才会被回复。 */
 scope?: 'private' | 'group'): string;
-/** 模型输出清洗：去围栏/成对引号/前缀，拒绝明显解释段。 */
+/** 模型输出清洗：去围栏/成对引号/前缀，去掉客服腔的开场和收尾，拒绝明显解释段。 */
 export declare function normalizeChatAiReplyText(raw: string, maxChars?: number): string;
