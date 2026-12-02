@@ -11,6 +11,7 @@ import { useConfirm } from '../ui/confirm.tsx'
 import { ProgressBar } from '../ui/kit.tsx'
 import { fmtBytes } from '../utils/format.ts'
 import { css } from './settings-css.ts'
+import { UpdateReleaseNotes } from './update-release-notes.tsx'
 import { desktopOnlyGate } from '../ui/desktop-only.tsx'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -417,11 +418,9 @@ export function UpdateSection(): React.JSX.Element {
         ) : null}
 
         {st?.releaseNotes ? (
-          <div className={css.row} style={{ display: 'block' }}>
+          <div className={css.row}>
             <span className={css.rowName}>更新说明</span>
-            <div className={css.rowNote} style={{ whiteSpace: 'pre-wrap', maxHeight: 180, overflow: 'auto' }}>
-              {st.releaseNotes}
-            </div>
+            <UpdateReleaseNotes notes={st.releaseNotes} />
           </div>
         ) : null}
 
