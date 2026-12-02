@@ -13,6 +13,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { sqliteChangeCounter } from './file-sig.ts'
 import { join } from 'node:path'
 import { loadOpenimEnterpriseNamesFromDb } from './openim.ts'
+import { contactIdentityLabel } from './identity-label.ts'
 
 const MAX_AGE_MS = 5_000
 
@@ -257,16 +258,16 @@ function addContactIdentityRows(
   if (!userCol) return
   const remarkCol = cols.has('remark') ? 'remark' : cols.has('Remark') ? 'Remark' : ''
   const nickCol = cols.has('nick_name') ? 'nick_name' : cols.has('NickName') ? 'NickName' : cols.has('nickName') ? 'nickName' : ''
+  const aliasCol = cols.has('alias') ? 'alias' : cols.has('Alias') ? 'Alias' : ''
   const flagCol = cols.has('flag') ? 'flag' : cols.has('Flag') ? 'Flag' : ''
   const rows = db.prepare(
-    `SELECT ${userCol} AS u, ${remarkCol || "''"} AS r, ${nickCol || "''"} AS n, ${flagCol || '0'} AS f FROM "${table}"`,
+    `SELECT ${userCol} AS u, ${remarkCol || "''"} AS r, ${nickCol || "''"} AS n, ${aliasCol || "''"} AS a, ${flagCol || '0'} AS f FROM "${table}"`,
   ).all() as Array<Record<string, unknown>>
   for (const row of rows) {
     const username = decode(row.u).trim()
     if (!username) continue
-    const display = decode(row.r).trim() || decode(row.n).trim()
-    // Contact rows are merged after stranger rows; a blank contact must not
-    // erase a usable stranger remark/nickname.
+    const display = contactIdentityLabel(username, decode(row.r), decode(row.n), decode(row.a))
+    // A blank or ID-only contact must not erase a usable stranger remark/nickname.
     if (display || !names.has(username)) names.set(username, display || username)
     const flag = Number(row.f ?? 0)
     if ((flag & 0x800) !== 0) pinned.add(username)
@@ -629,6 +630,15 @@ export function boundedSet<K, V>(map: Map<K, V>, key: K, value: V, cap = 300): v
  */
 export function invalidateWechatMeta(): void {
   entries.clear()
+  dataReset += 1
+  bumpDataGeneration()
+}
+
+let dataReset = 0
+
+/** Unlike real-time revisions, a full reset invalidates worker-local metadata. */
+export function dataResetSig(): number {
+  return dataReset
 }
 
 /**

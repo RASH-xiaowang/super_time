@@ -27,7 +27,7 @@ import { decryptTailAppend, schemaIntact, tailAppendPlan, tailQuickCheckOk } fro
 import { DIFF_MAX_CHANGED_RATIO, diffPageIndexes, pageHashesOf, pageHashesRange, patchChangedPages } from './sync-page-diff.ts'
 import { cleanStaleSnapshotLeftovers, clearSupersededWal, discardSupersededWal, restoreSupersededWal, stageCopyRetry, stageOpenRetry } from './snapshot-sidecars.ts'
 import { reconcileSnapshotWal } from './snapshot-reconcile.ts'
-import { withPublishLock } from './snapshot-publish-lock.ts'
+import { withPublishFence, withPublishLock } from './snapshot-publish-lock.ts'
 import { assertPublishable } from './snapshot-verify.ts'
 import {
   SYNC_FALLBACK_FAST_MS,
@@ -142,7 +142,7 @@ export function looksDecrypted(dbPath: string): boolean {
 export async function atomicReplace(temp: string, target: string): Promise<void> {
   // 2026-11-16：发布按目标串行（同步 tick 与修复 RPC 同进程并发写同一快照时，
   // 旧一代不许压在新一代之上）。只锁「发布」这一段，不锁解密，也不锁微信源库。
-  await withPublishLock(target, () => replaceUnderLock(temp, target))
+  await withPublishLock(target, () => withPublishFence(target, () => replaceUnderLock(temp, target)))
 }
 
 /** 真正的发布动作；只由 {@link atomicReplace} 在发布锁内调用。 */

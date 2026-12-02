@@ -44,7 +44,7 @@ type Layer = 'base' | 'config' | 'keys' | 'query' | 'glue'
  * 但下面那条硬守「base 不得依赖 base 之上的任何层」：
  * 往 `BASE_LEAVES` 里加一个反向依赖上层的文件，红的是那条用例，而不是方向守卫失明。
  */
-const BASE_LEAVES = new Set(['dirs.ts', 'asar-path.ts', 'format.ts', 'md5.ts', 'sqlite-connection.ts'])
+const BASE_LEAVES = new Set(['dirs.ts', 'asar-path.ts', 'format.ts', 'md5.ts', 'sqlite-connection.ts', 'offthread-pool.ts'])
 
 /**
  * 只允许这些「层 → 层」的依赖方向（同层内部依赖天然允许）。

@@ -78,7 +78,7 @@ const ALLOWLIST: Record<string, number> = {
   'src/client/ui-wechat/src/client/pages/wechat-data/panels/chats-cards.module.css': 1032,
   'src/client/ui-wechat/src/client/pages/wechat-data/panels/chats-media.tsx': 1025,
   'src/client/ui-wechat/src/client/pages/wechat-data/panels/chats-rows.module.css': 1430,
-  'src/client/ui-wechat/src/client/pages/wechat-data/panels/hooks.tsx': 1015,
+  'src/client/ui-wechat/src/client/pages/wechat-data/panels/hooks.tsx': 1014,
   // 2026-11-13：文件列表补「加载更多」一行（`.listMore`）后实测 1160；仍只许变小。
   'src/client/ui-wechat/src/client/pages/wechat-data/panels/kbfiles.module.css': 1160,
   'src/client/ui-wechat/src/client/pages/wechat-data/panels/message-list.module.css': 1114,
@@ -99,7 +99,7 @@ const ALLOWLIST: Record<string, number> = {
 'src/backend/wechat-data/src/query/task-center.ts': 1060,
   'src/backend/wechat-data/tests/task-center.spec.ts': 1096,
   'src/client/ui-wechat/src/client/pages/wechat-data/api-core.ts': 1032,
-  'src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-canvas-host.tsx': 1020,
+  'src/client/ui-wechat/src/client/pages/wechat-data/panels/graph-canvas-host.tsx': 1016,
   // 2026-11-29：graph-layout.ts 已拆成 graph-layout.ts(269) + graph-layout-{params,persist,packing,worker}.ts ⇒ 条目删除。
   'src/client/ui-wechat/src/client/pages/wechat-data/panels/task-center.ts': 1009,
   'src/client/ui-wechat/src/client/pages/wechat-data/ui/kit.module.css': 1016,

@@ -20,6 +20,13 @@
  */
 /** 等另一个写者发布的最长时间；超时按「本轮失败」返回，交给调用方的退避。 */
 export declare const PUBLISH_LOCK_WAIT_MS = 3000;
+/** Let a long read of this exact file release its SQLite handle before replace retries. */
+export declare function cancelScanOnPublish(target: string, flag: Int32Array): () => void;
+export declare function capturePublishFence(): () => boolean;
+/** Wait briefly for a stable dispatch point. Never hold the publisher's lock. */
+export declare function waitForPublishFence(waitMs?: number): Promise<boolean>;
+/** Wrap only the actual snapshot/sidecar replacement, not preparation or lock wait. */
+export declare function withPublishFence<T>(target: string, publish: () => Promise<T>): Promise<T>;
 /**
  * 在目标的发布锁内执行 `fn`。
  * @param key - 目标快照路径（同一路径的发布串行）。

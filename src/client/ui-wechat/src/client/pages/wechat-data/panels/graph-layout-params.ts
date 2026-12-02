@@ -1,8 +1,7 @@
 /**
  * 布局参数与迭代档位（原 `graph-layout.ts` 第 36–156 行）。
  *
- * 阈值与档位只写在这里 —— 否则「多少节点开始走 Worker」「多少节点用 Barnes-Hut」
- * 这类数字会在两处各存一份然后慢慢跑偏。
+ * 节点数决定何时值得把布局发给 Worker；较小的图直接在主线程计算。
  *
  * @module graph-layout-params
  */
@@ -35,9 +34,6 @@ export interface GridPos { x: number; y: number }
  *    增量本身另有一条路：`loadSavedPositions` 把历史坐标当初值（见 runLayout）。
  */
 export const WORKER_NODE_THRESHOLD = 200
-
-/** 四叉树近似斥力的启用门槛：节点太少时 O(n²) 直接算更快，树本身也有开销。 */
-export const BARNES_HUT_MIN_NODES = 50
 
 /** FA2 的基准刻度：所有滑块都在这个基准上做倍数（默认参数 = 基准，手感等同旧画布）。 */
 const BASE_SCALING_RATIO = 100

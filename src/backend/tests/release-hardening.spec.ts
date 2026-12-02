@@ -159,6 +159,12 @@ describe('自有运行时文本规则', () => {
     const missing = rules.packagedLayoutViolations(['main.js'])
     expect(missing.some((v) => v.entry === 'preload.js' && v.rule === 'missing-runtime-entry')).toBe(true)
     expect(missing.some((v) => v.entry === 'src/backend/wechat-data/lib/index.js')).toBe(true)
+    for (const name of ['offthread-worker.js', 'offthread-read-worker.js', 'offthread-compute-worker.js']) {
+      const entry = `src/backend/wechat-data/lib/${name}`
+      expect(missing).toContainEqual(expect.objectContaining({ entry, rule: 'missing-runtime-entry' }))
+      expect(rules.unpackedOwnScriptViolations([`app.asar.unpacked/${entry}`]))
+        .toContainEqual(expect.objectContaining({ rule: 'unpacked-script' }))
+    }
   })
 
   it('自有 JS 不得落到不受完整性保护的 app.asar.unpacked', () => {

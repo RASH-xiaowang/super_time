@@ -6,20 +6,19 @@
  */
 
 import { TypertRemoteService, Remote } from '@deepseek-ai/dsh-typert-protocol'
-import type { AccountsSnapshot, SelfProfile, AnnualReport, AnnualSnapshot, AskHistoryClearResult, AskHistoryDeleteResult, AskHistoryQuery, AskHistorySnapshot, AskOptimizeResult, AskResult, AutoDbKeyResult, AutoImageKeyResult, AvatarResult, BackupMutationResult, BackupPreviewSnapshot, BackupSnapshot, CalendarSnapshot, CallsSnapshot, ChatHistoryResolveResult, ConfigSnapshot, ContactsSnapshot, DailySummaryResult, DbStatusSnapshot, DecryptAllResult, DecryptImagesResult, DecryptStatus, DeleteFavoriteResult, DraftClearResult, DraftsClearResult, EditMutationResult, EditedListSnapshot, EmoticonsSnapshot, ExportResult, ExportStatus, ExportHistoryDeleteResult, ExportHistoryQuery, ExportHistorySnapshot, ExportHistoryPruneOptions, FavoritesSnapshot, FilesSnapshot, GenerateKeysResult, GraphSnapshot, GroupInfoSnapshot, ImageDataUrlResult, ArticleCoversResult, KeysInfoResult, MemberSearchSnapshot, MessagesSnapshot, MomentsSnapshot, OverviewInsights, OverviewSnapshot, PaymentStatus, PrivacySnapshot, RecordsSnapshot, RevokedSnapshot, SearchBuildResult, SearchIndexStatus, SearchSnapshot, SessionsSnapshot, SimpleResult, StorageSnapshot, SummaryRecord, SummaryRecordSnapshot, SummaryTask, SummaryTaskMutationResult, SummaryTaskRunResult, SummaryTaskSnapshot, VerifyImageKeyResult, VerifyKeyResult, VideoInfoResult, VoiceDataUrlResult, VoiceInfoResult, VoiceTranscriptResult, VoiceTranscribeOneResult, VoiceTranscribeResult, WechatAccount, WechatConfigFull, WechatConfigPatch, WhisperDownloadProgress, WhisperDownloadResult, WhisperStatus, WhisperTranscribing, AssetInsightsSnapshot, BackupRestoreResult, Contact360Snapshot, DbHealthSnapshot, GroupInsightsSnapshot, HandoffRemindsSnapshot, LedgerSnapshot, MediaAssetsSnapshot, MomentsInsightsSnapshot, MomentsMonthlyRow, MomentsMonthlySnapshot, OfficialAssetsSnapshot, OperationCategory, OperationLogClearResult, OperationLogQuery, OperationLogSnapshot, OperationStatus, PeriodSummaryResult, PrivacyAuditClearResult, PrivacyAuditRow, PrivacyStateSnapshot, RegionMapSnapshot, TaskMutationResult, TasksSnapshot, UnifiedSearchSnapshot, KnowledgeSnapshot, NotesSnapshot, NoteMutationResult, KbDeleteAction, KbListSnapshot, KbMeta, KbMutationResult } from './types.ts'
+import type { AccountsSnapshot, SelfProfile, AnnualReport, AnnualSnapshot, AskHistoryClearResult, AskHistoryDeleteResult, AskHistoryQuery, AskHistorySnapshot, AskOptimizeResult, AskResult, AutoDbKeyResult, AutoImageKeyResult, AvatarResult, BackupMutationResult, BackupPreviewSnapshot, BackupSnapshot, CalendarSnapshot, CallsSnapshot, ChatHistoryResolveResult, ConfigSnapshot, ContactsSnapshot, DailySummaryResult, DbStatusSnapshot, DecryptAllResult, DecryptImagesResult, DecryptStatus, DeleteFavoriteResult, DraftClearResult, DraftsClearResult, EditMutationResult, EditedListSnapshot, EmoticonsSnapshot, ExportResult, ExportStatus, ExportHistoryDeleteResult, ExportHistoryQuery, ExportHistorySnapshot, ExportHistoryPruneOptions, FavoritesSnapshot, FilesSnapshot, GenerateKeysResult, GraphSnapshot, GroupInfoSnapshot, ImageDataUrlResult, ArticleCoversResult, KeysInfoResult, MemberSearchSnapshot, MessagesSnapshot, MomentsSnapshot, OverviewInsights, OverviewSnapshot, PaymentStatus, PrivacySnapshot, RecordsSnapshot, RevokedSnapshot, SearchBuildResult, SearchIndexStatus, SearchSnapshot, SessionsSnapshot, SimpleResult, StorageSnapshot, SummaryRecord, SummaryRecordSnapshot, SummaryTask, SummaryTaskMutationResult, SummaryTaskRunResult, SummaryTaskSnapshot, VerifyImageKeyResult, VerifyKeyResult, VideoInfoResult, VoiceDataUrlResult, VoiceInfoResult, VoiceTranscriptResult, VoiceTranscribeOneResult, VoiceTranscribeResult, WechatConfigFull, WechatConfigPatch, WhisperDownloadProgress, WhisperDownloadResult, WhisperStatus, WhisperTranscribing, AssetInsightsSnapshot, BackupRestoreResult, Contact360Snapshot, DbHealthSnapshot, GroupInsightsSnapshot, HandoffRemindsSnapshot, LedgerSnapshot, MediaAssetsSnapshot, MomentsInsightsSnapshot, MomentsMonthlyRow, MomentsMonthlySnapshot, OfficialAssetsSnapshot, OperationCategory, OperationLogClearResult, OperationLogQuery, OperationLogSnapshot, OperationStatus, PeriodSummaryResult, PrivacyAuditClearResult, PrivacyAuditRow, PrivacyStateSnapshot, RegionMapSnapshot, TaskMutationResult, TasksSnapshot, UnifiedSearchSnapshot, KnowledgeSnapshot, NotesSnapshot, NoteMutationResult, KbDeleteAction, KbListSnapshot, KbMeta, KbMutationResult } from './types.ts'
 import { querySessionsCancellable } from './query/sessions.ts'
-import { queryGroupInfo } from './query/group-info.ts'
 import { queryPaymentStatus } from './query/payments.ts'
-import { queryContacts } from './query/contacts.ts'
-import { queryRegionMap } from './query/region-map.ts'
 import { createChatCollectTask, listChatCollectTasks } from './query/chat-collect.ts'
 import type { ChatCollectTaskResult, ChatCollectTaskSnapshot } from './types.ts'
-import { queryMessageByServerId, queryMessages, queryNewMessages } from './query/messages.ts'
-import { queryMoments, queryMomentsAuthors } from './query/moments.ts'
-import { querySelfProfile } from './query/self-profile.ts'
-import { deleteFavoriteItems, queryFavorites } from './query/favorites.ts'
-import { queryOverview } from './query/overview.ts'
+import { queryMessageByServerId } from './query/messages.ts'
+import { deleteFavoriteItems } from './query/favorites.ts'
 import { queryRecords, queryRevoked } from './query/records.ts'
+import { queryMoments, queryMomentsAuthors } from './query/moments.ts'
+import { searchMembers } from './query/members.ts'
+import { bumpDataGeneration } from './query/meta.ts'
+import { queryRegionMap } from './query/region-map.ts'
+import { queryOverview } from './query/overview.ts'
 import { queryStorageStats } from './query/storage.ts'
 import { queryAnnual } from './query/annual.ts'
 import { join } from 'node:path'
@@ -27,16 +26,16 @@ import { openNativePath } from '@deepseek-ai/dsh-native-command'
 import { openDenialReason } from './query/path-policy.ts'
 import { queryCalls } from './query/calls.ts'
 import { queryGraph } from './query/graph.ts'
-import { getDailyCounts } from './query/calendar.ts'
 import { buildSearchIndex, ensureSearchIndex, getSearchIndexStatus, knownEntityNames, searchIndexMessages, searchIndexMessagesCancellable } from './query/search.ts'
-import { searchMembers } from './query/members.ts'
 import { resolveArticleCoverDataUrl, resolveArticleCoversDataUrls } from './query/article-cover.ts'
 import type { LocalCoverProbe } from './query/article-cover.ts'
 import { findSnsMediaDataUrlByIndex, hasSnsMediaIndexEntries } from './query/sns-image.ts'
 import { resolveImageKeyPair } from './query/image-key.ts'
 import { createHash } from 'node:crypto'
 import { queryOverviewInsights } from './query/overview-insights.ts'
-import { detectWechatAccounts, generateKeysFile, getConfig, getKeysInfo, saveConfig, verifyDatabaseKey, weixinInstallPath, weixinVersion } from './query/config.ts'
+import { generateKeysFile, getConfig, getKeysInfo, saveConfig } from './query/config.ts'
+import { runRead } from './offthread.ts'
+import { runScan } from './keys/offthread-scan.ts'
 import { WHISPER_DEFAULT_MODEL, WHISPER_DOWNLOAD_FILES, installWhisperEngine, migrateWhisperEngineDir, migrateWhisperModels, resolveWhisperModelsDir, whisperDownloadModel, whisperEnginePath, whisperHasCuda, whisperModelsStatus } from './query/whisper.ts'
 import { cachedTranscript, transcribeOneVoiceAsync, transcribeVoiceBatch } from './query/voice-transcribe.ts'
 import { svrIdByChatLocal } from './query/voice.ts'
@@ -46,12 +45,9 @@ import { adaptWeights, attributeFeatures, feedbackStats, listFeedback, loadAdapt
 import type { FeedbackRecord, IntentKind, RerankWeights } from './query/retrieval/types.ts'
 import { queryLedger } from './query/ledger.ts'
 import type { WordCloudOptions, WordCloudResult } from './query/wordcloud.ts'
-import { queryContact360 } from './query/contact360.ts'
 import { queryPortraitVolumesCached } from './query/portrait-volume.ts'
 import type { PortraitVolume } from './types.ts'
-import { queryGroupInsights } from './query/group-insights.ts'
 import { queryAssetInsights } from './query/asset-insights.ts'
-import { queryMediaAssets } from './query/media-assets.ts'
 import { queryMomentsInsights } from './query/moments-insights.ts'
 import { queryMomentsMonthly } from './query/moments-monthly.ts'
 import { queryOfficialAssets } from './query/official-assets.ts'
@@ -59,7 +55,7 @@ import { searchUnifiedCancellable } from './query/unified-search.ts'
 import { queryAnnualReport } from './query/annual-report.ts'
 import type { AnnualReview } from './query/annual-review.ts'
 import { queryAnnualReview } from './query/annual-review-cache.ts'
-import { editChatMessage as editMsg, listEditedMessages as listEdits, resetEditedMessage as resetEdit } from './query/edit.ts'
+import { editChatMessage as editMsg } from './query/edit.ts'
 import { clearAllSessionDrafts as clearAllDrafts, clearSessionDraft as clearDraft } from './query/drafts.ts'
 import { deleteSummaryRecord as delRec, deleteSummaryTask as delTask, listSummaryRecords as listRecs, listSummaryTasks as listTasks, saveSummaryRecord as saveRec, saveSummaryTask as saveTask, toggleSummaryTask as toggleTask, updateSummaryTaskRunState } from './query/summary-tasks.ts'
 import { rawWechatBase } from './gateway-support.ts'
@@ -98,8 +94,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns ContactsSnapshot: contacts list (items + total) + per-category stats.
    */
   @Remote('getContacts')
-  getContacts(options?: { limit?: number; offset?: number; category?: string; categories?: string[] }): ContactsSnapshot {
-    return queryContacts(this._dirs.decrypted, options)
+  async getContacts(options?: { limit?: number; offset?: number; category?: string; categories?: string[] }): Promise<ContactsSnapshot> {
+    return runRead('getContacts', { decrypted: this._dirs.decrypted, options })
   }
 
   /**
@@ -121,7 +117,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns RegionMapSnapshot.
    */
   @Remote('getRegionMap')
-  getRegionMap(): RegionMapSnapshot {
+  async getRegionMap(): Promise<RegionMapSnapshot> {
+    // Bypasses the shared RPC queue; keep this short query out of the chat lane.
     return queryRegionMap(this._dirs.decrypted)
   }
 
@@ -131,8 +128,9 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns RecordsSnapshot: record items (items + total).
    */
   @Remote('getRecords')
-  getRecords(options: { kind: string; limit?: number; offset?: number; q?: string; from?: number; to?: number; direction?: 'asc' | 'desc'; sort?: 'time' | 'amount' }): RecordsSnapshot {
-    return queryRecords(this._dirs.decrypted, options.kind, options.limit, options.offset, options.q, { ...options, selfUsername: this.selfUsername() })
+  async getRecords(options: { kind: string; limit?: number; offset?: number; q?: string; from?: number; to?: number; direction?: 'asc' | 'desc'; sort?: 'time' | 'amount' }): Promise<RecordsSnapshot> {
+    // This query is limited to the general records DB; the revoke archive writer is separate.
+    return runRead('getRecords', { decrypted: this._dirs.decrypted, options, self: this.selfUsername() })
   }
 
   /**
@@ -145,7 +143,8 @@ export abstract class GatewayRead extends GatewayCore {
    *   把关：`wechat-data/tests/members-search-columns.spec.ts`。
    */
   @Remote('searchMembers')
-  searchMembers(options: { q: string; limit?: number; roomUsername?: string }): MemberSearchSnapshot {
+  async searchMembers(options: { q: string; limit?: number; roomUsername?: string }): Promise<MemberSearchSnapshot> {
+    // May refresh the contact FTS index; keep the writer on the gateway thread.
     return searchMembers(this._dirs.decrypted, options.q, options)
   }
 
@@ -155,7 +154,7 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns RevokedSnapshot: revoked message items.
    */
   @Remote('getRevoked')
-  getRevoked(options?: { limit?: number; offset?: number; q?: string }): RevokedSnapshot {
+  async getRevoked(options?: { limit?: number; offset?: number; q?: string }): Promise<RevokedSnapshot> {
     return queryRevoked(this._dirs.decrypted, options?.limit, options?.offset, options?.q)
   }
 
@@ -192,8 +191,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns MomentsSnapshot: moments items (items + total).
    */
   @Remote('getMoments')
-  getMoments(options?: { offset?: number; limit?: number; author?: string }): MomentsSnapshot {
-    // Pass selfUsername so queryMoments can mark is_self (drives the "我" tag + 范围 filter).
+  async getMoments(options?: { offset?: number; limit?: number; author?: string }): Promise<MomentsSnapshot> {
+    // Keep archive refresh and its readers with the gateway's sync callback.
     return queryMoments(this._dirs.decrypted, options?.offset, options?.limit, options?.author, this.selfUsername())
   }
 
@@ -212,8 +211,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns SelfProfile.
    */
   @Remote('getSelfProfile')
-  getSelfProfile(): SelfProfile {
-    return querySelfProfile(this._dirs.decrypted)
+  async getSelfProfile(): Promise<SelfProfile> {
+    return runRead('getSelfProfile', { decrypted: this._dirs.decrypted })
   }
 
   /**
@@ -221,7 +220,7 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns Array of { name, enterpriseName?, count } for every moments author.
    */
   @Remote('getMomentsAuthors')
-  getMomentsAuthors(): Array<{ username: string; name: string; enterpriseName?: string; count: number }> {
+  async getMomentsAuthors(): Promise<Array<{ username: string; name: string; enterpriseName?: string; count: number }>> {
     return queryMomentsAuthors(this._dirs.decrypted)
   }
 
@@ -231,14 +230,14 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns FavoritesSnapshot: favorite items (items + total).
    */
   @Remote('getFavorites')
-  getFavorites(options?: { limit?: number; offset?: number; q?: string }): FavoritesSnapshot {
-    return queryFavorites(
-      this._dirs.decrypted,
-      options?.limit,
-      options?.offset,
-      options?.q,
-      rawWechatBase(this._dirs.decrypted) || undefined,
-    )
+  async getFavorites(options?: { limit?: number; offset?: number; q?: string }): Promise<FavoritesSnapshot> {
+    return runRead('getFavorites', {
+      decrypted: this._dirs.decrypted,
+      limit: options?.limit,
+      offset: options?.offset,
+      q: options?.q,
+      base: rawWechatBase(this._dirs.decrypted) || undefined,
+    })
   }
 
   /**
@@ -247,18 +246,23 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns MessagesSnapshot: message items for the talker.
    */
   @Remote('getMessages')
-  getMessages(options: {
+  async getMessages(options: {
     /** 会话微信 ID —— 正名见 `WechatSession.username`。 */
     talker: string
     limit?: number
     cursor?: number
     cursorLocalId?: number
     beforeLocalId?: number
-  }): MessagesSnapshot {
-    return queryMessages(
-      this._dirs.decrypted, options.talker, options.limit, options.cursor,
-      this.selfUsername(), options.cursorLocalId, options.beforeLocalId,
-    )
+  }): Promise<MessagesSnapshot> {
+    return runRead('getMessages', {
+      decrypted: this._dirs.decrypted,
+      talker: options.talker,
+      limit: options.limit,
+      cursor: options.cursor,
+      self: this.selfUsername(),
+      cursorLocalId: options.cursorLocalId,
+      beforeLocalId: options.beforeLocalId,
+    })
   }
 
   /**
@@ -270,21 +274,21 @@ export abstract class GatewayRead extends GatewayCore {
    *   `cursor` / `cursorLocalId` pair.
    */
   @Remote('getNewMessages')
-  getNewMessages(options: {
+  async getNewMessages(options: {
     /** 会话微信 ID —— 正名见 `WechatSession.username`。 */
     talker: string
     after: number
     afterLocalId?: number
     limit?: number
-  }): MessagesSnapshot {
-    return queryNewMessages(
-      this._dirs.decrypted,
-      options.talker,
-      options.after,
-      options.limit,
-      this.selfUsername(),
-      options.afterLocalId,
-    )
+  }): Promise<MessagesSnapshot> {
+    return runRead('getNewMessages', {
+      decrypted: this._dirs.decrypted,
+      talker: options.talker,
+      after: options.after,
+      limit: options.limit,
+      self: this.selfUsername(),
+      afterLocalId: options.afterLocalId,
+    })
   }
 
   /**
@@ -338,8 +342,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns GroupInfoSnapshot: the group (null when unknown).
    */
   @Remote('getGroupInfo')
-  getGroupInfo(options: { username: string }): GroupInfoSnapshot {
-    return queryGroupInfo(this._dirs.decrypted, options.username, this.selfUsername())
+  async getGroupInfo(options: { username: string }): Promise<GroupInfoSnapshot> {
+    return runRead('getGroupInfo', { decrypted: this._dirs.decrypted, username: options.username, self: this.selfUsername() })
   }
 
   /**
@@ -373,8 +377,13 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns CalendarSnapshot: per-day message counts.
    */
   @Remote('getDailyCounts')
-  getDailyCounts(options: { username: string; year: number; month: number }): CalendarSnapshot {
-    return getDailyCounts(this._dirs.decrypted, options.username, options.year, options.month)
+  async getDailyCounts(options: { username: string; year: number; month: number }): Promise<CalendarSnapshot> {
+    return runRead('getDailyCounts', {
+      decrypted: this._dirs.decrypted,
+      username: options.username,
+      year: options.year,
+      month: options.month,
+    })
   }
 
   /**
@@ -394,8 +403,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns EditedListSnapshot: edited message records (items + total).
    */
   @Remote('listEditedMessages')
-  listEditedMessages(options?: { sessionId?: string }): EditedListSnapshot {
-    return listEdits(this._dirs.decrypted, options?.sessionId)
+  async listEditedMessages(options?: { sessionId?: string }): Promise<EditedListSnapshot> {
+    return runRead('listEditedMessages', { decrypted: this._dirs.decrypted, sessionId: options?.sessionId })
   }
 
   /**
@@ -407,6 +416,7 @@ export abstract class GatewayRead extends GatewayCore {
   editChatMessage(options: { username: string; localId: number; content: string; mode?: 'text' | 'source' }): EditMutationResult {
     const mode = options.mode === 'source' ? 'source' : 'text'
     const r = editMsg(this._dirs.decrypted, options.username, options.localId, options.content, mode)
+    bumpDataGeneration() // A worker may still hold a pre-edit view, even after a partial failure.
     this.op('edit', 'edit_chat_message', r.ok ? 'ok' : 'fail', options.username, r.error ?? `localId=${options.localId} · ${mode}`)
     return r
   }
@@ -476,15 +486,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns AccountsSnapshot: detected accounts (accounts + total).
    */
   @Remote('detectWechatAccounts')
-  detectWechatAccounts(): AccountsSnapshot {
-    const accounts: WechatAccount[] = detectWechatAccounts()
-    const snapshot: AccountsSnapshot = { accounts, total: accounts.length }
-    const installDir = weixinInstallPath()
-    if (installDir) {
-      snapshot.install_dir = installDir
-      const version = weixinVersion(installDir)
-      if (version) snapshot.version = version
-    }
+  async detectWechatAccounts(): Promise<AccountsSnapshot> {
+    const snapshot = await runScan<AccountsSnapshot>('detectWechatAccounts')
     this.op('keys', 'detect_accounts', 'ok', '', `发现 ${snapshot.total} 个账号`)
     return snapshot
   }
@@ -495,8 +498,8 @@ export abstract class GatewayRead extends GatewayCore {
    * @returns VerifyKeyResult: valid flag plus optional AES/HMAC checks.
    */
   @Remote('verifyDatabaseKey')
-  verifyDatabaseKey(options: { dbPath: string; encKeyHex: string }): VerifyKeyResult {
-    const r = verifyDatabaseKey(options.dbPath, options.encKeyHex)
+  async verifyDatabaseKey(options: { dbPath: string; encKeyHex: string }): Promise<VerifyKeyResult> {
+    const r = await runScan<VerifyKeyResult>('verifyDatabaseKey', options)
     this.op('keys', 'verify_db_key', r.valid ? 'ok' : 'fail', options.dbPath, r.error ?? (r.valid ? '有效' : '无效'))
     return r
   }
@@ -586,6 +589,7 @@ export abstract class GatewayRead extends GatewayCore {
   @Remote('deleteFavoriteItems')
   deleteFavoriteItems(options: { ids: number[] }): DeleteFavoriteResult {
     const r = deleteFavoriteItems(this._dirs.decrypted, options.ids)
+    if (r.deleted > 0) bumpDataGeneration()
     this.op('delete', 'delete_favorite_items', r.ok ? 'ok' : 'fail', '', r.error ?? `删除 ${r.deleted} 项`)
     return r
   }
@@ -663,8 +667,8 @@ export abstract class GatewayRead extends GatewayCore {
   }
 
   @Remote('getContact360')
-  getContact360(options: { username: string }): Contact360Snapshot {
-    return queryContact360(this._dirs.decrypted, options.username)
+  async getContact360(options: { username: string }): Promise<Contact360Snapshot> {
+    return runRead('getContact360', { decrypted: this._dirs.decrypted, username: options.username })
   }
 
   /**
@@ -684,8 +688,8 @@ export abstract class GatewayRead extends GatewayCore {
   }
 
   @Remote('getGroupInsights')
-  getGroupInsights(options: { username: string }): GroupInsightsSnapshot {
-    return queryGroupInsights(this._dirs.decrypted, options.username)
+  async getGroupInsights(options: { username: string }): Promise<GroupInsightsSnapshot> {
+    return runRead('getGroupInsights', { decrypted: this._dirs.decrypted, username: options.username })
   }
 
   @Remote('getLedger')
@@ -694,8 +698,8 @@ export abstract class GatewayRead extends GatewayCore {
   }
 
   @Remote('getMediaAssets')
-  getMediaAssets(): MediaAssetsSnapshot {
-    return queryMediaAssets(this._dirs.decrypted)
+  async getMediaAssets(): Promise<MediaAssetsSnapshot> {
+    return runRead('getMediaAssets', { decrypted: this._dirs.decrypted })
   }
 
   @Remote('getWordCloud')

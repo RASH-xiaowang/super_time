@@ -98,16 +98,29 @@ function ifTests(file: string, src: string): string[] {
   return tests
 }
 
-/** 取「测试表达式 → 语句体源码文本」的全部 `if`（用于断言某个分支里到底渲染了什么）。 */
-function ifBranches(file: string, src: string): Array<{ test: string; body: string }> {
-  const sf = parse(file, src)
-  const out: Array<{ test: string; body: string }> = []
-  const visit = (node: ts.Node): void => {
-    if (ts.isIfStatement(node)) out.push({ test: node.expression.getText(sf), body: node.thenStatement.getText(sf) })
-    node.forEachChild(visit)
+/** 从 WechatApp 最后的渲染分支取两棵实际 JSX 树，而不是在全文找闸门标签。 */
+function mainPanelRoutes(src: string): { bypass?: string; protected?: string; desktopChildren: string[] } {
+  const sf = parse(entryPath, src)
+  const app = sf.statements.find((node): node is ts.FunctionDeclaration => ts.isFunctionDeclaration(node) && node.name?.text === 'WechatApp')
+  const last = app?.body?.statements.at(-1)
+  const expression = last && ts.isReturnStatement(last) ? last.expression : undefined
+  const tag = (node: ts.Node): string | undefined => {
+    if (ts.isParenthesizedExpression(node)) return tag(node.expression)
+    if (ts.isJsxElement(node)) return node.openingElement.tagName.getText(sf)
+    if (ts.isJsxSelfClosingElement(node)) return node.tagName.getText(sf)
   }
-  visit(sf)
-  return out
+  const desktopChildren: string[] = []
+  if (!expression || !ts.isConditionalExpression(expression) || expression.condition.getText(sf) !== 'gatesBypassed') return { desktopChildren }
+  const desktop = ts.isParenthesizedExpression(expression.whenFalse) ? expression.whenFalse.expression : expression.whenFalse
+  if (ts.isJsxElement(desktop)) {
+    const visit = (node: ts.Node): void => {
+      const name = tag(node)
+      if (name) desktopChildren.push(name)
+      ts.forEachChild(node, visit)
+    }
+    for (const child of desktop.children) visit(child)
+  }
+  return { bypass: tag(expression.whenTrue), protected: tag(desktop), desktopChildren }
 }
 
 describe('N2：豁免判定的纯函数（打包态一律不豁免）', () => {
@@ -217,12 +230,16 @@ describe('N2：接线守卫（主进程 / preload / 渲染层 / 验收脚本）'
 
     // 授权闸门的第二层在 LicenseGate 自己身上：它未授权就渲染解锁页。豁免若只跳过
     // 启动引导，界面会停在解锁页 —— 这条钉住「豁免时直接渲染主面板、不经 LicenseGate」。
-    const branches = ifBranches(entryPath, entrySrc)
-    const bypass = branches.filter((b) => b.test.trim() === 'gatesBypassed' && b.body.includes('WechatDataPanel'))
-    expect(bypass.length, '豁免分支没有直接渲染 WechatDataPanel（会被 LicenseGate 的解锁页拦住）').toBe(1)
-    expect(bypass[0]!.body, '豁免分支里不得再套 LicenseGate').not.toContain('LicenseGate')
-    // 反面：正常路径仍必须由 LicenseGate 把关（别把闸门整个拆了）
-    expect(entrySrc).toContain('<LicenseGate>')
+    expect(mainPanelRoutes(entrySrc)).toEqual({
+      bypass: 'WechatDataPanel',
+      protected: 'LicenseGate',
+      desktopChildren: ['DesktopAccountFlow', 'WechatDataPanel'],
+    })
+  })
+
+  it('反例：存在 LicenseGate 仍不等于受它保护', () => {
+    const bad = 'function WechatApp() { return gatesBypassed ? <WechatDataPanel /> : (<><LicenseGate /><DesktopAccountFlow><WechatDataPanel /></DesktopAccountFlow></>) }'
+    expect(mainPanelRoutes(bad).protected).not.toBe('LicenseGate')
   })
 
   it('调试横幅只认调试豁免：手机浏览器态不该挂一条「🛠 调试模式」', () => {

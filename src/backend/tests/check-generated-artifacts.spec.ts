@@ -41,12 +41,15 @@ function write(rel: string, content = 'x') {
 }
 
 describe('check-generated-artifacts', () => {
-  it('后端 bundle 比对清单覆盖四个手工分包入口', () => {
+  it('后端 bundle 比对清单覆盖独立入口及三份线程产物', () => {
     expect(script.BACKEND_PATHS).toEqual([
       'index.js',
       'net/fetch-retry.js',
       'net/rpa-media.js',
       'net/message-webhook.js',
+      'offthread-worker.js',
+      'offthread-read-worker.js',
+      'offthread-compute-worker.js',
     ])
   })
 

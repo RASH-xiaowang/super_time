@@ -48,6 +48,15 @@ describe('callPriorityFor', () => {
     expect(callPriorityFor('askWechat')).toBe(HEAVY_PRIORITY)
   })
 
+  it('后台统计保留一个聊天准入名额，但不延长 RPC 超时', () => {
+    for (const method of ['getWordCloud', 'getMediaAssets', 'getContact360', 'getGroupInsights']) {
+      expect(callPriorityFor(method)).toBe(HEAVY_PRIORITY)
+      expect(LONG_CALL_METHODS.has(method)).toBe(false)
+    }
+    expect(callPriorityFor('getMessages')).toBe(INTERACTIVE_PRIORITY)
+    expect(callPriorityFor('getNewMessages')).toBe(INTERACTIVE_PRIORITY)
+  })
+
   it('语音播放是交互档，但保留长 RPC 超时窗口', () => {
     expect(callPriorityFor('getVoiceDataUrl')).toBe(INTERACTIVE_PRIORITY)
     expect(LONG_CALL_METHODS.has('getVoiceDataUrl')).toBe(true)

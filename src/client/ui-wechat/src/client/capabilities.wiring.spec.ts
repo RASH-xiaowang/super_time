@@ -218,29 +218,37 @@ describe('环境判据只有一处（capabilities.wiring）', (): void => {
     expect(fb).toMatch(/isBrowser: true/)
   })
 
-  /**
-   * ③b 「设置里每一节都被想到」。
-   *
-   * 手机端那一屏只渲染 `boundary` 一节，其余每一节都必须落到 `DESKTOP_ONLY` 表里某一条；
-   * 新增一节而忘了登记 ⇒ 手机上它会照常渲染，然后每个接口都吃 `METHOD_NOT_ALLOWED_REMOTE`。
-   * 配置向导那五节共用表里一条 `setup`，这条映射写死在下面（新增步骤也要在这里加一行）。
-   */
   it('③b 设置面板的每一节要么手机上能用，要么登记为「仅桌面端」', (): void => {
-    // 节的锚点散在三个文件里（步骤卡在 settings-steps、远程访问卡在自己文件里），所以一起收。
-    const owners = ['panels/Settings.tsx', 'panels/settings-steps.tsx', 'panels/settings-remote-access.tsx']
-    const text = owners.map((f) => readFileSync(join(CLIENT_ROOT, 'ui-wechat/src/client/pages/wechat-data', f), 'utf8')).join('\n')
-    const anchors = [...new Set([...text.matchAll(/data-settings-section="([a-z]+)"/g)].map((m) => m[1] ?? '').filter(Boolean))]
-    expect(anchors.length).toBeGreaterThanOrEqual(12)
-    const WIZARD = ['detect', 'dbkey', 'imgkey', 'img', 'voice']
+    const dir = join(CLIENT_ROOT, 'ui-wechat/src/client/pages/wechat-data/panels')
+    const parse = (file: string): ts.SourceFile => ts.createSourceFile(file, readFileSync(join(dir, file), 'utf8'), ts.ScriptTarget.Latest, true)
+    function visit(node: ts.Node, cb: (n: ts.Node) => void): void {
+      cb(node)
+      node.forEachChild((n) => { visit(n, cb) })
+    }
+    function sections(node: ts.Node): string[] {
+      const out: string[] = []
+      visit(node, (n) => {
+        if (ts.isJsxAttribute(n) && n.name.getText() === 'data-settings-section' && n.initializer && ts.isStringLiteral(n.initializer)) out.push(n.initializer.text)
+      })
+      return out
+    }
+    const settings = parse('Settings.tsx')
+    const mounted = new Set<string>()
+    visit(settings, (n) => {
+      if (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) mounted.add(n.tagName.getText())
+    })
+    // 只数仍挂在设置里的步骤；原账号/密钥卡定义还在文件里，但已经移出设置入口。
+    const steps = parse('settings-steps.tsx').statements.filter((n) => ts.isFunctionDeclaration(n) && !!n.name && mounted.has(n.name.text))
+    const anchors = new Set([...sections(settings), ...steps.flatMap(sections), ...sections(parse('settings-remote-access.tsx'))])
+    expect(anchors.size).toBeGreaterThanOrEqual(12)
+    const browser = new Set(sections(parse('settings-browser.tsx')))
     const keys = desktopOnlyKeys()
-    const unrolled = new Set(keys)
-    for (const w of WIZARD) if (keys.includes('setup')) unrolled.add(w)
-    // settings-browser 那一版**主动渲染**的节（不靠降级卡）。
-    const browser = readFileSync(join(CLIENT_ROOT, 'ui-wechat/src/client/pages/wechat-data/panels/settings-browser.tsx'), 'utf8')
-    const shown = new Set([...browser.matchAll(/data-settings-section="([a-z]+)"/g)].map((m) => m[1] ?? '').filter(Boolean))
-    expect(anchors.filter((a) => !unrolled.has(a) && !shown.has(a))).toEqual([])
-    // 反向：表里不许有设置面板已经不存在的节（那是一条说瞎话的降级卡）。
-    expect(keys.filter((k) => k !== 'setup' && !anchors.includes(k))).toEqual([])
+    // 手机端共用「配置向导」降级卡：一个入口负责账号/密钥，另两节负责图片与语音。
+    const setupSections = ['account', 'img', 'voice']
+    expect(setupSections.filter((key) => !anchors.has(key))).toEqual([])
+    const downgrade = new Set(keys.flatMap((key) => key === 'setup' ? setupSections : [key]))
+    expect([...anchors].filter((key) => !downgrade.has(key) && !browser.has(key))).toEqual([])
+    expect([...downgrade].filter((key) => !anchors.has(key))).toEqual([])
   })
 
   /**

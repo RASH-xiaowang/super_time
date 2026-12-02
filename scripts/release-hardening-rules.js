@@ -28,6 +28,9 @@ const REQUIRED_PACKAGED_ENTRIES = [
   'preload.js',
   'src/client/ui-dist/index.html',
   'src/backend/wechat-data/lib/index.js',
+  'src/backend/wechat-data/lib/offthread-worker.js',
+  'src/backend/wechat-data/lib/offthread-read-worker.js',
+  'src/backend/wechat-data/lib/offthread-compute-worker.js',
 ];
 const SOURCE_MAP_RE = /\/\/[#@]\s*sourceMappingURL\s*=\s*\S+/;
 const DEBUGGER_RE = /(?:^|[;{}\s])debugger\s*;/;

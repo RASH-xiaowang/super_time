@@ -42,7 +42,7 @@ function initialPosition(id: string): GridPos {
 }
 
 /** 初值：历史坐标优先（用户上次调好的形状），缺哪条就用哪条的确定性初值补齐。 */
-export function initialPositions(nodes: readonly GNode[], saved?: Map<string, GridPos>): Map<string, GridPos> {
+export function initialPositions(nodes: readonly GNode[], saved?: ReadonlyMap<string, GridPos>): Map<string, GridPos> {
   const out = new Map<string, GridPos>()
   for (const node of nodes) {
     const hit = saved?.get(node.id)

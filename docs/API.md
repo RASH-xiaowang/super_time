@@ -751,7 +751,7 @@ deleteTaskTriggers(options: { ids: number[] }): TaskBatchMutationResult
 ### `detectWechatAccounts`
 
 ```ts
-detectWechatAccounts(): AccountsSnapshot
+async detectWechatAccounts(): Promise<AccountsSnapshot>
 ```
 
 Detect installed WeChat 4.x accounts.
@@ -1146,7 +1146,7 @@ getChatAiReplyTrace(options: { recordId: number }): ChatAiReplyTraceReadResult
 ### `getContact360`
 
 ```ts
-getContact360(options: { username: string }): Contact360Snapshot
+async getContact360(options: { username: string }): Promise<Contact360Snapshot>
 ```
 
 _（源码中未附说明 —— 请直接阅读 `src/backend/wechat-data/src/gateway-read.ts` 中该方法）_
@@ -1154,7 +1154,7 @@ _（源码中未附说明 —— 请直接阅读 `src/backend/wechat-data/src/ga
 ### `getContacts`
 
 ```ts
-getContacts(options?: { limit?: number; offset?: number; category?: string; categories?: string[] }): ContactsSnapshot
+async getContacts(options?: { limit?: number; offset?: number; category?: string; categories?: string[] }): Promise<ContactsSnapshot>
 ```
 
 Contact book. category filter (friend/group/official/service/enterprise/member/system/deleted). The filter is applied **before** pagination so a category tab shows its own complete list and an accurate `total`.
@@ -1165,7 +1165,7 @@ Contact book. category filter (friend/group/official/service/enterprise/member/s
 ### `getDailyCounts`
 
 ```ts
-getDailyCounts(options: { username: string; year: number; month: number }): CalendarSnapshot
+async getDailyCounts(options: { username: string; year: number; month: number }): Promise<CalendarSnapshot>
 ```
 
 Per-day message counts for one month (chat calendar heatmap).
@@ -1280,7 +1280,7 @@ getFavoriteMediaDataUrl(options: { md5?: string thumbMd5?: string fullMd5?: stri
 ### `getFavorites`
 
 ```ts
-getFavorites(options?: { limit?: number; offset?: number; q?: string }): FavoritesSnapshot
+async getFavorites(options?: { limit?: number; offset?: number; q?: string }): Promise<FavoritesSnapshot>
 ```
 
 Favorites list.
@@ -1334,7 +1334,7 @@ Relationship graph.
 ### `getGroupInfo`
 
 ```ts
-getGroupInfo(options: { username: string }): GroupInfoSnapshot
+async getGroupInfo(options: { username: string }): Promise<GroupInfoSnapshot>
 ```
 
 Group chat info (群聊信息): name/remark, announcement, own alias, member grid and local settings mirror.
@@ -1345,7 +1345,7 @@ Group chat info (群聊信息): name/remark, announcement, own alias, member gri
 ### `getGroupInsights`
 
 ```ts
-getGroupInsights(options: { username: string }): GroupInsightsSnapshot
+async getGroupInsights(options: { username: string }): Promise<GroupInsightsSnapshot>
 ```
 
 _（源码中未附说明 —— 请直接阅读 `src/backend/wechat-data/src/gateway-read.ts` 中该方法）_
@@ -1501,7 +1501,7 @@ async getMapGeoJson(options: { urls?: string[] }): Promise<MapGeoJsonResult>
 ### `getMediaAssets`
 
 ```ts
-getMediaAssets(): MediaAssetsSnapshot
+async getMediaAssets(): Promise<MediaAssetsSnapshot>
 ```
 
 _（源码中未附说明 —— 请直接阅读 `src/backend/wechat-data/src/gateway-read.ts` 中该方法）_
@@ -1528,7 +1528,7 @@ _（源码中未附说明 —— 请直接阅读 `src/backend/wechat-data/src/ga
 ### `getMessages`
 
 ```ts
-getMessages(options: { talker: string limit?: number cursor?: number cursorLocalId?: number beforeLocalId?: number }): MessagesSnapshot
+async getMessages(options: { talker: string limit?: number cursor?: number cursorLocalId?: number beforeLocalId?: number }): Promise<MessagesSnapshot>
 ```
 
 Messages of one talker.
@@ -1539,7 +1539,7 @@ Messages of one talker.
 ### `getMoments`
 
 ```ts
-getMoments(options?: { offset?: number; limit?: number; author?: string }): MomentsSnapshot
+async getMoments(options?: { offset?: number; limit?: number; author?: string }): Promise<MomentsSnapshot>
 ```
 
 Moments page.
@@ -1550,7 +1550,7 @@ Moments page.
 ### `getMomentsAuthors`
 
 ```ts
-getMomentsAuthors(): Array<{ username: string; name: string; enterpriseName?: string; count: number }>
+async getMomentsAuthors(): Promise<Array<{ username: string; name: string; enterpriseName?: string; count: number }>>
 ```
 
 Full-history author activity counts (ranked desc).
@@ -1576,7 +1576,7 @@ _（源码中未附说明 —— 请直接阅读 `src/backend/wechat-data/src/ga
 ### `getNewMessages`
 
 ```ts
-getNewMessages(options: { talker: string after: number afterLocalId?: number limit?: number }): MessagesSnapshot
+async getNewMessages(options: { talker: string after: number afterLocalId?: number limit?: number }): Promise<MessagesSnapshot>
 ```
 
 Incremental messages newer than a `(sort_seq, local_id)` watermark (real-time polling). and page limit. `afterLocalId` is optional for backward compatibility. `cursor` / `cursorLocalId` pair.
@@ -1691,7 +1691,7 @@ _（源码中未附说明 —— 请直接阅读 `src/backend/wechat-data/src/ga
 ### `getRecords`
 
 ```ts
-getRecords(options: { kind: string; limit?: number; offset?: number; q?: string; from?: number; to?: number; direction?: 'asc' | 'desc'; sort?: 'time' | 'amount' }): RecordsSnapshot
+async getRecords(options: { kind: string; limit?: number; offset?: number; q?: string; from?: number; to?: number; direction?: 'asc' | 'desc'; sort?: 'time' | 'amount' }): Promise<RecordsSnapshot>
 ```
 
 Records (revokes/transfers/redpackets/finder/miniprograms/friendverifications).
@@ -1702,7 +1702,7 @@ Records (revokes/transfers/redpackets/finder/miniprograms/friendverifications).
 ### `getRegionMap`
 
 ```ts
-getRegionMap(): RegionMapSnapshot
+async getRegionMap(): Promise<RegionMapSnapshot>
 ```
 
 Friend-region map (世界板块地图): world → country → province → city → friends.
@@ -1733,7 +1733,7 @@ RAG 检索层状态：配置 + 向量库 + 反馈统计 + 当前调参权重 + �
 ### `getRevoked`
 
 ```ts
-getRevoked(options?: { limit?: number; offset?: number; q?: string }): RevokedSnapshot
+async getRevoked(options?: { limit?: number; offset?: number; q?: string }): Promise<RevokedSnapshot>
 ```
 
 Revoked messages.
@@ -1754,7 +1754,7 @@ Search index status.
 ### `getSelfProfile`
 
 ```ts
-getSelfProfile(): SelfProfile
+async getSelfProfile(): Promise<SelfProfile>
 ```
 
 当前账号的展示信息（备注 > 昵称 > 微信号），供侧栏品牌位显示用户网名。 只读 contact.db 自己那一行；未解密/取不到时 name 为空串（调用方回退品牌名）。
@@ -1979,7 +1979,7 @@ listChatCollectTasks(): ChatCollectTaskSnapshot
 ### `listEditedMessages`
 
 ```ts
-listEditedMessages(options?: { sessionId?: string }): EditedListSnapshot
+async listEditedMessages(options?: { sessionId?: string }): Promise<EditedListSnapshot>
 ```
 
 List edited messages (optionally for one session).
@@ -2439,7 +2439,7 @@ async searchKb(options: { kbId: number; query?: string; topK?: number }): Promis
 ### `searchMembers`
 
 ```ts
-searchMembers(options: { q: string; limit?: number; roomUsername?: string }): MemberSearchSnapshot
+async searchMembers(options: { q: string; limit?: number; roomUsername?: string }): Promise<MemberSearchSnapshot>
 ```
 
 Contact / group-member search. 保留理由：界面暂无入口（全局搜索走 searchUnified），保留给宿主/后续的群成员选择器。 第 96 轮补上了群内路径漏掉的 `quan_pin`/`alias`（此前「按备注全拼在群里搜人」永远搜不到）； 第 97 轮才发现 FTS 那条路径同样漏着（`contact_fts` 只有 `name` 可检索），且它才是默认路径。 把关：`wechat-data/tests/members-search-columns.spec.ts`。
@@ -2652,7 +2652,7 @@ async upgradeDecodedImages(): Promise<ImageUpgradeResult>
 ### `verifyDatabaseKey`
 
 ```ts
-verifyDatabaseKey(options: { dbPath: string; encKeyHex: string }): VerifyKeyResult
+async verifyDatabaseKey(options: { dbPath: string; encKeyHex: string }): Promise<VerifyKeyResult>
 ```
 
 Verify a database key (SQLCipher PBKDF2 + AES + HMAC).

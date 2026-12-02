@@ -12,14 +12,17 @@
  * 这是「WAL 写入 → 推送」链路里唯一依赖操作系统的半环，mock 掉就等于没测。
  * @vitest-environment node
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as snapshotReconcile from '../src/query/snapshot-reconcile.ts'
+import * as snapshotSidecars from '../src/query/snapshot-sidecars.ts'
+import { SYNC_FALLBACK_FAST_MS, SYNC_INTERVAL_MS } from '../src/query/sync-pacing.ts'
+import { SYNC_TRAILING_DELAY_MS } from '../src/query/sync-trigger.ts'
+import * as syncWatchModule from '../src/query/sync-watch.ts'
 import { startSyncWatch, WATCH_DEBOUNCE_MS, WATCH_MIN_GAP_MS, type SyncWatcherLike } from '../src/query/sync-watch.ts'
+import { startRealtimeSync } from '../src/query/sync.ts'
 
 interface FakeWatcher extends SyncWatcherLike {
   dir: string
@@ -196,24 +199,89 @@ describe('WAL 监听的半环集成（真 fs.watch，NTFS）', () => {
   })
 })
 
-describe('sync.ts 的接线（源码锚点）', () => {
-  const SRC = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/query/sync.ts'), 'utf8')
-
-  it('哨兵：sync.ts 真的读到了（读空 ⇒ 下面的断言全恒真）', () => {
-    expect(SRC.length).toBeGreaterThan(500)
+describe('实时同步循环的接线', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubEnv('SUPERTIME_SYNC_OFF', '0')
+    vi.stubEnv('SUPERTIME_SYNC_WATCH', '1')
+    // 这里只量调度；启动清扫与对账由各自的磁盘用例覆盖。空 raw 目录没有库要解。
+    vi.spyOn(snapshotSidecars, 'cleanStaleSnapshotLeftovers').mockResolvedValue(undefined)
+    vi.spyOn(snapshotReconcile, 'reconcileSnapshotWal').mockResolvedValue({ checked: 0, checkpointed: 0, quarantined: 0 })
   })
 
-  it('同步循环接上监听器：触发经合并器拍 tick、每拍重挂到当前 raw 根、disposer 停止监听', () => {
-    expect(SRC, '必须把监听触发接到 tick 上（否则监听只是摆设）').toContain('startSyncWatch({')
-    expect(SRC, 'tick 运行期间的 WAL 触发不许丢：必须走合并器').toContain('createSyncTrigger({ run: tick })')
-    expect(SRC, '合并器得真被监听器调用（否则白合并）').toContain('onTrigger: () => { triggerSync.trigger() }')
-    expect(SRC, '每拍必须 refresh 到当前 raw 根（目录变了/报错后靠它重挂）').toContain('syncWatch.refresh(raw)')
-    expect(SRC, 'disposer 必须停掉监听（否则卸载后监听还活着）').toContain('syncWatch.stop()')
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
   })
 
-  it('轮询兜底必须保留，且监听没挂上时用更短间隔（宁可慢，不可错）', () => {
-    expect(SRC, '兜底轮询不许删').toContain('SYNC_INTERVAL_MS')
-    expect(SRC, '监听不可用时轮询是唯一新鲜度来源，必须能切到快档').toContain('SYNC_FALLBACK_FAST_MS')
-    expect(SRC, '快/慢档必须由「监听是否真的挂上」决定').toContain('syncWatch.attached()')
+  it('同步循环接上监听器：在途事件只补一拍，拍当前 raw 根，stop 后不再拍', async () => {
+    const root = tempDir('loop')
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    mkdirSync(first)
+    mkdirSync(second)
+    let raw = first
+    const rawProvider = vi.fn(() => raw)
+    const fw = makeFakeWatch()
+    const realStart = startSyncWatch
+    vi.spyOn(syncWatchModule, 'startSyncWatch').mockImplementation((opts) => realStart({
+      ...opts,
+      onAttached(dir) {
+        if (dir !== first) return
+        // 注入两次已经过防抖的到达：首拍仍在执行，不能重入，也不能把事件丢掉。
+        opts.onTrigger()
+        opts.onTrigger()
+      },
+    }, { watchDir: fw.watchDir }))
+    const stop = startRealtimeSync(rawProvider, () => join(root, 'decrypted'))
+    handles.push({ stop })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fw.watchers.map((w) => w.dir)).toEqual([first])
+    expect(rawProvider, '首拍未结束时不许并发跑').toHaveBeenCalledTimes(1)
+
+    raw = second
+    await vi.advanceTimersByTimeAsync(SYNC_TRAILING_DELAY_MS)
+    expect(rawProvider, '在途事件必须合并补一拍，不等兜底轮询').toHaveBeenCalledTimes(2)
+    expect(fw.watchers.map((w) => w.dir)).toEqual([first, second])
+    expect(fw.watchers[0]?.closed).toBe(true)
+
+    fw.watchers[1]!.fire('change', 'MSG0.db-wal')
+    await vi.advanceTimersByTimeAsync(WATCH_DEBOUNCE_MS)
+    expect(rawProvider, '重挂后的 WAL 事件也必须拍 tick').toHaveBeenCalledTimes(3)
+    fw.watchers[1]!.fire('change', 'MSG0.db-wal')
+    stop()
+    expect(fw.watchers[1]?.closed).toBe(true)
+    await vi.advanceTimersByTimeAsync(SYNC_INTERVAL_MS + SYNC_FALLBACK_FAST_MS)
+    expect(rawProvider, 'stop 必须关掉监听和兜底轮询').toHaveBeenCalledTimes(3)
+  })
+
+  it('监听挂不上时先快轮询，重挂成功后回慢档', async () => {
+    const root = tempDir('fallback')
+    const raw = join(root, 'raw')
+    mkdirSync(raw)
+    const rawProvider = vi.fn(() => raw)
+    const fw = makeFakeWatch()
+    const realStart = startSyncWatch
+    let canWatch = false
+    vi.spyOn(syncWatchModule, 'startSyncWatch').mockImplementation((opts) => realStart(opts, {
+      watchDir: (dir, onChange) => canWatch ? fw.watchDir(dir, onChange) : null,
+    }))
+    const stop = startRealtimeSync(rawProvider, () => join(root, 'decrypted'))
+    handles.push({ stop })
+    await vi.advanceTimersByTimeAsync(SYNC_FALLBACK_FAST_MS - 1)
+    expect(rawProvider).toHaveBeenCalledTimes(1)
+    expect(fw.watchers).toHaveLength(0)
+    canWatch = true
+    await vi.advanceTimersByTimeAsync(1)
+    expect(rawProvider, '没挂上时必须在快档轮询并重试监听').toHaveBeenCalledTimes(2)
+    expect(fw.watchers.map((w) => w.dir)).toEqual([raw])
+
+    // 重挂前已经排好的快拍允许跑一次；随后不再走快档，但仍须有慢档兜底。
+    await vi.advanceTimersByTimeAsync(SYNC_FALLBACK_FAST_MS)
+    const settledTicks = rawProvider.mock.calls.length
+    await vi.advanceTimersByTimeAsync(SYNC_FALLBACK_FAST_MS)
+    expect(rawProvider).toHaveBeenCalledTimes(settledTicks)
+    await vi.advanceTimersByTimeAsync(SYNC_INTERVAL_MS - SYNC_FALLBACK_FAST_MS)
+    expect(rawProvider, '有监听也不能删兜底').toHaveBeenCalledTimes(settledTicks + 1)
   })
 })

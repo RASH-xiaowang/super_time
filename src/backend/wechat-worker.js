@@ -74,29 +74,22 @@ async function runSnsKeystreamProbeIfRequested() {
 void runSnsKeystreamProbeIfRequested();
 
 /**
- * 打包态原生依赖探针：验证 koffi 与 onnxruntime-node 能从最终布局加载。
+ * 打包态原生依赖探针：验证仍随包分发的 koffi 可实际调用系统 API。
  * 同 SNS 探针一样只在构建期标记的测试包 + 主进程显式门控下运行。
  */
 async function runNativeRuntimeProbeIfRequested() {
   if (process.env.SUPERTIME_TEST_HOOKS !== '1'
     || process.env.SUPERTIME_NATIVE_PROBE !== '1') return;
-  const result = { ok: false };
+  const result = { ok: false, koffi: false };
   try {
     const koffi = (await import('koffi')).default;
     const kernel32 = koffi.load('kernel32.dll');
-    result.koffi = typeof kernel32.func === 'function';
+    const getCurrentProcessId = kernel32.func('__stdcall', 'GetCurrentProcessId', 'uint32', []);
+    result.koffi = getCurrentProcessId() === process.pid;
   } catch (e) {
-    result.koffi = false;
     result.koffiError = String(e && e.message ? e.message : e);
   }
-  try {
-    const ort = await import('onnxruntime-node');
-    result.onnxruntime = typeof ort.InferenceSession?.create === 'function';
-  } catch (e) {
-    result.onnxruntime = false;
-    result.onnxruntimeError = String(e && e.message ? e.message : e);
-  }
-  result.ok = result.koffi === true && result.onnxruntime === true;
+  result.ok = result.koffi;
   const sink = result.ok ? console.log : console.error;
   sink('[native-runtime-probe] ' + JSON.stringify(result));
 }

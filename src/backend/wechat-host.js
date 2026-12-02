@@ -771,6 +771,10 @@ async function createWechatBackend(options = {}) {
         // sqlite 连接数：external 内存异常时先排查「是不是打开着太多连接」。
         const sq = mod.sqliteConnectionStats?.();
         if (sq && typeof sq.open === 'number') parts.push(`sqlite=${sq.open}/${sq.peak ?? sq.open}`);
+        for (const [name, lane] of Object.entries(mod.offthreadWorkerStats?.() ?? {})) {
+          // Counts only, no account, paths, job arguments, or message data.
+          parts.push(`threads.${name}=${lane.active}/${lane.threads}+${lane.queued};ok=${lane.completed};err=${lane.failed};inline=${lane.fallback}`);
+        }
         return parts.join(',');
       } catch {
         return '';

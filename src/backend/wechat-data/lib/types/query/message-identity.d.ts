@@ -9,6 +9,7 @@
  * All scanners should resolve through this module instead of rebuilding the
  * reverse map from only the contact/session tables.
  */
+export { isInternalWechatId, readableIdentityLabel, replaceWechatIds } from './identity-label.ts';
 /** Whether a value is a raw table hash or a complete `Msg_<hash>` table name. */
 export declare function isMessageTableHash(value: string): boolean;
 /** `username` -> `Msg_<md5(username)>` suffix. */
@@ -110,24 +111,6 @@ export declare function fallbackChatDisplayName(username: string): string;
  * @returns the mapped name, or a readable fallback that never exposes raw IDs.
  */
 export declare function displayNameForUsername(username: string, names?: ReadonlyMap<string, string>, preferred?: string): string;
-/** Whether a value is an internal WeChat identifier rather than a display label. */
-export declare function isInternalWechatId(value: string): boolean;
-/**
- * Return a user-facing name only when it is safe to show to the model/user.
- *
- * Contact maps can contain generated fallbacks such as `群聊 123`; those are
- * useful inside the app, but must not be mistaken for a real customer name in
- * an AI answer.
- */
-export declare function readableIdentityLabel(value: string, raw?: string): string;
-/**
- * Replace internal IDs embedded in message text with human-readable labels.
- *
- * Group message bodies and quoted XML occasionally retain `wxid_*` or
- * `...@chatroom` tokens. Resolving them at the tool boundary prevents the
- * synthesis model from copying implementation details into the final answer.
- */
-export declare function replaceWechatIds(text: string, labelOf: (id: string) => string | undefined, fallbackOf: (id: string) => string): string;
 /** Session titles are the best readable fallback for groups absent from contact DBs. */
 export declare function sessionDisplayNames(decryptedDir: string): ReadonlyMap<string, string>;
 /**

@@ -22,7 +22,8 @@
  *
  * @module panels/GraphRail
  */
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import type { GraphContactRanking } from './graph-contact-ranking.ts'
 import type { BuiltGraph, GEdge, GNode, GraphSettings } from './graph-model.ts'
 import { withEnterprise } from './enterprise-identity.ts'
 import { communityColor, formatGraphForceMultiplier, GRAPH_FORCE_CONTROLS } from './graph-model.ts'
@@ -92,7 +93,7 @@ interface Connection {
   other: GNode | null | undefined
 }
 
-export interface GraphRailProps {
+export interface GraphRailProps extends GraphContactRanking {
   /** 当前图（节点/连线/圈子计数）。 */
   graph: BuiltGraph
   /** 是否知识图谱模式（决定若干文案与分段）。 */
@@ -120,9 +121,6 @@ export interface GraphRailProps {
   communities: readonly Community[]
   /** 当前聚焦的圈子（null = 未聚焦）。 */
   focusCommunity: number | null
-  /** 最亲近 / 最关联 Top 榜。 */
-  topFriends: readonly GNode[]
-  topSuggestions: { inactive: { id: string, label: string, reason: string }[], important: { id: string, label: string, reason: string }[] }
   /** 知识图谱的 Top 笔记。 */
   topNotes: ReadonlyArray<{ id: number, title: string, excerpt?: string, sourceKind?: string, backLinks: number, outLinks: number }>
   /** 知识图谱摘要（null = 不可用）。 */
@@ -200,7 +198,15 @@ export function GraphRail(p: GraphRailProps): React.JSX.Element {
     return groupNames?.[id] ?? id
   }
 
-  const [view, setView] = useState<'params' | 'detail'>('params')
+  const selectedId = selected?.id
+  const defaultView: 'params' | 'detail' = selected ? 'detail' : 'params'
+  const [tab, setTab] = useState({ selectedId, detailRequest, view: defaultView })
+  // 只在换选节点或明确请求详情时重置页签；头像、快照等刷新不干扰手动切换。
+  if (tab.selectedId !== selectedId || tab.detailRequest !== detailRequest) {
+    setTab({ selectedId, detailRequest, view: defaultView })
+  }
+  const { view } = tab
+  const setView = (next: typeof view): void => { setTab({ ...tab, view: next }) }
   const [suggestionMode, setSuggestionMode] = useState<'inactive' | 'important'>('inactive')
 
   return (

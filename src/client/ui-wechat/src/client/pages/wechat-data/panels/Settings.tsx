@@ -26,7 +26,7 @@ import { LicenseSection, UpdateSection } from './settings-sections.tsx'
 import { SettingsBrowserPanel } from './settings-browser.tsx'
 import { SettingsRemoteAccess } from './settings-remote-access.tsx'
 import { CachedSettingsConfig, cacheableConfig, Notice, runWhenIdle, SETTINGS_CONFIG_CACHE_KEY, SETTINGS_SCAN_TTL_MS, SETTINGS_SECRET_FIELDS, StepState, STEP_ICONS, STEPS } from './settings-common.tsx'
-import { SettingsDbKeySection, SettingsDetectSection, SettingsImgDecodeSection, SettingsImgKeySection, SettingsVoiceSection } from './settings-steps.tsx'
+import { SettingsImgDecodeSection, SettingsVoiceSection } from './settings-steps.tsx'
 import { useSettingsState } from './settings-state.tsx'
 import { ExportProgressStatus } from './ExportProgressStatus.tsx'
 import type { ExportTaskState } from './export-task.ts'
@@ -253,17 +253,15 @@ export function SettingsPanel(p: SettingsPanelProps = {}): React.JSX.Element {
 
 function SettingsDesktopPanel({ inDialog = false, initialSection, onNavigateOut, onOpenChat }: SettingsPanelProps = {}): React.JSX.Element {
   const {
-    accounts, ackSecretMigration, activeKey, autoGetDb, autoGetImg, batchTranscribe,
-    cfg, cfgLoading, clear, current,
-    dbDir, dbDirMsg, dbFiles, dbGetting, dbKey, dbOpMsg,
-    dbProgress, decryptAll, decryptImgs, decrypting, detect, detectInfo,
-    closeDiagPreview, copyDiagLogPath, detectMsg, detecting, diagExportState, diagExporting, diagInfo, diagPreview, exportDiagLog, goToSection, imgAes,
-    imgConcurrency, imgDecryptDetail, imgDecrypting, imgDetailOpen, imgDetailTitle, imgGetting, imgOpMsg,
-    cancelWhisperDownload, imgProgress, imgUpgradeProgress, imgUpgradeResult, imgUpgrading, imgXor, innerNavigate, installEngine, keyOk, keysInfo,
-    nativeTranscribe, navGroups, origBusy, origLimit, origPlan, origProgress, origResult, paneRef, pathConfigPath, pickDbDir,
+    ackSecretMigration, activeKey, batchTranscribe,
+    cfg, cfgLoading, clear,
+    closeDiagPreview, copyDiagLogPath, diagExportState, diagExporting, diagInfo, diagPreview, exportDiagLog, goToSection,
+    imgConcurrency, imgDecryptDetail, imgDecrypting, imgDetailOpen, imgDetailTitle,
+    cancelWhisperDownload, imgProgress, imgUpgradeProgress, imgUpgradeResult, imgUpgrading, innerNavigate, installEngine,
+    nativeTranscribe, navGroups, origBusy, origLimit, origPlan, origProgress, origResult, paneRef, pathConfigPath, decryptImgs,
     pickWhisperDir, previewDiagLog, refreshWhisper, revealDiagLog, save, saveMsg, saving,
-    scanOriginals, secretMigration, setDbDir, setDbKey, setImgAes, setImgConcurrency, setImgDetailOpen, setOrigLimit, setImgXor,
-    setWhisperDevice, setWhisperModel, setWhisperModelsDir, setWhisperThreads, skipTranscribe, setWhisperDirMsg, fetchOriginals, upgradeImgs, useAccount, userScrolled, verifyDb, verifyImg, voiceOpMsg,
+    scanOriginals, secretMigration, setImgConcurrency, setImgDetailOpen, setOrigLimit,
+    setWhisperDevice, setWhisperModel, setWhisperModelsDir, setWhisperThreads, skipTranscribe, setWhisperDirMsg, fetchOriginals, upgradeImgs, userScrolled, voiceOpMsg,
     whisperDevice, whisperDirMsg, whisperDownload, whisperDownloading, whisperModel, whisperModelsDir,
     whisperStatus, whisperStatusLoading, whisperThreads, whisperTranscribing,
     harvestBusy, harvestResult, harvestStatus, originalHarvest, message, wxcdn,
@@ -319,50 +317,32 @@ function SettingsDesktopPanel({ inDialog = false, initialSection, onNavigateOut,
         {/* 微信化（2026-10-19）：右区改回「左选节 + 右单节」——左导航即目录，右区只显示
             当前一节，不再把 15 节首尾相接铺成一条八千像素的连续滚动，也不再重复画
             与左导航一一对应的 5 个分组标题（它们原本只是连续滚动时的路标）。 */}
-        <div hidden={activeKey !== 'detect'}>
-        <SettingsDetectSection
-          accounts={accounts}
-          current={current}
-          dbDir={dbDir}
-          dbDirMsg={dbDirMsg}
-          dbFiles={dbFiles}
-          detect={detect}
-          detectInfo={detectInfo}
-          detectMsg={detectMsg}
-          detecting={detecting}
-          pickDbDir={pickDbDir}
-          setDbDir={setDbDir}
-          useAccount={useAccount}
-        />
-        </div>
-
-        <div hidden={activeKey !== 'dbkey'}>
-        <SettingsDbKeySection
-          autoGetDb={autoGetDb}
-          dbGetting={dbGetting}
-          dbKey={dbKey}
-          dbOpMsg={dbOpMsg}
-          dbProgress={dbProgress}
-          decryptAll={decryptAll}
-          decrypting={decrypting}
-          keyOk={keyOk}
-          keysInfo={keysInfo}
-          setDbKey={setDbKey}
-          verifyDb={verifyDb}
-        />
-        </div>
-
-        <div hidden={activeKey !== 'imgkey'}>
-        <SettingsImgKeySection
-          autoGetImg={autoGetImg}
-          imgAes={imgAes}
-          imgGetting={imgGetting}
-          imgOpMsg={imgOpMsg}
-          imgXor={imgXor}
-          setImgAes={setImgAes}
-          setImgXor={setImgXor}
-          verifyImg={verifyImg}
-        />
+        <div hidden={activeKey !== 'account'}>
+          <section className={css.card} data-settings-section="account">
+            <header className={css.cardHd}>
+              <span className={css.cardIconChip}><IconGlobeOutline14 size={14} /></span>
+              <div className={css.cardTitleBox}>
+                <span className={css.cardTitle}>切换账号</span>
+                <span className={kitCss.textCaptionTrunc}>检测账号、数据库密钥和图片密钥在启动页配置</span>
+              </div>
+            </header>
+            <div className={css.cardBody}>
+              <div className={css.row}>
+                <span className={css.rowNote}>
+                  切换会打开桌面端的账号配置。已配置过的账号会保留在列表中；切换到其它账号时需要重新提供该账号的密钥。
+                </span>
+              </div>
+              <div className={css.row}>
+                <Button size="sm" variant="primary" className={clsx(css.btnFx, css.btnFixed)}
+                  disabled={!runtimeCapabilities().isDesktop} onClick={() => {
+                    window.dispatchEvent(new CustomEvent('super-time:switch-account'))
+                  }}>
+                  切换账号
+                </Button>
+                {!runtimeCapabilities().isDesktop && <span className={css.rowNote}>请返回桌面应用切换账号。</span>}
+              </div>
+            </div>
+          </section>
         </div>
 
         <div hidden={activeKey !== 'img'}>

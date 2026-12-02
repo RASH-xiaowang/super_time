@@ -36,6 +36,8 @@ export type { CacheBudgetUsage } from './query/cache-budget.ts';
  * 每条连接至少持有一份页缓存，`external` 异常时可先看是不是连接数出了问题。
  */
 export { sqliteConnectionStats } from './sqlite-connection.ts';
+/** Local host/test diagnostics; not exposed through the Remote method surface. */
+export { offthreadWorkerStats, closeOffthreadWorkers } from './offthread.ts';
 /**
  * 生成器尚未覆盖的 `@Remote` 参数 schema（宿主加载后与生成表合并）。
  * 只含参数形状；见 `remote-arg-schema-overlay.ts` 的登记条件。

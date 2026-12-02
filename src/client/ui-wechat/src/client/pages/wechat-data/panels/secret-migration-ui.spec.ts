@@ -1,81 +1,123 @@
-// @vitest-environment node
-/**
- * W2-12.3 前端那一半：M1 密钥搬家提示必须**只出现一次**，且必须由后端说了算。
- *
- * ## 钉住的东西
- *
- * ① 只在 `pending === true` 时渲染 —— 不许改成 `secretMigration` 存在就渲染
- *    （那等于「后端老版本没这个字段」也弹一条假提示）。
- * ② 「知道了」写的是 `secret_migration_notice_ack: true`，而且**走正式的保存接口**，
- *    写完要重新 load（不许本地把提示藏起来就算数 —— 那刷新一下又回来，比不提示更烦）。
- * ③ 写失败要说话，且**不要**本地先隐藏。
- * ④ 被搬的字段名要显示出来：用户得知道到底哪些字段会从 config.json 消失。
- * @module secret-migration-ui
- */
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SettingsPanel, type SettingsPanelProps } from './Settings.tsx'
 
-const PANEL = fileURLToPath(new URL('./Settings.tsx', import.meta.url))
-const STATE = fileURLToPath(new URL('./settings-state.tsx', import.meta.url))
-const ui = readFileSync(PANEL, 'utf8')
-const state = readFileSync(STATE, 'utf8')
+const io = vi.hoisted(() => ({ readConfig: vi.fn(), writeConfig: vi.fn(), runtime: vi.fn() }))
+vi.mock('../api.ts', () => ({
+  apiGetWechatConfigFull: io.readConfig,
+  apiSaveWechatConfig: io.writeConfig,
+  apiGetWechatKeysInfo: async () => ({ keyCount: 0, loaded: false }),
+  apiGetWechatPathConfig: async () => '',
+  apiDiagLogInfo: async () => ({ ok: false }),
+  apiGetOriginalHarvestStatus: async () => ({}),
+  readRenderCache: () => null,
+  writeRenderCache: () => undefined,
+  runtimeCapabilities: io.runtime,
+}))
+// Only render Settings, its real state hook, and its browser fallback. No unrelated panel effects.
+vi.mock('../cache.ts', () => ({ rememberDataIdentity: () => undefined }))
+vi.mock('../image-cache.ts', () => ({}))
+vi.mock('./AiModelConfig.tsx', () => ({ AiModelConfig: () => null }))
+vi.mock('./PrivacyTrust.tsx', () => ({ PrivacyTrustPanel: () => '数据边界夹具' }))
+vi.mock('./Privacy.tsx', () => ({ PrivacyPanel: () => null }))
+vi.mock('./Backup.tsx', () => ({ BackupPanel: () => null }))
+vi.mock('./Health.tsx', () => ({ HealthPanel: () => null }))
+vi.mock('./Hook.tsx', () => ({ HookPanel: () => null }))
+vi.mock('./settings-sections.tsx', () => ({ LicenseSection: () => null, UpdateSection: () => null }))
+vi.mock('./settings-remote-access.tsx', () => ({ SettingsRemoteAccess: () => null }))
+vi.mock('./settings-steps.tsx', () => ({ SettingsImgDecodeSection: () => null, SettingsVoiceSection: () => null }))
 
-describe('W2-12.3 提示条', () => {
-  it('只在 `pending === true` 时出现（字段缺失 ≠ 提示）', () => {
-    expect(ui).toMatch(/if \(state\?\.pending !== true\) return null/)
-  })
-
-  it('说的是「搬到 secrets.json」并让用户知道 config.json 里会被删掉', () => {
-    expect(ui).toContain('密钥已改存到 secrets.json')
-    expect(ui).toMatch(/搬到 secrets\.json 并从 config\.json 删除/)
-  })
-
-  it('被搬的字段名要列出来（用户得知道哪些字段会消失）', () => {
-    expect(ui).toContain("state.fields.join('、')")
-  })
-
-  it('手工编辑入口说清楚是 secrets.json（别让人再去翻 config.json）', () => {
-    expect(ui).toMatch(/要手工查看或修改请编辑 secrets\.json/)
-  })
-
-  it('「知道了」接的是 ackSecretMigration（不是本地 setState 藏起来）', () => {
-    expect(ui).toContain('onClick={onAck}')
-    expect(ui, '提示条要真的挂在面板里').toContain('<SecretMigrationNotice state={secretMigration} onAck={ackSecretMigration} />')
-    expect(ui).not.toMatch(/secretMigration\.pending\s*&&\s*setState/)
-  })
+const pending = { pending: true, fields: ['db_enc_key', 'image_aes_key'] }
+const makeConfig = (secretMigration?: typeof pending) => ({
+  db_dir: '', db_enc_key: '', image_aes_key: '', image_xor_key: 136,
+  whisper_device: 'cpu', whisper_model: 'medium', whisper_threads: 0, whisper_models_dir: '',
+  ...(secretMigration === undefined ? {} : { secret_migration: secretMigration }),
 })
 
-describe('W2-12.3 ackSecretMigration', () => {
-  it('取自 cfg 的 secret_migration，缺失时是 null 而不是 pending', () => {
-    expect(state).toContain('secretMigration: cfg?.secret_migration ?? null')
+let container: HTMLDivElement
+let root: Root
+const notice = (): HTMLElement | null => container.querySelector('[role="status"]')
+const ack = (): HTMLButtonElement => [...container.querySelectorAll('button')].find((b) => b.textContent === '知道了')!
+const render = async (initialSection?: string): Promise<void> => {
+  await act(async () => { root.render(createElement<SettingsPanelProps>(SettingsPanel, { inDialog: true, initialSection })) })
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  io.runtime.mockReturnValue({ isBrowser: false, isDesktop: true, desktopEquivalent: false })
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+  // Idle work is unrelated to the notice. Do not run scans or other timers in this fixture.
+  vi.stubGlobal('requestIdleCallback', vi.fn())
+  Object.defineProperties(HTMLElement.prototype, {
+    scrollTo: { value: vi.fn(), configurable: true },
+    scrollBy: { value: vi.fn(), configurable: true },
+  })
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+  Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy')
+  vi.unstubAllGlobals()
+})
+
+describe('设置里的密钥迁移提示', () => {
+  it.each([undefined, { pending: false, fields: pending.fields }])('不显示缺失或已确认的提示 (%j)', async (snapshot) => {
+    io.readConfig.mockResolvedValue(makeConfig(snapshot))
+    await render()
+    expect(ack()).toBeUndefined()
   })
 
-  it('写的是确认位，走正式保存接口', () => {
-    expect(state).toContain('apiSaveWechatConfig({ patch: { secret_migration_notice_ack: true } })')
+  it('显示后台列出的字段；只在确认写入后读取配置，按新的 pending 状态关闭', async () => {
+    io.readConfig.mockResolvedValueOnce(makeConfig(pending)).mockResolvedValueOnce(makeConfig({ ...pending, pending: false }))
+    let resolveWrite!: (r: { ok: boolean }) => void
+    io.writeConfig.mockReturnValue(new Promise((resolve) => { resolveWrite = resolve }))
+    await render('dbkey')
+    expect(container.querySelector('[data-settings-section="account"]')?.closest('[hidden]')).toBeNull()
+    expect(notice()?.textContent).toContain('密钥已改存到 secrets.json')
+    expect(notice()?.textContent).toContain('db_enc_key、image_aes_key')
+    expect(notice()?.textContent).toContain('从 config.json 删除')
+    expect(notice()?.textContent).toContain('要手工查看或修改请编辑 secrets.json')
+    await act(async () => { ack().click() })
+    expect(io.writeConfig).toHaveBeenCalledExactlyOnceWith({ patch: { secret_migration_notice_ack: true } })
+    expect(io.readConfig).toHaveBeenCalledTimes(1)
+    expect(ack()).toBeDefined()
+    await act(async () => { resolveWrite({ ok: true }) })
+    expect(io.readConfig).toHaveBeenCalledTimes(2)
+    expect(ack()).toBeUndefined()
   })
 
-  it('写完重新 load（提示要真消失，不能只改本地状态）', () => {
-    const i = state.indexOf('async function writeSecretMigrationAck(')
-    expect(i).toBeGreaterThan(-1)
-    const body = state.slice(i, i + 900)
-    expect(body).toContain('await load()')
+  it('保存成功后若后台仍报告 pending，继续显示提示', async () => {
+    io.readConfig.mockResolvedValue(makeConfig(pending))
+    io.writeConfig.mockResolvedValue({ ok: true })
+    await render()
+    await act(async () => { ack().click() })
+    expect(io.readConfig).toHaveBeenCalledTimes(2)
+    expect(ack()).toBeDefined()
   })
 
-  it('写失败要说话，且**不**在失败路径上本地隐藏', () => {
-    const i = state.indexOf('async function writeSecretMigrationAck(')
-    const body = state.slice(i, i + 900)
-    expect(body, '失败必须给用户一句话').toMatch(/提示关不掉/)
-    // 失败分支的条件必须是「保存真的失败了」。写成 `if (true)`（或任何与 r.ok 无关的
-    // 条件）就变成「保存请求发出去了，结果不看，本地直接藏提示」——
-    // 刷新一下提示又回来，比不提示更烦。这条判据就是为了钉住这个条件。
-    expect(body, '失败分支必须由 r.ok 驱动，不能是无条件短路').toMatch(/if \(!r\.ok\)[^\n]*return[^\n]*\}/)
+  it('保存失败时不假装关闭，也不发起重新读取', async () => {
+    io.readConfig.mockResolvedValue(makeConfig(pending))
+    io.writeConfig.mockResolvedValue({ ok: false, error: 'fixture write rejected' })
+    await render()
+    await act(async () => { ack().click() })
+    expect(container.textContent).toContain('提示关不掉：fixture write rejected')
+    expect(io.readConfig).toHaveBeenCalledTimes(1)
+    expect(ack()).toBeDefined()
   })
 
-  it('两个值都从 hook 的返回里露出去（漏一个就是界面拿不到）', () => {
-    expect(state).toContain('ackSecretMigration: async () => { await writeSecretMigrationAck(')
-    expect(state).toContain('saving, scanOriginals, closeDiagPreview, copyDiagLogPath, diagPreview, previewDiagLog, secretMigration: cfg?.secret_migration ?? null, setDbDir')
-    expect(ui).toContain('accounts, ackSecretMigration, activeKey')
-    expect(ui).toContain('scanOriginals, secretMigration, setDbDir')
+  it('普通浏览器只看到降级与数据边界，不读桌面配置', async () => {
+    io.runtime.mockReturnValue({ isBrowser: true, isDesktop: false, desktopEquivalent: false })
+    await render()
+    expect(container.querySelector('[data-settings-scope="browser"]')).not.toBeNull()
+    expect(container.querySelector('[data-desktop-only="list"] [data-settings-section="setup"]')).not.toBeNull()
+    expect(container.textContent).toContain('数据边界夹具')
+    expect(container.querySelector('[data-settings-section="account"]')).toBeNull()
+    expect(io.readConfig).not.toHaveBeenCalled()
+    expect(io.writeConfig).not.toHaveBeenCalled()
   })
 })

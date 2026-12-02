@@ -23,7 +23,7 @@
 import { useEffect, useState } from 'react'
 import type { AskResult } from '@deepseek-ai/dsh-wechat-data/types'
 import { citeTarget, type CiteItem } from './cite-target.ts'
-import { identityLabel, withEnterprise } from './enterprise-identity.ts'
+import { citationDisplayName, identityLabel, withEnterprise } from './enterprise-identity.ts'
 import { readableCiteError, type CiteContextStatus, type ContextMessage } from './use-cite-detail.ts'
 import { IdentityName } from './identity.tsx'
 import css from './ask-cite-detail.module.css'
@@ -99,7 +99,7 @@ export function CiteDetailPanel({
         {kb
           ? <span className={css.citeDetailTitle}>{kb.fileName}</span>
           : (
-              <IdentityName className={css.citeDetailTitle} name={item.name} username={item.username ?? ''} size={22}>
+              <IdentityName className={css.citeDetailTitle} name={citationDisplayName(item)} username={item.username ?? ''} size={22}>
                 {identityLabel(item)}
               </IdentityName>
             )}
@@ -171,7 +171,7 @@ export function CiteDetailPanel({
             {ctx.map(m => (
               <div key={m.key} className={css.citeDetailCtxRow} data-focus={m.focus || undefined}>
                 <IdentityName className={css.citeDetailCtxWho} name={m.sender} username={m.senderUsername ?? ''} size={18}>
-                  {withEnterprise(m.sender, m.enterpriseName)}
+                  {withEnterprise(m.sender, m.enterpriseName)}{m.isSelf && m.sender !== '我' ? '（我）' : ''}
                 </IdentityName>
                 <span className={css.citeDetailCtxTime}>{m.time}</span>
                 <span className={css.citeDetailCtxText}>{m.text}</span>

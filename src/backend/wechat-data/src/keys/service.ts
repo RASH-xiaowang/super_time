@@ -6,23 +6,20 @@
  * recovers the image key from process memory — persisting results into the
  * DSH-owned key store.
  */
-import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { extractXorKeysFromDll } from './dll-key-scan.ts'
-import { recoverDbKeyV4 } from './db-key-v4.ts'
 import { verifyDatabaseKey } from './db-key-verify.ts'
-import { scanImageKeyOnce } from './image-key-memory-scan.ts'
-import { resolveLocalImageKey, scanV2Templates, trustedXorForVerifiedAesKey } from './image-key-resolver.ts'
+import { resolveLocalImageKey } from './image-key-resolver.ts'
 import { getAccountKeysFromStore, upsertAccountKeysInStore } from './key-store.ts'
 import { cleanWxid } from './image-key-resolver.ts'
 import type { DbKeyResult, ImageKeyResult } from './types.ts'
-import { detectWechatAccounts } from '../config/detect.ts'
+import { runScan } from './offthread-scan.ts'
+import type { DetectAccountsJob, ScanImageKeyJob } from './offthread-scan-jobs.ts'
+import { findWechatPid } from './wechat-process.ts'
 import { getConfig, resolveSelfUsername } from '../config/index.ts'
 import { resolveDecryptedDir } from '../dirs.ts'
 
-/** WeChat main executable names. */
-const WECHAT_EXECUTABLE_NAMES = ['weixin.exe', 'wechat.exe']
+export { findWechatPid, scanDllInternalKey } from './wechat-process.ts'
 
 /** `keys.json` 里自动获取结果所在的全局槽（老库与无归属记录用）。 */
 export const DEFAULT_KEY_SLOT = 'default'
@@ -54,71 +51,6 @@ function storedDbKeyOwnedBySelf(
   const self = cleanWxid(resolveSelfUsername(decrypted))
   if (!isWxidLike(self)) return true
   return owner === self
-}
-
-/** Default WeChat install paths to probe for Weixin.dll. */
-function defaultWeixinDllCandidates(): string[] {
-  const out = [
-    'C:/Program Files/Tencent/Weixin/Weixin.dll',
-    'C:/Program Files (x86)/Tencent/Weixin/Weixin.dll',
-  ]
-  const userProfile = process.env.USERPROFILE
-  if (userProfile) out.push(join(userProfile, 'AppData', 'Roaming', 'Tencent', 'Weixin', 'Weixin.dll'))
-  return out
-}
-
-/**
- * Find the running WeChat main-process pid via tasklist.
- * @returns the first matching pid, or null.
- */
-export function findWechatPid(): number | null {
-  try {
-    const out = execFileSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true })
-    for (const line of out.split(/\r?\n/)) {
-      // CSV: "Weixin.exe","1234",...
-      const match = /^"([^"]+)"\s*,\s*"(\d+)"/.exec(line.trim())
-      if (!match) continue
-      const name = (match[1] ?? '').toLowerCase()
-      if (WECHAT_EXECUTABLE_NAMES.includes(name)) return parseInt(match[2] ?? '', 10)
-    }
-    return null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Scan Weixin.dll for the internal DB key used to unmask V4 candidates.
- * @param wechatInstallDir - optional explicit install dir (may be the version
- * folder or its parent; version subdirectories are probed too).
- * @returns the first 32-byte internal key, or null.
- */
-export function scanDllInternalKey(wechatInstallDir?: string): Buffer | null {
-  const candidates: string[] = []
-  if (wechatInstallDir) {
-    candidates.push(join(wechatInstallDir, 'Weixin.dll'))
-    // Install layout `<dir>/<version>/Weixin.dll` (the registry InstallPath
-    // has no version segment).
-    try {
-      for (const entry of readdirSync(wechatInstallDir, { withFileTypes: true })) {
-        if (entry.isDirectory() && /^\d+\.\d+\.\d+/.test(entry.name)) candidates.push(join(wechatInstallDir, entry.name, 'Weixin.dll'))
-      }
-    } catch { /* unreadable install dir, keep the base candidate */ }
-  }
-  const base = process.env.DSH_WECHAT_BASE_DIR
-  if (base) candidates.push(join(base, 'Weixin.dll'))
-  candidates.push(...defaultWeixinDllCandidates())
-  for (const p of candidates) {
-    if (!existsSync(p)) continue
-    try {
-      const hits = extractXorKeysFromDll(p)
-      const first = hits[0]
-      if (first?.keyHex) return Buffer.from(first.keyHex, 'hex')
-    } catch {
-      // try the next candidate path
-    }
-  }
-  return null
 }
 
 /** Pick a V4 probe DB from the decrypted root (first candidate found). */
@@ -230,11 +162,10 @@ export async function fetchDbKey(opts: { dbPath?: string; wechatInstallDir?: str
     return { ok: true, key: saved.key, source: saved.source }
   }
 
-  const pid = findWechatPid()
-  if (pid === null) return { ok: false, error: '未检测到运行中的微信进程（Weixin.exe/WeChat.exe）' }
-
-  const internal = scanDllInternalKey(opts.wechatInstallDir)
-  const result = await recoverDbKeyV4(pid, probe, internal)
+  const result = await runScan<DbKeyResult>('recoverDbKey', {
+    dbFilePath: probe,
+    wechatInstallDir: opts.wechatInstallDir ?? '',
+  })
   if (result.ok && result.key) {
     const slot = dbKeySlotFor(decrypted)
     upsertAccountKeysInStore(slot, {
@@ -325,7 +256,7 @@ export async function fetchImageKey(opts: { accountDir?: string; pid?: number } 
   // 4.x: 优先 kvcomm 缓存派生（无需注入/内存扫描，也无需 V2 模板）。
   const kvDir = kvcommCacheDir()
   if (existsSync(kvDir)) {
-    const localWxids = detectWechatAccounts().map(a => a.wxid)
+    const localWxids = (await runScan<DetectAccountsJob>('detectWechatAccounts')).accounts.map(a => a.wxid)
     const resolution = resolveLocalImageKey({ kvcommDir: kvDir, accountDir, account: basename(accountDir), localNativeWxids: localWxids })
     if (resolution !== null) {
       const result: ImageKeyResult = {
@@ -352,25 +283,19 @@ export async function fetchImageKey(opts: { accountDir?: string; pid?: number } 
   }
 
   // Fallback: V2-verified process memory scan (requires _t.dat templates).
-  const templateScan = scanV2Templates(accountDir)
-  if (templateScan.templates.length === 0) {
-    return { ok: false, error: '未找到 V2 图片模板（_t.dat），无法验证图片密钥' }
-  }
-  const match = await scanImageKeyOnce(pid, templateScan)
-  if (match === null) return { ok: false, error: '进程内存中未找到通过 V2 验证的图片 AES 密钥' }
-
-  const xorKey = trustedXorForVerifiedAesKey(match.aesKey, templateScan) ?? 0
+  const scanned = await runScan<ScanImageKeyJob | { ok: false; error: string }>('scanImageKey', { pid, accountDir })
+  if (!scanned.ok) return scanned
   const result: ImageKeyResult = {
     ok: true,
-    aesKey: match.aesKey,
-    xorKey,
+    aesKey: scanned.aesKey,
+    xorKey: scanned.xorKey,
     verified: true,
-    templatePath: match.templatePath,
+    templatePath: scanned.templatePath,
   }
   // W2-2.2：内存扫描只知道目录名，够不够当槽名由 imageKeySlotFor 判（别名目录不算）。
   upsertAccountKeysInStore(imageKeySlotFor(undefined, basename(accountDir)), {
-    image_aes_key: match.aesKey,
-    image_xor_key: String(xorKey),
+    image_aes_key: scanned.aesKey,
+    image_xor_key: String(scanned.xorKey),
     image_key_verified: true,
     image_key_source: 'memory_v2',
     // 内存扫描出来的密钥不是「由 wxid 派生」的，但它同样属于这个账号目录 —— 记下来源目录名，

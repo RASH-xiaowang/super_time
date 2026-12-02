@@ -16,13 +16,16 @@
  *   ③ 确实产出了渲染截图（说明窗口与前端资源加载正常）；
  *   ④ 安装目录不含、运行后也不会生成 config.json / llm.json；⑤ 状态落在临时 userData。
  *
- * 用法：node scripts/packaged-smoke.js      （先跑 npm run dist 或 pack）
+ * 用法：node scripts/packaged-smoke.js [--package-dir <本地测试包目录>] [--content-only]
+ * 先运行 npm run pack。完整启动只接受构建时标记为测试包的产物，不改变授权或隐私闸门。
  */
 
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
+const { preparePackagedSmoke } = require('./packaged-smoke-env.js');
+const { readAsarEntry } = require('./check-release-artifacts.js');
 const {
   MAX_ASAR_BYTES, asarSizeViolations, srcEntryViolations, collectDiskEntries,
   productionDepClosure, depClosureViolations, countRemoteMethods,
@@ -30,8 +33,21 @@ const {
 } = require('./package-content-rules.js');
 
 const root = path.resolve(__dirname, '..');
-const exe = path.join(root, 'dist', 'win-unpacked', 'Super Time.exe');
-const resourcesDir = path.join(root, 'dist', 'win-unpacked', 'resources');
+const args = process.argv.slice(2);
+let packageDir = path.join(root, 'dist', 'win-unpacked');
+let contentOnly = false;
+for (let i = 0; i < args.length; i += 1) {
+  if (args[i] === '--content-only') {
+    contentOnly = true;
+  } else if (args[i] === '--package-dir' && args[i + 1] && !args[i + 1].startsWith('--')) {
+    packageDir = path.resolve(args[++i]);
+  } else {
+    console.error('用法：node scripts/packaged-smoke.js [--package-dir <目录>] [--content-only]');
+    process.exit(2);
+  }
+}
+const exe = path.join(packageDir, 'Super Time.exe');
+const resourcesDir = path.join(packageDir, 'resources');
 /**
  * 期望的 Remote 方法数：**从源码数**，而不是写死一个数字。
  *
@@ -52,12 +68,7 @@ const EXPECTED_METHODS = countRemoteMethods(
  * 一分钟级；只想确认「包内容有没有被污染」时不该被 Electron 挡在门外（也不需要先打包）。
  * 默认行为不变 —— CI 与 `npm run package:smoke` 仍跑完整流程。
  */
-const contentOnly = process.argv.includes('--content-only');
-
-const shot = path.join(os.tmpdir(), `supertime-packaged-${Date.now()}.png`);
-/** 一次性 userData：既不污染真实目录，也正好模拟「全新安装」。 */
-const userData = path.join(os.tmpdir(), `supertime-userdata-${Date.now()}`);
-const unpackedWechat = path.join(root, 'dist', 'win-unpacked', 'resources', 'app.asar.unpacked', 'wechat');
+const unpackedWechat = path.join(resourcesDir, 'app.asar.unpacked', 'wechat');
 
 /**
  * 只在本机存在的那两个运行时状态文件的**文件名**。
@@ -257,93 +268,82 @@ try {
   check(false, 'asar 内容校验可执行（@electron/asar 可用且能解析 app.asar）',
     String((e && e.message) || e).slice(0, 120));
 }
-// 清掉早先运行留下的残留，让本次测的是「全新安装后应用会不会往安装目录写」。
-// 这一条不能省：文件本来就在的话，启动后的断言等于没测。
-for (const stale of ['config.json', 'llm.json']) {
-  try { fs.rmSync(path.join(unpackedWechat, stale), { force: true }); } catch { /* ignore */ }
-}
 if (contentOnly) {
   console.log('\n（--content-only：只跑了包内容断言，未启动应用；asar 不存在时那几条会被记为失败）');
   process.exit(finish());
 }
 
+if (failed !== 0) process.exit(finish());
 if (!fs.existsSync(exe)) {
-  console.error('❌ 找不到打包产物：' + exe + '\n   请先运行 npm run dist（或 npm run pack）');
+  console.error('❌ 找不到打包产物：' + exe + '\n   请先运行 npm run pack');
+  process.exit(2);
+}
+try {
+  const metadata = JSON.parse(readAsarEntry(path.join(resourcesDir, 'app.asar'), 'package.json').toString('utf8'));
+  if (metadata.supertimeTestHooks !== true) throw new Error('需要 npm run pack 生成的本地测试包');
+} catch (e) {
+  console.error('❌ 未启动应用：' + e.message);
   process.exit(2);
 }
 
-// ── 启动打包产物（截图后自动退出）──
-const r = spawnSync(exe, [], {
-  cwd: path.dirname(exe),
-  encoding: 'utf8',
-  timeout: 180_000,
-  env: {
-    ...process.env,
-    SUPERTIME_SCREENSHOT: shot,
-    SUPERTIME_USER_DATA_DIR: userData,
-    // 这是**真实安装版**，默认会在启动 30s 后去 GitHub Releases 拉 latest.yml。
-    // 本次断言与更新无关，却会因为 CI 出网失败/变慢而变成一条随机红的用例 ——
-    // 显式关掉，让这条冒烟的失败只可能来自它真正要验的东西。
-    SUPERTIME_DISABLE_UPDATE_CHECK: '1',
-  },
-});
-const out = `${r.stdout || ''}\n${r.stderr || ''}`;
-try { fs.rmSync(shot, { force: true }); } catch { /* ignore */ }
-
-const m = out.match(/Remote 方法数:\s*(\d+)/);
-if (/已有实例在运行/.test(out)) {
-  console.error('\n❌ 已有 Super Time 实例在运行（单实例锁）——请先关闭它再跑打包冒烟');
-  process.exit(2);
-}
-check(Boolean(m), '后端就绪并打印方法数', m ? `方法数=${m[1]}` : '未找到日志');
-if (m) check(Number(m[1]) === EXPECTED_METHODS, `Remote 方法数 == ${EXPECTED_METHODS}（取自网关继承链全量）`,
-  `实际 ${m[1]}（不一致说明 bundle 没重建）`);
-check(!/ENOTDIR/.test(out), '无 ENOTDIR（app.asar 内写文件）');
-check(!/Cannot find module|ERR_MODULE_NOT_FOUND/.test(out), '无模块解析失败（external 依赖已随包）');
-check(/\[screenshot\] saved/.test(out), '渲染窗口加载成功（已产出截图）');
-check(fs.existsSync(shot) === false, '临时截图已清理');
-
-// ── 启动之后：状态落点 ──
-// 关键不变量：安装目录只读、状态只在 userData。
-const stateDir = path.join(userData, 'wechat');
-check(fs.existsSync(path.join(stateDir, WECHAT_CONFIG_JSON)),
-  '运行期配置落在 userData（<userData>/wechat/config.json）', stateDir);
-check(!fs.existsSync(path.join(unpackedWechat, WECHAT_CONFIG_JSON)),
-  '启动后安装目录仍未生成 config.json（安装目录保持只读）');
-check(!fs.existsSync(path.join(unpackedWechat, WECHAT_LLM_JSON)),
-  '启动后安装目录仍未生成 llm.json');
-check(!fs.existsSync(path.join(userData, 'license-trial.json')),
-  '无试用期：不生成 license-trial.json');
-check(out.includes(stateDir), '启动日志里的状态目录指向本次临时 userData');
-
-// N20：主进程必须声明 AppUserModelID，且与 NSIS 快捷方式里的 appId 同源。
-// 断言的是「打包产物里这一行真的执行到了、值也取对了」；任务栏分组行为本身需要真机装包人工验证。
-const expectedAppId = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).build.appId;
-const appIdLine = out.match(/\[app-id\] AppUserModelID=(\S+)/);
-check(Boolean(appIdLine), '主进程已声明 AppUserModelID（N20）',
-  appIdLine ? appIdLine[1] : '未找到 [app-id] 日志行');
-if (appIdLine) {
-  check(appIdLine[1] === expectedAppId,
-    `AppUserModelID == package.json 的 build.appId（${expectedAppId}）`, `实际 ${appIdLine[1]}`);
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'supertime-packaged-'));
+try {
+  const { userData, shot, env } = preparePackagedSmoke(work);
+  process.exitCode = verifyStartup({ userData, shot, env });
+} finally {
+  fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 
-// M6：日志必须真的落盘（GUI 态 stdout 是无人接管的管道，console-safe 一静默就什么都没有）
-const logFile = path.join(stateDir, 'logs', 'app.log');
-let logSize = 0;
-try { logSize = fs.statSync(logFile).size } catch { logSize = 0 }
-check(logSize > 0, '诊断日志已落盘（<userData>/wechat/logs/app.log）', `${logSize} 字节`);
-if (logSize > 0) {
-  const logText = fs.readFileSync(logFile, 'utf8');
-  check(/\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(log|info|warn|error|fatal)\]/.test(logText),
-    '日志行带时间戳与级别', logText.split(/\r?\n/)[0] ?? '');
-  // 后端是**独立进程**（utilityProcess），它那些 [wechat-sync]/[config] 日志原先只写在自己的
-  // stdout/stderr 上，GUI 态管道断掉后等于消失。这条哨兵证明「后端日志被转进了文件」。
-  const backendLines = logText.split(/\r?\n/).filter((l) => l.includes('] [backend'));
-  check(backendLines.length > 0, '后端进程的日志已转进文件（哨兵：级别 backend）',
-    backendLines[0] ? backendLines[0].slice(0, 90) : '未找到');
+/** Start the test package with an empty profile. Its existing screenshot hook exits normally. */
+function verifyStartup({ userData, shot, env }) {
+  const r = spawnSync(exe, [], {
+    cwd: packageDir,
+    encoding: 'utf8',
+    timeout: 180_000,
+    env,
+  });
+  const out = `${r.stdout || ''}\n${r.stderr || ''}`;
+  check(!r.error && r.status === 0, '应用启动并正常退出', r.error?.message ?? `退出码 ${String(r.status)}`);
+
+  const m = out.match(/Remote 方法数:\s*(\d+)/);
+  if (/已有实例在运行/.test(out)) {
+    console.error('\n❌ 单实例锁阻止了这次冒烟；没有关闭其他实例或改动其数据。');
+    return 2;
+  }
+  check(Boolean(m), '后端就绪并打印方法数', m ? `方法数=${m[1]}` : '未找到日志');
+  if (m) check(Number(m[1]) === EXPECTED_METHODS, `Remote 方法数 == ${EXPECTED_METHODS}（取自网关继承链全量）`,
+    `实际 ${m[1]}（不一致说明 bundle 没重建）`);
+  check(!/ENOTDIR/.test(out), '无 ENOTDIR（app.asar 内写文件）');
+  check(!/Cannot find module|ERR_MODULE_NOT_FOUND/.test(out), '无模块解析失败（external 依赖已随包）');
+  const dom = out.split(/\r?\n/).find((line) => line.startsWith('[dom] ')) ?? '';
+  check(dom.includes('把本机微信数据变成可检索、可问答的知识库') && dom.includes('下一步'),
+    '隔离的新用户看到了真实首启页面与下一步，不只是空白渲染窗口');
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  check(/\[screenshot\] saved/.test(out) && fs.existsSync(shot)
+    && fs.readFileSync(shot).subarray(0, png.length).equals(png), '实际生成了 PNG 截图');
+
+  // 运行期状态只写一次性 userData，不删除或改写打包目录里的任何文件。
+  const stateDir = path.join(userData, 'wechat');
+  check(fs.existsSync(path.join(stateDir, WECHAT_CONFIG_JSON)), '运行期配置落在临时 userData');
+  check(!fs.existsSync(path.join(unpackedWechat, WECHAT_CONFIG_JSON)),
+    '启动后安装目录仍未生成 config.json（安装目录保持只读）');
+  check(!fs.existsSync(path.join(unpackedWechat, WECHAT_LLM_JSON)), '启动后安装目录仍未生成 llm.json');
+  check(!fs.existsSync(path.join(userData, 'license-trial.json')), '无试用期：不生成 license-trial.json');
+  check(out.includes(stateDir), '启动日志里的状态目录指向本次临时 userData');
+
+  // N20：验证实际执行到正确的 AppUserModelID，不只检查包配置。
+  const expectedAppId = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).build.appId;
+  const appIdLine = out.match(/\[app-id\] AppUserModelID=(\S+)/);
+  check(Boolean(appIdLine), '主进程已声明 AppUserModelID（N20）', appIdLine?.[1] ?? '未找到日志');
+  if (appIdLine) check(appIdLine[1] === expectedAppId, 'AppUserModelID == package.json 的 build.appId');
+
+  // M6：GUI 无 stdout 时可从文件诊断；主进程和后端日志都必须落盘。
+  const logFile = path.join(stateDir, 'logs', 'app.log');
+  const logText = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+  check(logText.length > 0, '诊断日志已落盘');
+  check(/\[\d{4}-\d{2}-\d{2}T[\d:.]+Z\] \[(log|info|warn|error|fatal)\]/.test(logText), '日志行带时间戳与级别');
+  check(logText.split(/\r?\n/).some((line) => line.includes('] [backend')), '日志包含后端实跑记录');
+  check(!/\[fatal\]|\[render-process-gone\]|\[did-fail-load\]|\bunhandledRejection\b/.test(out + '\n' + logText),
+    '启动期间无主进程致命异常、渲染崩溃或加载失败');
+  return finish(out);
 }
-
-// 清理本次一次性 userData（里面可能有刚写入的配置）。
-try { fs.rmSync(userData, { recursive: true, force: true }); } catch { /* ignore */ }
-
-process.exit(finish(out));

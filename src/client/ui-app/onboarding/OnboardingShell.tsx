@@ -17,13 +17,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getThemeMode, toggleThemeMode } from '@deepseek-ai/dsh-client-ui-wechat/theme'
 import {
   ONBOARDING_PAGES,
-  allPagesVisited,
   completeOnboarding,
   loadOnboardingState,
   markPageVisited,
   saveOnboardingState,
-  type OnboardingPageId,
-  type OnboardingState,
 } from './store.ts'
 import { LicenseAuthPanel, isLicenseUsable } from '../license/LicenseAuthPanel.tsx'
 import type { LicenseStatus } from '../license/LicenseGate.tsx'
@@ -45,16 +42,19 @@ import { AboutPage } from './pages/AboutPage.tsx'
 import { FeaturesPage } from './pages/FeaturesPage.tsx'
 import { HelpPage } from './pages/HelpPage.tsx'
 import { HomePage } from './pages/HomePage.tsx'
-import { CONSENT_STAGE, LICENSE_STAGE, type RuntimeVersions } from './runtime.ts'
+import { CONSENT_STAGE, LICENSE_STAGE, SETUP_STAGE, licenseContinueAction, stepIntroStage, visibleIntroStage, type OnboardingStage, type RuntimeVersions } from './runtime.ts'
+import { AccountSetup } from '@deepseek-ai/dsh-client-ui-wechat/host'
 
 export { AboutPage, FeaturesPage, HelpPage, HomePage }
 export type { RuntimeVersions }
 
-/** 启动页的阶段：4 个内容页 + 两道闸门（常量见 `./runtime.ts`）。 */
-type OnboardingStage = OnboardingPageId | typeof CONSENT_STAGE | typeof LICENSE_STAGE
-
 export interface OnboardingShellProps {
   /** 完成或跳过后进入主界面。 */  onComplete: () => void
+  /**
+   * `switch`：只打开账号配置，用来换成另一个已保留或新检测到的账号。
+   * 不重看介绍页，也不清掉隐私同意。
+   */
+  mode?: 'intro' | 'switch'
   /**
    * 还没取得隐私同意时为 true：此时「隐私同意」排在「授权验证」**之前**，且没同意不算完成。
    *
@@ -70,7 +70,7 @@ export interface OnboardingShellProps {
 }
 
 export function OnboardingShell({
-  onComplete, requireConsent = false, onConsentAccepted, onConsentExit,
+  onComplete, mode = 'intro', requireConsent = false, onConsentAccepted, onConsentExit,
 }: OnboardingShellProps): React.JSX.Element {
   /**
    * 同意这一站是否成立：调用方既要求同意、又给了「同意之后做什么」的回调。
@@ -78,12 +78,12 @@ export function OnboardingShell({
    * 定义在 `useState` 之前，是因为初始阶段也要按它来定（否则未接线时会停在出不去的同意站）。
    */
   const consentGate = requireConsent && onConsentAccepted !== undefined
-  const [state, setState] = useState<OnboardingState>(() => loadOnboardingState())
+  const [state, setState] = useState(() => loadOnboardingState())
   /**
    * 当前阶段。首启一律从「首页」开始 —— 先介绍是什么、有什么，最后才要许可证；
    * 只有「启动页已完成、再次被拉回来纯粹是因为闸门没过」才直接落到最后一站。
    */
-  const [page, setPage] = useState<OnboardingStage>(() => (
+  const [requestedPage, setPage] = useState<OnboardingStage>(() => (
     !state.completed ? 'home' : consentGate ? CONSENT_STAGE : LICENSE_STAGE
   ))
   const [versions, setVersions] = useState<RuntimeVersions | null>(null)
@@ -94,38 +94,25 @@ export function OnboardingShell({
   const wheelLockRef = useRef(false)
   const wheelAccRef = useRef(0)
 
-  const licenseOk = isLicenseUsable(lic)
+  // 用 requireConsent 而不是 consentGate：就算调用方漏接同意回调，也不能放行。
+  const continueAction = licenseContinueAction(state, requireConsent, isLicenseUsable(lic))
+  const setupReady = continueAction === 'setup'
+  const page = mode === 'switch' ? SETUP_STAGE : visibleIntroStage(requestedPage, consentGate, setupReady)
   const onLicenseStage = page === LICENSE_STAGE
   const onConsentStage = page === CONSENT_STAGE
-  /**
-   * 两处闸门都过了才谈得上「进入系统」：授权是商业闸门，同意是合规闸门，缺一不可。
-   *
-   * 这里刻意用 `requireConsent` 而不是 `consentGate`：调用方若只说「还缺同意」却没接回调，
-   * 闸门类判断的失败方向必须是**不放行**（与许可闸门同一口径），而不是悄悄当成已同意。
-   * 那种接法会让人停在介绍页出不去 —— 那是一个看得见、改得掉的接线错误；
-   * 而「未同意也放行」是看不见的合规漏洞。
-   */
-  const canEnter = licenseOk && !requireConsent
-
-  // 未同意时停在同意站：点「授权验证」标签、按 → 、滚轮，一律落回同意站（见下面的 effect）。
-  useEffect(() => {
-    if (page === LICENSE_STAGE && consentGate) setPage(CONSENT_STAGE)
-    else if (page === CONSENT_STAGE && !consentGate) setPage(LICENSE_STAGE)
-  }, [page, consentGate])
-
-  const isFirstLaunch = !state.completed
-  // 同意是「完成」的前置条件之一（H14）：没同意，即使介绍页都看完、许可证也已有效，同样不放行。
-  const ready = (state.completed || allPagesVisited(state)) && canEnter
+  const onSetupStage = page === SETUP_STAGE
   const pageOrder = useMemo<OnboardingStage[]>(
-    () => [...ONBOARDING_PAGES.map((p) => p.id), ...(consentGate ? [CONSENT_STAGE] : []), LICENSE_STAGE],
-    [consentGate],
+    () => mode === 'switch'
+      ? [SETUP_STAGE]
+      : [...ONBOARDING_PAGES.map((p) => p.id), ...(consentGate ? [CONSENT_STAGE] : []), LICENSE_STAGE,
+        ...(state.completed ? [] : [SETUP_STAGE])],
+    [consentGate, mode, state.completed],
   )
-  // `pageOrder.indexOf` 会有**一帧**取到 -1：同意刚生效/刚失效时，纠正用的 effect 要到
-  // 下一帧才跑（见上面）。按 0 兜住，否则那一帧页码会显示成 00。
   const pageIndex = Math.max(0, pageOrder.indexOf(page))
 
-  // 每次进入启动页都检测 License（含过期/无效强制授权）
+  // 切换账号由宿主的 LicenseGate 包裹；不重复发授权状态请求。
   useEffect(() => {
+    if (mode === 'switch') return
     let cancelled = false
     const api = window.electronAPI?.license
     if (!api?.status) {
@@ -138,19 +125,20 @@ export function OnboardingShell({
       if (!cancelled) setLic({ state: 'error', licensed: false, reason: err.message })
     })
     return () => { cancelled = true }
-  }, [])
+  }, [mode])
 
   useEffect(() => {
+    if (mode === 'switch') return
     const api = window.electronAPI
     if (!api?.getVersions) return
     void api.getVersions().then((v: RuntimeVersions) => {
       if (v) setVersions(v)
     }).catch(() => { /* 版本信息非关键 */ })
-  }, [])
+  }, [mode])
 
   // 进入某页即记为已浏览（首启强制覆盖全部页）；同意与授权是闸门，不是内容页，不记录
   useEffect(() => {
-    if (page === LICENSE_STAGE || page === CONSENT_STAGE) return
+    if (page === LICENSE_STAGE || page === CONSENT_STAGE || page === SETUP_STAGE) return
     setState((prev) => {
       const next = markPageVisited(prev, page)
       if (next === prev) return prev
@@ -161,23 +149,12 @@ export function OnboardingShell({
 
   // 切页后回到内容区顶部
   useEffect(() => {
-    bodyRef.current?.scrollTo({ top: 0 })
+    bodyRef.current?.scrollTo?.({ top: 0 })
   }, [page])
 
-  /**
-   * 按 `pageOrder` 前进一步 / 后退一步。
-   *
-   * 取到 `undefined` 就**停在原地**：`page` 与 `pageOrder` 之间有一帧不一致（同意闸门刚生效
-   * 或刚失效，纠正它的 effect 要到下一帧才跑），那一帧 `indexOf` 是 -1，不加兜底的话滚一下
-   * 轮就把人弹到首页去。
-   */
   const stepBy = useCallback((delta: 1 | -1) => {
-    setPage((cur) => {
-      const i = pageOrder.indexOf(cur)
-      const at = delta > 0 ? Math.min(pageOrder.length - 1, i + 1) : Math.max(0, i - 1)
-      return pageOrder[at] ?? cur
-    })
-  }, [pageOrder])
+    if (mode === 'intro') setPage((requested) => stepIntroStage(requested, delta, pageOrder, consentGate, setupReady))
+  }, [mode, consentGate, pageOrder, setupReady])
 
   /**
    * 滚轮翻页：内容区能滚且未到顶/底时优先滚内容；
@@ -191,7 +168,7 @@ export function OnboardingShell({
       if (e.ctrlKey) return
       // 同意站上的滚轮归同意屏自己：那份声明比屏幕长，滚轮被抢走就读不完，
       // 而「没读完就点同意」不叫显式同意。这一站的前进只由它自己的按钮决定。
-      if (page === CONSENT_STAGE) return
+      if (page === CONSENT_STAGE || page === SETUP_STAGE) return
       const body = bodyRef.current
       if (!body) return
 
@@ -226,8 +203,8 @@ export function OnboardingShell({
   }, [page, stepBy])
 
   const goPage = useCallback((id: OnboardingStage) => {
-    setPage(id)
-  }, [])
+    setPage(visibleIntroStage(id, consentGate, setupReady))
+  }, [consentGate, setupReady])
 
   /** 同意站只由它自己那两个按钮决定（滚轮已在这一站让位，见 wheel effect）。 */
   const acceptConsentHere = useCallback(() => { onConsentAccepted?.() }, [onConsentAccepted])
@@ -236,37 +213,39 @@ export function OnboardingShell({
 
   const goNext = useCallback(() => stepBy(1), [stepBy])
 
-  // 键盘：← → 翻页，Enter 在最后一页进入系统
+  const continueFromLicense = useCallback(() => {
+    if (mode !== 'intro' || !onLicenseStage) return
+    if (continueAction === 'setup') goNext()
+    else if (continueAction === 'enter') onComplete()
+  }, [mode, onLicenseStage, continueAction, goNext, onComplete])
+
+  const finishSetup = useCallback(() => {
+    if (mode === 'switch') { onComplete(); return }
+    if (!onSetupStage || !setupReady) return
+    setState(completeOnboarding(state))
+    onComplete()
+  }, [mode, onSetupStage, setupReady, onComplete, state])
+
+  // 翻页快捷键只归介绍和授权页；不能代替账号保存，也不抢账号表单的按键。
   useEffect(() => {
+    if (onSetupStage) return
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if (e.defaultPrevented || tag === 'INPUT' || tag === 'TEXTAREA') return
       if (e.key === 'ArrowRight' || e.key === 'PageDown') {
         e.preventDefault()
         goNext()
       } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
         e.preventDefault()
         goPrev()
-      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && onLicenseStage) {
         e.preventDefault()
-        if (canEnter && (state.completed || allPagesVisited(state))) {
-          const next = completeOnboarding(state)
-          setState(next)
-          onComplete()
-        }
+        continueFromLicense()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [goNext, goPrev, state, onComplete, canEnter])
-
-  const handleEnter = useCallback(() => {
-    if (!canEnter) return
-    if (isFirstLaunch && !allPagesVisited(state)) return
-    const next = completeOnboarding(state)
-    setState(next)
-    onComplete()
-  }, [isFirstLaunch, state, onComplete, canEnter])
+  }, [goNext, goPrev, onSetupStage, onLicenseStage, continueFromLicense])
 
   const toggleTheme = useCallback(() => {
     toggleThemeMode()
@@ -284,7 +263,7 @@ export function OnboardingShell({
         <header className={cssstage.top}>
           <div className={cssstage.topInner}>
             <nav className={cssstage.tabs} aria-label="启动页导航">
-              {ONBOARDING_PAGES.map((p) => (
+              {mode === 'intro' ? ONBOARDING_PAGES.map((p) => (
                 <button
                   key={p.id}
                   type="button"
@@ -294,9 +273,9 @@ export function OnboardingShell({
                 >
                   {p.label}
                 </button>
-              ))}
+              )) : null}
               {/* 同意这一站只在还缺同意时出现；同意了就直接消失（不必留着让人回来看一份已生效的声明）。 */}
-              {consentGate ? (
+              {mode === 'intro' && consentGate ? (
                 <button
                   type="button"
                   className={`${css.tab}${onConsentStage ? ` ${css.tabActive}` : ''}`}
@@ -306,15 +285,29 @@ export function OnboardingShell({
                   隐私同意
                 </button>
               ) : null}
-              {/* 授权是启动页的最后一站。已授权的老用户点它可直接跳过去，不必重看介绍页。 */}
-              <button
-                type="button"
-                className={`${css.tab}${onLicenseStage ? ` ${css.tabActive}` : ''}`}
-                onClick={() => goPage(LICENSE_STAGE)}
-                aria-current={onLicenseStage ? 'page' : undefined}
-              >
-                授权验证
-              </button>
+              {/* 首次配置在同意和授权之后；恢复授权不要求重新配置。 */}
+              {mode === 'intro' ? (
+                <button
+                  type="button"
+                  className={`${css.tab}${onLicenseStage ? ` ${css.tabActive}` : ''}`}
+                  onClick={() => goPage(LICENSE_STAGE)}
+                  aria-current={onLicenseStage ? 'page' : undefined}
+                >
+                  授权验证
+                </button>
+              ) : null}
+              {mode === 'switch' || !state.completed ? (
+                <button
+                  type="button"
+                  className={`${css.tab}${onSetupStage ? ` ${css.tabActive}` : ''}`}
+                  onClick={() => goPage(SETUP_STAGE)}
+                  disabled={mode === 'intro' && !setupReady}
+                  aria-current={onSetupStage ? 'page' : undefined}
+                  autoFocus={mode === 'switch'}
+                >
+                  账号配置
+                </button>
+              ) : null}
             </nav>
             <button
               type="button"
@@ -349,7 +342,7 @@ export function OnboardingShell({
             <div className={`${css.consentPage} ${css.widePage}`}>
               <StageHead
                 title="License 授权验证"
-                lead="最后一步。已经拿到厂商签发的许可证就直接导入；没有就先导出「激活请求」交给签发方，换回许可证再来导入。"
+                lead="已经拿到厂商签发的许可证就直接导入；没有就先导出「激活请求」交给签发方。首启时请浏览全部介绍页，验证授权后继续账号配置。"
               />
               <LicenseAuthPanel
                 status={lic}
@@ -359,6 +352,13 @@ export function OnboardingShell({
                 }}
               />
             </div>
+          ) : onSetupStage ? (
+            <AccountSetup
+              fresh={mode !== 'switch'}
+              submitLabel={mode === 'switch' ? '完成并切换到此账号' : '完成配置'}
+              onFinished={finishSetup}
+              onCancel={mode === 'switch' ? onComplete : undefined}
+            />
           ) : (
             <>
               {page === 'home' && <HomePage onExplore={() => goPage('features')} />}
@@ -372,7 +372,7 @@ export function OnboardingShell({
         <footer className={cssstage.footer}>
           <div className={cssstage.footerInner}>
             <span className={cssstages.progressText}>{`第 ${pageIndex + 1} 步 / 共 ${pageOrder.length} 步`}</span>
-            <div className={cssstages.actions}>
+            {mode === 'intro' && <div className={cssstages.actions}>
               <button
                 type="button"
                 className={`${css.btn} ${css.btnGhost}`}
@@ -385,21 +385,23 @@ export function OnboardingShell({
                 /* 这一站不给「下一步」：能往前走的只有同意屏自己的「同意并继续」。
                    留着一颗点了没用的按钮，比不给按钮更糟（人会以为它坏了）。 */
                 null
+              ) : onSetupStage ? (
+                null
               ) : pageIndex < pageOrder.length - 1 ? (
-                <button type="button" className={`${css.btn} ${css.btnPrimary}`} onClick={goNext}>
-                  下一步
+                <button type="button" className={`${css.btn} ${css.btnPrimary}`} onClick={onLicenseStage ? continueFromLicense : goNext} disabled={onLicenseStage && !setupReady}>
+                  {onLicenseStage ? '继续账号配置' : '下一步'}
                 </button>
               ) : (
                 <button
                   type="button"
                   className={`${css.btn} ${css.btnPrimary}`}
-                  onClick={handleEnter}
-                  disabled={!ready}
+                  onClick={continueFromLicense}
+                  disabled={continueAction !== 'enter'}
                 >
                   进入系统
                 </button>
               )}
-            </div>
+            </div>}
           </div>
         </footer>
       </div>

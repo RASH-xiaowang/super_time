@@ -9,7 +9,8 @@
 /**
  * WeChat 4.x install path from `HKCU\Software\Tencent\Weixin\InstallPath`
  * (Windows only; '' elsewhere). The install dir is also a valid data base when
- * the user kept the default data layout.
+ * the user kept the default data layout. The registry read spawns `reg.exe`,
+ * so the result is kept for the process lifetime.
  */
 export declare function weixinInstallPath(): string;
 /**

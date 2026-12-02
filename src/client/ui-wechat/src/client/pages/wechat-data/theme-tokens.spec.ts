@@ -1,61 +1,90 @@
 /**
  * 令牌引用门禁：CSS 里不许出现「从未定义、且没有兜底值」的 `--nm-*`。
+ * 未定义时声明会在计算期失效：例如菜单背景透明、边框消失（知识库曾踩过）。
  *
- * 起因是 `kb-switcher.module.css` 整份按一套**本项目不存在的**令牌名写的
- * （`--nm-surface-1/2/3`、`--nm-line-2/3`、`--nm-overlay`、`--nm-shadow-lg`）。
- * 自定义属性引用一个未定义且无兜底的变量时，声明会在计算期失效：
- *   · `background: var(--nm-surface-1)` → 计算成 `rgba(0,0,0,0)`（全透明）；
- *   · `border: 1px solid var(--nm-line-2)` → 整条丢弃，计算成 `0px none`。
- * 于是知识库的「⋯」菜单与三个弹层**没有底**，底下的正文直接透上来 —— 而构建、
- * 类型检查、SSR 冒烟全绿，只有肉眼看得到。这类缺陷静态检查看不见，所以把口径钉在这里。
- *
- * 判定故意保守：只报「未定义 **且** 无兜底值」的引用。带兜底的（如 `var(--nm-r-sm, 6px)`）
- * 是历史写法，会退化成字面量而不是消失，不在这次治理范围内。
+ * 源码与产物各查各的：默认检查不读上一次生成的 ui-dist；验收新产物时，
+ * 先 build:ui，再设 SUPERTIME_COMPILED_CSS_DIR 指向这次的输出目录跑本 spec。
+ * 产物不能给源码补定义，源码里未被打包的定义也不能给产物兜底。
  */
-import { readFileSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import postcss from 'postcss'
 import { describe, expect, it } from 'vitest'
 
-const HERE = fileURLToPath(new URL('.', import.meta.url))
-/** 扫描根：整个前端源码（令牌定义散在 scifi-theme.css / light-theme.css 里）。 */
-const CLIENT_ROOT = join(HERE, '..', '..', '..', '..', '..')
+const CLIENT_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
+const SKIP_DIRS = new Set(['node_modules', 'ui-dist', '.git'])
 
-/**
- * 递归列出目录下匹配后缀的文件。
- * @param dir - 目录绝对路径。
- * @param exts - 允许的后缀集合。
- * @returns 文件绝对路径列表。
- */
-function walk(dir: string, exts: RegExp): string[] {
-  const out: string[] = []
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
-    if (e.isDirectory()) out.push(...walk(p, exts))
-    else if (exts.test(e.name)) out.push(p)
-  }
-  return out
+function cssFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory() && !SKIP_DIRS.has(entry.name)) return cssFiles(path)
+    return entry.isFile() && entry.name.endsWith('.css') ? [path] : []
+  })
 }
 
-describe('主题令牌引用', () => {
-  it('CSS 里不存在「未定义且无兜底」的 --nm-* 引用', () => {
-    // 定义侧同时看 .ts/.tsx：有些令牌是运行期在 TS 里 setProperty 上去的。
-    const defined = new Set<string>()
-    for (const f of walk(CLIENT_ROOT, /\.(css|ts|tsx)$/)) {
-      for (const m of readFileSync(f, 'utf8').matchAll(/(--nm-[a-z0-9-]+)\s*:/g)) if (m[1]) defined.add(m[1])
-    }
-    expect(defined.size, '一个令牌定义都没抓到 ⇒ 扫描根配错了').toBeGreaterThan(50)
+function scanTokens(root: string): { definitions: number; references: number; dangling: string[] } {
+  const defined = new Set<string>()
+  const refs: Array<{ token: string; at: string }> = []
+  for (const file of cssFiles(root)) {
+    const path = relative(root, file).replaceAll('\\', '/')
+    postcss.parse(readFileSync(file, 'utf8'), { from: file }).walkDecls((decl) => {
+      if (decl.prop.startsWith('--nm-')) defined.add(decl.prop)
+      // 只匹配不带兜底的 var()，但兜底里的内层 var() 仍要查。
+      for (const match of decl.value.matchAll(/\bvar\(\s*(--nm-[a-z0-9-]+)\s*\)/g)) {
+        if (match[1]) refs.push({ token: match[1], at: `${path}:${decl.source?.start?.line ?? 1}` })
+      }
+    })
+  }
+  return {
+    definitions: defined.size,
+    references: refs.length,
+    dangling: refs.filter(({ token }) => !defined.has(token)).map(({ token, at }) => `${at} 引用了未定义的 ${token}`),
+  }
+}
 
-    const dangling: string[] = []
-    for (const f of walk(CLIENT_ROOT, /\.css$/)) {
-      readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-        for (const m of line.matchAll(/var\((--nm-[a-z0-9-]+)(\s*,)?/g)) {
-          if (!m[1] || (!defined.has(m[1]) && !m[2])) {
-            dangling.push(`${relative(CLIENT_ROOT, f)}:${i + 1} 引用了未定义的 ${m[1]}`)
-          }
-        }
-      })
+function verifyTokens(root: string): void {
+  const result = scanTokens(root)
+  expect(result.definitions, `${root} 未扫到主题令牌定义`).toBeGreaterThan(50)
+  expect(result.references, `${root} 未扫到足够的主题令牌引用`).toBeGreaterThan(50)
+  expect(result.dangling, '这些声明会静默失效：\n' + result.dangling.join('\n')).toEqual([])
+}
+
+const compiledDir = process.env.SUPERTIME_COMPILED_CSS_DIR
+
+describe('主题令牌引用', () => {
+  it('源码 CSS 里不存在「未定义且无兜底」的 --nm-* 引用', () => {
+    verifyTokens(CLIENT_ROOT)
+  })
+
+  it.runIf(Boolean(compiledDir))('新编译的 CSS 资产包含自身所需的主题令牌定义', () => {
+    verifyTokens(resolve(compiledDir!))
+  })
+
+  it('扫描源码和产物时互不借用定义，并能抓住多行引用或坏掉的嵌套兜底', () => {
+    const root = mkdtempSync(join(tmpdir(), 'theme-tokens-'))
+    try {
+      const build = join(root, 'ui-dist')
+      mkdirSync(build)
+      writeFileSync(join(root, 'source.css'), [
+        '/* --nm-stale: white; */',
+        ':root { --nm-source: white; }',
+        '.primary { color: var(',
+        '  --nm-stale',
+        '); }',
+        '.fallback { color: var(--nm-optional, transparent); }',
+        '.nested { color: var(--nm-optional, var(--nm-missing)); }',
+        '.valid { color: var(--nm-source); }',
+      ].join('\n'))
+      writeFileSync(join(build, 'built.css'), ':root{--nm-stale:white}.built{color:var(--nm-source)}')
+      expect(scanTokens(root).dangling).toEqual([
+        'source.css:3 引用了未定义的 --nm-stale',
+        'source.css:7 引用了未定义的 --nm-missing',
+      ])
+      expect(scanTokens(build).dangling).toEqual(['built.css:1 引用了未定义的 --nm-source'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
-    expect(dangling, '这些声明会静默失效（背景变透明 / 整条 border 被丢弃）：\n' + dangling.join('\n')).toEqual([])
   })
 })

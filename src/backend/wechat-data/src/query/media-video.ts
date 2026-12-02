@@ -6,7 +6,7 @@
  * placeholder when no cover/file is available.
  */
 import { DatabaseSync } from './db-open.ts'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { extractMd5FromPacked } from './media-image.ts'
 import { cachedBySig, fileSigOf, shardCatalog } from './meta.ts'
@@ -147,38 +147,58 @@ function cachedDirectoryEntries(dir: string): Set<string> {
 
 const VIDEO_CONTAINER_EXTS = ['mp4', 'mov', 'm4v'] as const
 
+type VideoArtifacts = { thumb?: string; video?: string }
+
+function videoMonths(root: string): string[] {
+  try {
+    return readdirSync(root, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .map(entry => entry.name)
+  } catch {
+    return []
+  }
+}
+
+function videoArtifactPath(dir: string, name: string, entries?: ReadonlySet<string>): string | undefined {
+  if (entries && !entries.has(name)) return undefined
+  const path = join(dir, name)
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ? path : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function scanVideoMonths(root: string, months: readonly string[], md5: string, indexed: boolean, found: VideoArtifacts): void {
+  for (const month of months) {
+    const dir = join(root, month)
+    const entries = indexed ? cachedDirectoryEntries(dir) : undefined
+    const thumb = found.thumb ?? videoArtifactPath(dir, md5 + '_thumb.jpg', entries)
+    if (thumb) found.thumb = thumb
+    if (!found.video) {
+      for (const ext of VIDEO_CONTAINER_EXTS) {
+        const video = videoArtifactPath(dir, md5 + '.' + ext, entries)
+        if (video) { found.video = video; break }
+      }
+    }
+    if (found.thumb && found.video) break
+  }
+}
+
 /**
- * Locate the cover thumbnail and the video body under `<base>/msg/video/<YYYY-MM>/`.
- * Directory indexes are cached by each month's mtime+size signature; a new
- * file invalidates only that month instead of forcing a fresh `existsSync`
- * probe for every extension/candidate.
+ * Cache hits avoid enumerating files, but NTFS can leave directory signatures
+ * unchanged after creation/removal. Confirm hits, and for either missing part
+ * probe only the expected names in the current month list (no full file scan).
  */
-function findVideoArtifacts(baseDir: string | undefined, md5: string): { thumb?: string; video?: string } {
+function findVideoArtifacts(baseDir: string | undefined, md5: string): VideoArtifacts {
   if (!baseDir) return {}
   const root = join(baseDir, 'msg', 'video')
   if (!existsSync(root)) return {}
-  const months = cachedBySig('video-months:' + root, fileSigOf(root), () => {
-    try {
-      return readdirSync(root, { withFileTypes: true })
-        .filter(entry => entry.isDirectory())
-        .map(entry => entry.name)
-    } catch {
-      return []
-    }
-  })
-  let thumb: string | undefined
-  let video: string | undefined
-  for (const month of months) {
-    const dir = join(root, month)
-    const entries = cachedDirectoryEntries(dir)
-    if (!thumb && entries.has(md5 + '_thumb.jpg')) thumb = join(dir, md5 + '_thumb.jpg')
-    if (!video) {
-      const ext = VIDEO_CONTAINER_EXTS.find((candidate) => entries.has(md5 + '.' + candidate))
-      if (ext) video = join(dir, md5 + '.' + ext)
-    }
-    if (thumb && video) break
-  }
-  return { thumb, ...(video ? { video } : {}) }
+  const months = cachedBySig('video-months:' + root, fileSigOf(root), () => videoMonths(root))
+  const found: VideoArtifacts = {}
+  scanVideoMonths(root, months, md5, true, found)
+  if (!found.thumb || !found.video) scanVideoMonths(root, videoMonths(root), md5, false, found)
+  return found
 }
 
 /** JPEG/PNG bytes → data URL. */

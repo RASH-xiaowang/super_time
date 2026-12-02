@@ -1,259 +1,253 @@
 /**
- * 跨进程签名账（`query/sync-state.ts`）：**冷启动不必再整树重解密一遍**。
- *
- * ## 这份用例要钉住的行为
- *
- * `sync.ts` 的 `lastState` 是**进程内存里的 Map**。后端一重启它就是空的 ⇒
- * 每个目标的 `prev === undefined` ⇒ `mode` 一律判成 `'full'`
- * ⇒ 每次冷启动都把全树整库重解密，哪怕微信侧一个字节都没变、磁盘上的解密产物已经是新的。
- *
- * 代价是实打实的：`sync.ts` 自己第 45 轮的 `[sync-trace]` 诊断记着 `message_1` 一次
- * ≈ **147 MB / 37456 页**，而 `fullDecryptFile` 每个调度步只做 64 页。这段白烧的 CPU
- * 就是「启动后首屏取数排不上队」的**已定位根因**
- * （ 第四节第 7 条：单点该面板 517ms，
- * 前置 12 个页签后 60153ms）。
- *
- * 断言口径刻意选**行为**而不是源码形状：跑两轮真实同步循环，第二轮 `onSync` 一次都不许被叫
- * —— 因为 `sync.ts` 只在**真的同步出了什么**时才回调（`if (synced.length > 0) onSync?.(synced)`）。
- * 所以「回调没响」就等于「这一轮一个目标都没解密」。
- *
- * ## 反向要求（这份用例的另一半，且更重要）
- *
- * 跳过一次解密的代价是「永久显示旧数据且没有任何提示」，比多解一遍严重得多。
- * 所以下面每一条失败方向都必须是**回到整库重解密**：账本读不出来 / 版本不认识 /
- * 条目形状不对 / 产物被删。少一条就是「优化变数据正确性问题」。
- *
- * 夹具是**合成的 SQLCipher4 页**（与 `sync-wal.spec.ts` / `decrypt-all-tree.spec.ts` 同一套写法），
- * 不碰真实微信文件。
+ * 跨进程签名账：源没变时冷启动不必整树重解密；账本不可读/不可信时必须重解，
+ * 否则优化会变成「永久显示旧数据」。夹具只用临时目录里的合成 SQLite 和文本。
  * @vitest-environment node
  */
 import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { forgetSyncFailures } from '../src/query/sync-pacing.ts'
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { failingTargets, forgetSyncFailures } from '../src/query/sync-pacing.ts'
+import * as ledgerModule from '../src/query/sync-state.ts'
+import { flushSyncSourceState, forgetPendingSyncSourceState, loadSyncSourceState, noteSyncSourceState } from '../src/query/sync-state.ts'
 import { forgetFullDecryptCooldown, startRealtimeSync } from '../src/query/sync.ts'
-import { flushSyncSourceState, forgetPendingSyncSourceState, loadSyncSourceState } from '../src/query/sync-state.ts'
-import type { SyncSourceSig } from '../src/query/sync-state.ts'
-import { writeSqlitePage1Header } from '../../tests/helpers/sqlite-page1.ts'
 
 const PAGE_SZ = 4096
 const RESERVE_SZ = 80
 const RAW_KEY = '4304020f3020400d967181c0f2f68a45ae9eb6e806f442a2a96c470e7fb62e34'
 const STATE_FILE = 'sync-state.json'
+const SHARD = 'message_0.db'
+const BASE_MTIME = 1_700_000_000
+const SESSION_SIG = { main: '1700000000000000000:4096', wal: '' }
 
 const scratch: string[] = []
-afterEach(() => {
-  for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
-  scratch.length = 0
-})
-
-/** 模块级状态（退避表 / 待落盘条目）跨用例会串，每条用例开头清一次。 */
 beforeEach(() => {
-  forgetSyncFailures()
   forgetPendingSyncSourceState()
+  vi.stubEnv('SUPERTIME_SYNC_OFF', '0')
+  vi.stubEnv('SUPERTIME_SYNC_WATCH', '0')
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-/**
- * 清掉**模块级**的两道闸，再跑一轮同步。
- *
- * ## 为什么必须清（否则量到的不是我要量的东西）
- *
- * `sync.ts` 的 `fullDecryptDue` 把「上次整库重解密的时刻」记在**模块级** `lastFullAt` 里，
- * 冷却 6 秒；而 `syncFailureBackoffActive` 的退避表（`sync-pacing.ts`）也是模块级。
- * 这份用例在**同一个进程**里连着跑两轮，间隔只有几百毫秒 ⇒ 第二轮的整库重解密会被
- * 6 秒冷却直接推迟掉 ⇒ `onSync` 一次都不响。
- *
- * 那时候红的原因会读成「账本没起作用」，而实际量的是冷却 —— 属于
- * `docs/CONTRIBUTING.md` 第 5 节说的「判据红了但红的不是那条」。
- * `sync.ts` 导出的 `forgetFullDecryptCooldown()` 就是为把这两个原因分开准备的
- * （其注释原话：「测试要能分别把这两个原因钉住」）。
- *
- * 真实冷启动不受影响：新进程里 `lastFullAt` 本来就是空的。
- */
-function resetModuleGates(): void {
-  forgetFullDecryptCooldown()
-  forgetSyncFailures()
-}
-
-function derive(rawKeyHex: string, salt: Buffer): Buffer {
-  return pbkdf2Sync(Buffer.from(rawKeyHex, 'hex'), salt, 256_000, 32, 'sha512')
-}
-
-function encryptPage(plain: Buffer, pgno: number, encKey: Buffer, salt: Buffer): Buffer {
-  const iv = randomBytes(16)
-  const cipher = createCipheriv('aes-256-cbc', encKey, iv)
-  cipher.setAutoPadding(false)
-  const payload = pgno === 1 ? plain.subarray(16, PAGE_SZ - RESERVE_SZ) : plain.subarray(0, PAGE_SZ - RESERVE_SZ)
-  const enc = Buffer.concat([cipher.update(payload), cipher.final()])
-  const page = Buffer.alloc(PAGE_SZ)
-  if (pgno === 1) salt.copy(page, 0)
-  enc.copy(page, pgno === 1 ? 16 : 0)
-  iv.copy(page, PAGE_SZ - RESERVE_SZ)
-  return page
-}
-
-/** 造一个加密库（两页）。页 1 头部要像个真库，否则会被 `plausibleSqliteHeader` 拒掉。 */
-function makeEncryptedDb(rawDir: string, rel: string): string {
-  const file = join(rawDir, rel)
-  mkdirSync(dirname(file), { recursive: true })
-  const salt = Buffer.from('a'.repeat(16) + rel.length.toString(16).padStart(2, '0')).subarray(0, 16)
-  const encKey = derive(RAW_KEY, salt)
-  const plain1 = Buffer.alloc(PAGE_SZ, 0x5a)
-  writeSqlitePage1Header(plain1, PAGE_SZ)
-  const plain2 = Buffer.alloc(PAGE_SZ, 0x5b)
-  writeFileSync(file, Buffer.concat([
-    encryptPage(plain1, 1, encKey, salt),
-    encryptPage(plain2, 2, encKey, randomBytes(16)),
-  ]))
-  return rel
-}
-
-/** 数据根 + raw 树 + 配置。`sync.ts` 从解密目录的**上一级**读 config.json。 */
-function makeRoots(): { root: string; raw: string; decrypted: string } {
+function makeStateRoot() {
   const root = mkdtempSync(join(tmpdir(), 'wx-sync-state-'))
   scratch.push(root)
-  const raw = join(root, 'raw')
-  const decrypted = join(root, 'decrypted')
-  mkdirSync(join(raw, 'message'), { recursive: true })
-  mkdirSync(join(decrypted, 'message'), { recursive: true })
-  writeFileSync(join(root, 'config.json'), JSON.stringify({
-    db_enc_key: RAW_KEY, key_format: 'wx_key_v4.1',
-  }), 'utf8')
-  makeEncryptedDb(raw, 'message/message_0.db')
-  return { root, raw, decrypted }
+  return { root, decrypted: join(root, 'decrypted'), ledger: join(root, STATE_FILE) }
 }
 
-/** 跑一轮同步循环到静止，返回它回调过的所有条目。 */
-async function runOnce(raw: string, decrypted: string, settleMs = 600): Promise<string[]> {
-  resetModuleGates()
+/** 单页真 SQLite：user_version 可区分代际，同时确保发布会走真正的 quick_check。 */
+function writeSource(root: string, file: string, version: number, mtime: number, corrupt = false): void {
+  const plainFile = join(root, 'fixture.sqlite')
+  const db = new DatabaseSync(plainFile)
+  try {
+    db.exec(`PRAGMA page_size=${PAGE_SZ}; PRAGMA user_version=${version}`)
+  } finally { db.close() }
+  const plain = readFileSync(plainFile)
+  if (plain.length !== PAGE_SZ || plain[100] !== 13 || plain.readUInt16BE(103) !== 0) {
+    throw new Error('expected a single empty SQLite leaf page')
+  }
+  // 空 schema B-tree 无单元格：只须更新页尾保留区大小和 cell content 起点。
+  const end = PAGE_SZ - RESERVE_SZ
+  plain[20] = RESERVE_SZ
+  plain.writeUInt16BE(end, 105)
+  if (corrupt) plain[21] = 0 // 解密稳定得到坏头，不赌错误密钥解出的字节。
+  const salt = randomBytes(16)
+  const iv = randomBytes(16)
+  const key = pbkdf2Sync(Buffer.from(RAW_KEY, 'hex'), salt, 256_000, 32, 'sha512')
+  const cipher = createCipheriv('aes-256-cbc', key, iv)
+  cipher.setAutoPadding(false)
+  const page = Buffer.alloc(PAGE_SZ)
+  salt.copy(page)
+  Buffer.concat([cipher.update(plain.subarray(salt.length, end)), cipher.final()]).copy(page, salt.length)
+  iv.copy(page, end)
+  writeFileSync(file, page)
+  utimesSync(file, mtime, mtime)
+}
+
+function makeRoots(mtime = BASE_MTIME) {
+  const state = makeStateRoot()
+  const raw = join(state.root, 'raw')
+  const source = join(raw, 'message', SHARD)
+  const target = join(state.decrypted, 'message', SHARD)
+  mkdirSync(dirname(source), { recursive: true })
+  writeFileSync(join(state.root, 'config.json'), JSON.stringify({
+    db_enc_key: RAW_KEY, key_format: 'wx_key_v4.1',
+  }))
+  writeSource(state.root, source, 1, mtime)
+  return { ...state, raw, source, target }
+}
+
+function snapshotVersion(file: string): number {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try { return Number(db.prepare('PRAGMA user_version').get()?.['user_version']) } finally { db.close() }
+}
+
+function sourceSig(file: string) {
+  const { mtimeNs, size } = statSync(file, { bigint: true })
+  return { main: `${String(mtimeNs)}:${String(size)}`, wal: '' }
+}
+
+/** 跑真实首拍。观察落盘收口（无变化也会到达），不靠固定 sleep 猜这一拍跑没跑完。 */
+async function runOnce(raw: string, decrypted: string): Promise<string[]> {
+  // 进程重启时退避和 6 秒整库冷却自然消失；同进程模拟时也得清，免得错误地量到冷却。
+  forgetFullDecryptCooldown()
+  forgetSyncFailures()
+  const flush = vi.spyOn(ledgerModule, 'flushSyncSourceState')
   const seen: string[] = []
   const stop = startRealtimeSync(() => raw, () => decrypted, (shards) => { seen.push(...shards) })
   try {
-    // 首 tick 是 `void tick()` 立即跑的；这里等它落定而不是等轮询间隔（10s）。
-    await new Promise<void>((resolve) => { setTimeout(resolve, settleMs) })
-  } finally { stop() }
-  return seen
+    await vi.waitFor(() => expect(flush).toHaveBeenCalledWith(decrypted), { interval: 10, timeout: 5000 })
+    return seen
+  } finally {
+    stop()
+    flush.mockRestore()
+  }
+}
+
+const fullPass = (shards: string[]): boolean => shards.some((shard) => shard.startsWith(`${SHARD}:full(`))
+
+async function warmLedger(f: ReturnType<typeof makeRoots>): Promise<void> {
+  expect(fullPass(await runOnce(f.raw, f.decrypted))).toBe(true)
+  expect(snapshotVersion(f.target)).toBe(1)
+  expect(loadSyncSourceState(f.decrypted).get(SHARD)).toEqual(sourceSig(f.source))
 }
 
 describe('跨进程签名账：第二次冷启动不再整树重解密', () => {
-  it('第一轮解出来并落账；第二轮源没变 ⇒ 一个目标都不再解密', async () => {
-    const { raw, decrypted, root } = makeRoots()
-
-    const first = await runOnce(raw, decrypted)
-    expect(first.join('|')).toContain('message_0.db:full(')
-    // 产物确实在（不是「没解密所以没回调」这种空过）
-    expect(existsSync(join(decrypted, 'message', 'message_0.db'))).toBe(true)
-    // 账落盘了
-    expect(existsSync(join(root, STATE_FILE))).toBe(true)
-
-    // 第二轮 = 模拟后端进程重启（`lastState` 重新为空，但账在磁盘上）
-    const second = await runOnce(raw, decrypted)
-    expect(second).toEqual([])
+  it('第一轮发布并落盘；第二轮从账本命中，源没变就不再解密', async () => {
+    const f = makeRoots()
+    await warmLedger(f)
+    expect(existsSync(f.ledger)).toBe(true)
+    expect(await runOnce(f.raw, f.decrypted)).toEqual([])
+    expect(snapshotVersion(f.target)).toBe(1)
   }, 20_000)
 
-  it('账本能让「源没变」命中跳过：loadSyncSourceState 认得出上一轮的签名', async () => {
-    const { raw, decrypted, root } = makeRoots()
-    await runOnce(raw, decrypted)
+  it.runIf(process.platform === 'win32')('同毫秒、同大小的新源在 NTFS 上仍必须同步并记纳秒签名', async () => {
+    const f = makeRoots(BASE_MTIME + 0.0001)
+    expect(fullPass(await runOnce(f.raw, f.decrypted))).toBe(true)
+    expect(snapshotVersion(f.target)).toBe(1)
+    const before = statSync(f.source, { bigint: true })
+    writeSource(f.root, f.source, 2, BASE_MTIME + 0.0008)
+    const now = statSync(f.source, { bigint: true })
+    expect(now.size).toBe(before.size)
+    expect(now.mtimeMs).toBe(before.mtimeMs)
+    expect(now.mtimeNs).not.toBe(before.mtimeNs)
 
-    const loaded = loadSyncSourceState(decrypted)
-    expect(loaded.size).toBeGreaterThan(0)
-    expect(loaded.get('message_0.db')).toBeDefined()
-    // 账里的签名必须与**源文件当前**的签名一致，否则跳过是假的
-    const rawStat = readFileSync(join(raw, 'message', 'message_0.db'))
-    expect(rawStat.length).toBeGreaterThan(0)
+    expect(fullPass(await runOnce(f.raw, f.decrypted))).toBe(true)
+    expect(snapshotVersion(f.target)).toBe(2)
+    expect(loadSyncSourceState(f.decrypted).get(SHARD)).toEqual(sourceSig(f.source))
   }, 20_000)
 })
 
-describe('跨进程签名账：失败方向必须倒向「把活干完」', () => {
-  it('账本是坏 JSON ⇒ 回到整库重解密（不是跳过）', async () => {
-    const { raw, decrypted, root } = makeRoots()
-    await runOnce(raw, decrypted)
-    writeFileSync(join(root, STATE_FILE), '{ this is not json', 'utf8')
+describe('跨进程签名账：失败方向必须倒向重新解密', () => {
+  it('已经读取过的账本被写成坏 JSON ⇒ 回到整库重解密', async () => {
+    const f = makeRoots()
+    await warmLedger(f)
+    writeFileSync(f.ledger, '{ this is not json', 'utf8')
 
-    expect(loadSyncSourceState(decrypted).size).toBe(0)
-    const again = await runOnce(raw, decrypted)
-    expect(again.join('|')).toContain('message_0.db:full(')
+    expect(loadSyncSourceState(f.decrypted).size).toBe(0)
+    await warmLedger(f)
   }, 20_000)
 
-  it('账本版本不认识 ⇒ 回到整库重解密', async () => {
-    const { raw, decrypted, root } = makeRoots()
-    await runOnce(raw, decrypted)
-    // ⚠️ 夹具必须把**第一轮真实签名**原样装进错版本里，不能写 `entries: {}`：
-    // 空 entries 下「去掉版本检查」与「版本检查生效」加载结果都是空 Map ⇒ 这条断言恒绿
-    // （2026-10-08 变异自证实测：这么写时删掉版本检查那条用例照样通过，即判据没在承重）。
-    const prev = loadSyncSourceState(decrypted)
-    expect(prev.get('message_0.db')).toBeDefined()
-    writeFileSync(join(root, STATE_FILE), JSON.stringify({
-      version: 999, entries: Object.fromEntries(prev),
-    }), 'utf8')
+  it('已有签名的账本版本不认识 ⇒ 回到整库重解密', async () => {
+    const f = makeRoots()
+    await warmLedger(f)
+    // 必须塞回真正能命中跳过的旧签名；空 entries 无法证明版本闸在生效。
+    const entries = Object.fromEntries(loadSyncSourceState(f.decrypted))
+    writeFileSync(f.ledger, JSON.stringify({ version: 999, entries }))
 
-    expect(loadSyncSourceState(decrypted).size).toBe(0)
-    const again = await runOnce(raw, decrypted)
-    expect(again.join('|')).toContain('message_0.db:full(')
+    expect(loadSyncSourceState(f.decrypted).size).toBe(0)
+    await warmLedger(f)
   }, 20_000)
 
-  it('条目形状不对（main 不是字符串）⇒ 该条目不认，其余仍认', async () => {
-    const { raw, decrypted, root } = makeRoots()
-    await runOnce(raw, decrypted)
-    const prev = loadSyncSourceState(decrypted)
-    const entries = Object.fromEntries(prev)
-    // 故意写坏：main 塞数字。落盘那一刻它已经不是合法的 `SyncSourceSig` 了，
-    // 所以要显式断言绕过类型检查 —— 这条夹具的全部意义就是「读回来时必须被形状校验挡掉」。
-    entries['message_0.db'] = { main: 42, wal: '' } as unknown as SyncSourceSig
-    writeFileSync(join(root, STATE_FILE), JSON.stringify({ version: 1, entries }), 'utf8')
-
-    const loaded = loadSyncSourceState(decrypted)
-    expect(loaded.has('message_0.db')).toBe(false)
+  it('单条 main 不是字符串 ⇒ 只重解这一条，有效邻居仍保留', async () => {
+    const f = makeRoots()
+    await warmLedger(f)
+    writeFileSync(f.ledger, JSON.stringify({
+      version: 1, entries: { [SHARD]: { main: 42, wal: '' }, 'session.db': SESSION_SIG },
+    }))
+    expect(loadSyncSourceState(f.decrypted)).toEqual(new Map([['session.db', SESSION_SIG]]))
+    await warmLedger(f)
+    expect(loadSyncSourceState(f.decrypted).get('session.db')).toEqual(SESSION_SIG)
   }, 20_000)
 
-  it('解密产物被删 ⇒ 即使账本说「解过」也必须重解密（产物不在 = 没解过）', async () => {
-    const { raw, decrypted } = makeRoots()
-    await runOnce(raw, decrypted)
-    rmSync(join(decrypted, 'message', 'message_0.db'), { force: true })
-
-    const again = await runOnce(raw, decrypted)
-    expect(again.join('|')).toContain('message_0.db:full(')
+  it('解密产物被删 ⇒ 即使账本说「解过」也必须重解密', async () => {
+    const f = makeRoots()
+    await warmLedger(f)
+    rmSync(f.target)
+    await warmLedger(f)
   }, 20_000)
 
-  it('这一轮解失败的源签名不许进账（否则下次启动会跳过它，永久旧数据）', async () => {
-    const { root, raw, decrypted } = makeRoots()
-    await runOnce(raw, decrypted)
-    const goodSig = loadSyncSourceState(decrypted).get('message_0.db')
-    expect(goodSig).toBeDefined()
+  it('这一轮解失败的源签名不许进账（否则下次启动会跳过它）', async () => {
+    const f = makeRoots()
+    await warmLedger(f)
+    const good = loadSyncSourceState(f.decrypted).get(SHARD)
+    writeSource(f.root, f.source, 2, BASE_MTIME + 1, true)
+    expect(sourceSig(f.source)).not.toEqual(good)
 
-    // 让源**变**（否则第二轮会直接命中跳过，根本走不到解密）并让它**解不开**（换错密钥）。
-    makeEncryptedDb(raw, 'message/message_0.db')
-    writeFileSync(join(root, 'config.json'), JSON.stringify({
-      db_enc_key: '1111111111111111111111111111111111111111111111111111111111111111',
-      key_format: 'wx_key_v4.1',
-    }), 'utf8')
-
-    const failed = await runOnce(raw, decrypted)
-    expect(failed).toEqual([]) // 解不开 ⇒ 没有任何目标「同步出了什么」
-    // 账必须还停在**上一轮成功**的那条签名上，而不是这一轮的坏签名。
-    const after = loadSyncSourceState(decrypted).get('message_0.db')
-    expect(after).toEqual(goodSig)
+    expect(await runOnce(f.raw, f.decrypted)).toEqual([])
+    expect(failingTargets()).toContain(SHARD)
+    expect(snapshotVersion(f.target)).toBe(1)
+    expect(loadSyncSourceState(f.decrypted).get(SHARD)).toEqual(good)
   }, 20_000)
 })
 
-describe('跨进程签名账：落盘语义', () => {
-  it('没有待写条目时不写盘（tick 里成功目标为 0 是常态，不能每轮都碰磁盘）', () => {
-    const { decrypted } = makeRoots()
+describe('跨进程签名账：磁盘读写语义', () => {
+  it('没有待写条目时不写盘', () => {
+    const { decrypted, ledger } = makeStateRoot()
     expect(flushSyncSourceState(decrypted)).toBe(false)
-    expect(existsSync(join(dirname(decrypted), STATE_FILE))).toBe(false)
+    expect(existsSync(ledger)).toBe(false)
   })
 
-  it('合并而不是覆盖：只写一个目标不许抹掉另一个目标的账', () => {
-    const { root, decrypted } = makeRoots()
-    flushSyncSourceState(decrypted)
+  it('切换数据根时不复用签名；账本删掉后不返回之前读到的条目', () => {
+    const a = makeStateRoot()
+    const b = makeStateRoot()
+    writeFileSync(a.ledger, JSON.stringify({ version: 1, entries: { 'session.db': SESSION_SIG } }))
+    expect(loadSyncSourceState(a.decrypted).get('session.db')).toEqual(SESSION_SIG)
+    expect(loadSyncSourceState(b.decrypted).size).toBe(0)
+    rmSync(a.ledger)
+    expect(loadSyncSourceState(a.decrypted).size).toBe(0)
+  })
+
+  it('entries 不是以库名为键的对象时不加载（数组不能当条目表）', () => {
+    const { decrypted, ledger } = makeStateRoot()
+    writeFileSync(ledger, JSON.stringify({ version: 1, entries: [SESSION_SIG] }))
     expect(loadSyncSourceState(decrypted).size).toBe(0)
-    // 先手写一份含两个目标的账
-    writeFileSync(join(root, STATE_FILE), JSON.stringify({
-      version: 1,
-      entries: { 'message_0.db': { main: 'a:1', wal: 'b:2' }, 'session.db': { main: 'c:3', wal: '' } },
-    }), 'utf8')
-    expect(loadSyncSourceState(decrypted).size).toBe(2)
+  })
+
+  it('落盘与最新磁盘账本合并：更新一个库，不覆盖其他库', () => {
+    const { decrypted, ledger } = makeStateRoot()
+    const old = { main: '1700000000000000000:8192', wal: '' }
+    const next = { main: '1700000001000000000:8192', wal: '' }
+    writeFileSync(ledger, JSON.stringify({ version: 1, entries: { [SHARD]: old } }))
+    expect(loadSyncSourceState(decrypted).get(SHARD)).toEqual(old)
+    noteSyncSourceState(SHARD, next)
+    writeFileSync(ledger, JSON.stringify({ version: 1, entries: { [SHARD]: old, 'session.db': SESSION_SIG } }))
+
+    expect(flushSyncSourceState(decrypted)).toBe(true)
+    expect(loadSyncSourceState(decrypted)).toEqual(new Map([[SHARD, next], ['session.db', SESSION_SIG]]))
+  })
+
+  it.runIf(process.platform === 'win32')('Windows 阻塞原子 rename ⇒ 保留原账、不返回虚假的新账，释放后可正常落盘', () => {
+    const { root, decrypted, ledger } = makeStateRoot()
+    const previous = JSON.stringify({ version: 1, entries: { 'session.db': SESSION_SIG } })
+    const next = { main: '1700000001000000000:4096', wal: '' }
+    writeFileSync(ledger, previous)
+    // SQLite 的 Windows 文件句柄不允许 rename；只持有句柄，不把文本账本当成 SQLite 查询。
+    const hold = new DatabaseSync(ledger, { readOnly: true })
+    try {
+      noteSyncSourceState('session.db', next)
+      expect(flushSyncSourceState(decrypted)).toBe(false)
+      expect(readFileSync(ledger, 'utf8')).toBe(previous)
+      expect(loadSyncSourceState(decrypted).get('session.db')).toEqual(SESSION_SIG)
+      expect(readdirSync(root)).toEqual([STATE_FILE])
+    } finally { hold.close() }
+
+    noteSyncSourceState('session.db', next)
+    expect(flushSyncSourceState(decrypted)).toBe(true)
+    expect(loadSyncSourceState(decrypted).get('session.db')).toEqual(next)
   })
 })

@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import { resolveSelfUsername } from '../config/index.ts'
 import { withDb } from './db-open.ts'
 import { buildRegion, parseContactExtra } from './region.ts'
+import { contactIdentityLabel } from './identity-label.ts'
 
 /** 当前账号展示信息。`username` 可能为空（还没配置/未解密），`name` 可能为空（回退品牌名）。 */
 export interface SelfProfile {
@@ -67,15 +68,16 @@ export function querySelfProfile(decryptedDir: string): SelfProfile {
         (db.prepare('PRAGMA table_info(contact)').all() as Array<{ name?: unknown }>)
           .map(column => cellStr(column.name)),
       )
+      const aliasColumn = columns.has('alias') ? ', alias' : ''
       const regionColumn = columns.has('extra_buffer') ? ', extra_buffer' : ''
       const row = db.prepare(
-        `SELECT nick_name, remark, alias${regionColumn} FROM contact WHERE username = ? LIMIT 1`,
+        `SELECT nick_name, remark${aliasColumn}${regionColumn} FROM contact WHERE username = ? LIMIT 1`,
       ).get(username) as
         | { nick_name?: unknown; remark?: unknown; alias?: unknown; extra_buffer?: unknown }
         | undefined
       if (!row) return
       alias = cellStr(row.alias).trim()
-      name = cellStr(row.remark).trim() || cellStr(row.nick_name).trim() || alias
+      name = contactIdentityLabel(username, cellStr(row.remark), cellStr(row.nick_name), alias) || alias
       if (columns.has('extra_buffer')) {
         const extra = parseContactExtra(cellBuffer(row.extra_buffer))
         region = buildRegion(extra.country ?? '', extra.province ?? '', extra.city ?? '').trim()

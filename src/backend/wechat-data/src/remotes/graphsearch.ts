@@ -8,7 +8,7 @@
 import { resetEditedMessage as resetEdit } from '../query/edit.ts'
 import { readDocGraph } from '../query/kb/entities.ts'
 import { mergeDocEntities, readDocEntities } from '../query/kb/extract.ts'
-import { contactMeta } from '../query/meta.ts'
+import { bumpDataGeneration, contactMeta } from '../query/meta.ts'
 import { buildKnowledgeGraph } from '../query/notes.ts'
 import type { KnowledgeSnapshotRead } from '../query/notes.ts'
 import { runSyntheticEval, syntheticIntentAccuracy } from '../query/retrieval/eval-dataset.ts'
@@ -132,6 +132,7 @@ export function createGraphSearchRemotes(rc: createGraphSearchRemotesInputs) {
 
     resetEditedMessage(options: { username: string; localId: number }): EditMutationResult {
       const r = resetEdit(rc.dirs().decrypted, options.username, options.localId)
+      bumpDataGeneration() // The edit and its journal are separate files; even a partial write invalidates reads.
       rc.op('edit', 'reset_edited_message', r.ok ? 'ok' : 'fail', options.username, r.error ?? `localId=${options.localId}`)
       return r
     },

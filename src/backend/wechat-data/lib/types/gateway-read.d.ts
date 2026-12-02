@@ -32,7 +32,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         offset?: number;
         category?: string;
         categories?: string[];
-    }): ContactsSnapshot;
+    }): Promise<ContactsSnapshot>;
     /**
      * One-screen data overview.
      * @returns OverviewSnapshot: aggregate counts for the overview screen.
@@ -43,7 +43,7 @@ export declare abstract class GatewayRead extends GatewayCore {
      * Friend-region map (世界板块地图): world → country → province → city → friends.
      * @returns RegionMapSnapshot.
      */
-    getRegionMap(): RegionMapSnapshot;
+    getRegionMap(): Promise<RegionMapSnapshot>;
     /**
      * Records (revokes/transfers/redpackets/finder/miniprograms/friendverifications).
      * @param options - Record kind to query plus pagination/filter options.
@@ -58,7 +58,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         to?: number;
         direction?: 'asc' | 'desc';
         sort?: 'time' | 'amount';
-    }): RecordsSnapshot;
+    }): Promise<RecordsSnapshot>;
     /**
      * Contact / group-member search.
      * @param options - search term, optional limit and room scope.
@@ -72,7 +72,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         q: string;
         limit?: number;
         roomUsername?: string;
-    }): MemberSearchSnapshot;
+    }): Promise<MemberSearchSnapshot>;
     /**
      * Revoked messages.
      * @param options - Optional limit for the number of rows returned.
@@ -82,7 +82,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         limit?: number;
         offset?: number;
         q?: string;
-    }): RevokedSnapshot;
+    }): Promise<RevokedSnapshot>;
     /**
      * Storage stats.
      * @returns StorageSnapshot: per-category storage usage stats.
@@ -107,7 +107,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         offset?: number;
         limit?: number;
         author?: string;
-    }): MomentsSnapshot;
+    }): Promise<MomentsSnapshot>;
     /**
      * Return the current account's own WeChat username (user_name).
      * @returns { username } - used by the panel to filter "我" authored comments.
@@ -120,17 +120,17 @@ export declare abstract class GatewayRead extends GatewayCore {
      * 只读 contact.db 自己那一行；未解密/取不到时 name 为空串（调用方回退品牌名）。
      * @returns SelfProfile.
      */
-    getSelfProfile(): SelfProfile;
+    getSelfProfile(): Promise<SelfProfile>;
     /**
      * Full-history author activity counts (ranked desc).
      * @returns Array of { name, enterpriseName?, count } for every moments author.
      */
-    getMomentsAuthors(): Array<{
+    getMomentsAuthors(): Promise<Array<{
         username: string;
         name: string;
         enterpriseName?: string;
         count: number;
-    }>;
+    }>>;
     /**
      * Favorites list.
      * @param options - Optional limit for the number of rows returned.
@@ -140,7 +140,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         limit?: number;
         offset?: number;
         q?: string;
-    }): FavoritesSnapshot;
+    }): Promise<FavoritesSnapshot>;
     /**
      * Messages of one talker.
      * @param options - Talker username, optional limit and pagination cursor.
@@ -153,7 +153,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         cursor?: number;
         cursorLocalId?: number;
         beforeLocalId?: number;
-    }): MessagesSnapshot;
+    }): Promise<MessagesSnapshot>;
     /**
      * Incremental messages newer than a `(sort_seq, local_id)` watermark
      * (real-time polling).
@@ -168,7 +168,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         after: number;
         afterLocalId?: number;
         limit?: number;
-    }): MessagesSnapshot;
+    }): Promise<MessagesSnapshot>;
     /**
      * 新建「聊天素材收集任务」：保留某会话最近 N 条文本 + M 张图片到任务目录。
      *
@@ -206,7 +206,7 @@ export declare abstract class GatewayRead extends GatewayCore {
      */
     getGroupInfo(options: {
         username: string;
-    }): GroupInfoSnapshot;
+    }): Promise<GroupInfoSnapshot>;
     /**
      * Resolve a nested merged chat-log pointer by server_id.
      * @param options - the record's fromnewmsgid (server_id) value.
@@ -233,7 +233,7 @@ export declare abstract class GatewayRead extends GatewayCore {
         username: string;
         year: number;
         month: number;
-    }): CalendarSnapshot;
+    }): Promise<CalendarSnapshot>;
     /**
      * 重置调参权重回默认值（丢弃反馈带来的偏移；反馈记录本身保留）。
      */
@@ -248,7 +248,7 @@ export declare abstract class GatewayRead extends GatewayCore {
      */
     listEditedMessages(options?: {
         sessionId?: string;
-    }): EditedListSnapshot;
+    }): Promise<EditedListSnapshot>;
     /**
      * Edit one message content (records the original in the edit store).
      * @param options - username, localId and new content.
@@ -301,7 +301,7 @@ export declare abstract class GatewayRead extends GatewayCore {
      * Detect installed WeChat 4.x accounts.
      * @returns AccountsSnapshot: detected accounts (accounts + total).
      */
-    detectWechatAccounts(): AccountsSnapshot;
+    detectWechatAccounts(): Promise<AccountsSnapshot>;
     /**
      * Verify a database key (SQLCipher PBKDF2 + AES + HMAC).
      * @param options - dbPath and encKeyHex of the key to verify.
@@ -310,7 +310,7 @@ export declare abstract class GatewayRead extends GatewayCore {
     verifyDatabaseKey(options: {
         dbPath: string;
         encKeyHex: string;
-    }): VerifyKeyResult;
+    }): Promise<VerifyKeyResult>;
     /**
      * Verify the saved image key pair against real V2 templates.
      * @returns VerifyImageKeyResult: verified flag + xor/template evidence.
@@ -401,7 +401,7 @@ export declare abstract class GatewayRead extends GatewayCore {
     getAssetInsights(): Promise<AssetInsightsSnapshot>;
     getContact360(options: {
         username: string;
-    }): Contact360Snapshot;
+    }): Promise<Contact360Snapshot>;
     /**
      * 批量读取联系人的聊天、图片和朋友圈条数，供好友目录按信息量排序。
      * @param options - `usernames` 为目录里的好友 id。
@@ -416,11 +416,11 @@ export declare abstract class GatewayRead extends GatewayCore {
     }): Promise<CallsSnapshot>;
     getGroupInsights(options: {
         username: string;
-    }): GroupInsightsSnapshot;
+    }): Promise<GroupInsightsSnapshot>;
     getLedger(options?: {
         month?: string;
     }): Promise<LedgerSnapshot>;
-    getMediaAssets(): MediaAssetsSnapshot;
+    getMediaAssets(): Promise<MediaAssetsSnapshot>;
     getWordCloud(options?: WordCloudOptions): Promise<WordCloudResult>;
     getMomentsInsights(options?: {
         author?: string;

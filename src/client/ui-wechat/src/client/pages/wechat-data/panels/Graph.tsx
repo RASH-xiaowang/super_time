@@ -25,6 +25,7 @@ import { useGraphNoteActions } from './use-graph-note-actions.ts'
 import { useGraphNodeSearch, type GraphNodeSearch } from './use-graph-node-search.ts'
 import { useGraphDetailRequest } from './use-graph-detail-request.ts'
 import { useGraphExportActions } from './use-graph-export-actions.ts'
+import { rankGraphContacts } from './graph-contact-ranking.ts'
 import { ExportProgressStatus } from './ExportProgressStatus.tsx'
 import { readableOn } from '../utils/theme-color.ts'
 import { PanelHeader, Select } from '../ui/kit.tsx'
@@ -383,30 +384,10 @@ export function GraphPanel({ variant = 'social', onOpenChat, onOpenPortrait }: {
     return graph
   }, [graph, depthAnchor, settings.depth])
   const selected = useMemo(() => graph.nodes.find(n => n.id === selectedId) ?? null, [graph, selectedId])
-  const topSuggestions = useMemo(() => {
-    if (isKnowledgeMode) return { inactive: [], important: [] }
-    // 待破冰: 亲密度低但有互动的
-    const inactive = [...graph.nodes]
-      .filter(n => n.kind === 'person' && (n.intimacy ?? 0) > 0 && (n.intimacy ?? 0) < 50)
-      .sort((a, b) => (a.intimacy ?? 0) - (b.intimacy ?? 0))
-      .slice(0, 5)
-      .map(n => ({ id: n.id, label: n.label, reason: '互动较少，建议破冰' }))
-    // 高优先级: 亲密度高
-    const important = [...graph.nodes]
-      .filter(n => n.kind === 'person' && (n.intimacy ?? 0) >= 100)
-      .sort((a, b) => (b.intimacy ?? 0) - (a.intimacy ?? 0))
-      .slice(0, 5)
-      .map(n => ({ id: n.id, label: n.label, reason: '核心客户，重点维护' }))
-    return { inactive, important }
-  }, [graph, isKnowledgeMode])
-
-  const topFriends = useMemo(() => {
-    if (isKnowledgeMode) return []
-    return [...graph.nodes]
-      .filter(n => n.kind === 'person')
-      .sort((a, b) => (b.intimacy ?? 0) - (a.intimacy ?? 0))
-      .slice(0, 5)
-  }, [graph, isKnowledgeMode])
+  const { topFriends, topSuggestions } = useMemo(
+    () => rankGraphContacts(isKnowledgeMode ? [] : graph.nodes),
+    [graph.nodes, isKnowledgeMode],
+  )
 
   const communities = useMemo(() => groupCommunities(graph), [graph])
   const selectedConnections = useMemo(() => (selectedId ? connectedEdgesOf(graph, selectedId) : []), [graph, selectedId])

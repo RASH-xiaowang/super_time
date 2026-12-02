@@ -536,6 +536,25 @@
 /* 撤回提示行 */
 .revokeNote { font-size: 11px; color: var(--nm-text-2); margin: 0; line-height: 1.6; }
 
+/* 驾驶舱快捷入口：与上方纯数字 KPI 分开，保留默认的键盘焦点环。 */
+.kpiTitle {
+  color: var(--nm-text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.kpiValue {
+  margin-top: var(--nm-s-1);
+  padding: var(--nm-s-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--nm-brand);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.kpiValue:hover { text-decoration: underline; }
+
 /* ── KPI 条（仅总览指标条内生效）────────────────────────── */
 .ovKpiLink {
   display: block;

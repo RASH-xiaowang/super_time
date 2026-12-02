@@ -11,6 +11,8 @@
  * 上下滚动），所以这两个常量不再有消费者 —— 留着它们只会让人以为还有另一套缩放。
  */
 
+import { allPagesVisited, type OnboardingState } from './store.ts'
+
 /**
  * 主进程 `app:versions` 下发的事实（形状见 `src/backend/ipc-misc.js`）。
  *
@@ -38,9 +40,36 @@ export interface RuntimeVersions {
  */
 export const APP_VERSION = '1.4.4'
 
-/** 启动页阶段 = 4 个介绍页 + 两道闸门（隐私同意 → 授权验证）。 */
+/** 账号配置站：检测账号、数据库密钥、图片密钥。介绍页之外，切换账号时也会单独打开。 */
+export const SETUP_STAGE = 'setup' as const
+
+/** 启动页阶段 = 4 个介绍页 + 账号配置 + 两道闸门（隐私同意 → 授权验证）。 */
 export const CONSENT_STAGE = 'consent' as const
 /** 授权是最后一道闸门（商业闸门）。 */
 export const LICENSE_STAGE = 'license' as const
-/** 启动页的全部阶段：内容页 id + 两个闸门。 */
-export type OnboardingStage = 'home' | 'features' | 'help' | 'about' | typeof CONSENT_STAGE | typeof LICENSE_STAGE
+/** 启动页的全部阶段：四个内容页、隐私同意、授权验证和账号配置。 */
+export type OnboardingStage = 'home' | 'features' | 'help' | 'about' | typeof SETUP_STAGE | typeof CONSENT_STAGE | typeof LICENSE_STAGE
+
+/** 授权页的「继续」不能跳过首次账号配置。许可事实仍由调用方现有的授权检查取得。 */
+export function licenseContinueAction(state: OnboardingState, requireConsent: boolean, licenseUsable: boolean): 'blocked' | 'setup' | 'enter' {
+  if (requireConsent || !licenseUsable) return 'blocked'
+  if (state.completed) return 'enter'
+  return allPagesVisited(state) ? 'setup' : 'blocked'
+}
+
+/** 在渲染前收紧跳转；不能先挂载一个受限面板，再等 effect 把它摘掉。 */
+export function visibleIntroStage(requested: OnboardingStage, consentGate: boolean, setupReady: boolean): OnboardingStage {
+  if (consentGate && (requested === LICENSE_STAGE || requested === SETUP_STAGE)) return CONSENT_STAGE
+  if (requested === SETUP_STAGE && !setupReady) return LICENSE_STAGE
+  if (requested === CONSENT_STAGE && !consentGate) return LICENSE_STAGE
+  return requested
+}
+
+export function stepIntroStage(requested: OnboardingStage, delta: 1 | -1, order: readonly OnboardingStage[], consentGate: boolean, setupReady: boolean): OnboardingStage {
+  const current = visibleIntroStage(requested, consentGate, setupReady)
+  if (current === CONSENT_STAGE && delta > 0) return current
+  const index = order.indexOf(current)
+  if (index < 0) return current
+  const next = Math.max(0, Math.min(order.length - 1, index + delta))
+  return visibleIntroStage(order[next] ?? current, consentGate, setupReady)
+}

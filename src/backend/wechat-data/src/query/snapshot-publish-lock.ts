@@ -19,11 +19,99 @@
  * @module query/snapshot-publish-lock
  */
 
+import { resolve } from 'node:path'
+
+function targetKey(target: string): string {
+  const absolute = resolve(target)
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute
+}
+
 /** 等另一个写者发布的最长时间；超时按「本轮失败」返回，交给调用方的退避。 */
 export const PUBLISH_LOCK_WAIT_MS = 3_000
 
-/** 每个目标当前队尾（resolve 即释放）。 */
-const tails = new Map<string, Promise<void>>()
+type PublishQueue = Set<() => void>
+
+/** 目标有持有者时保留队列（即使为空）；Set 的插入顺序就是等待者的 FIFO 顺序。 */
+const queues = new Map<string, PublishQueue>()
+
+// Readers run in other isolates now. Invalidate overlapping replies at the
+// actual publication, not at the later UI event that coalesces a whole sync tick.
+let publishEpoch = 0
+let activePublications = 0
+const quiescentWaiters = new Set<() => void>()
+const publishingTargets = new Set<string>()
+const scanFences = new Map<string, Set<Int32Array>>()
+
+/** Let a long read of this exact file release its SQLite handle before replace retries. */
+export function cancelScanOnPublish(target: string, flag: Int32Array): () => void {
+  const key = targetKey(target)
+  if (publishingTargets.has(key)) {
+    Atomics.store(flag, 0, 1)
+    return () => {}
+  }
+  let scans = scanFences.get(key)
+  if (!scans) scanFences.set(key, scans = new Set())
+  scans.add(flag)
+  return () => {
+    scans.delete(flag)
+    if (scans.size === 0 && scanFences.get(key) === scans) scanFences.delete(key)
+  }
+}
+
+export function capturePublishFence(): () => boolean {
+  const epoch = publishEpoch
+  const startedStable = activePublications === 0
+  return () => startedStable && activePublications === 0 && publishEpoch === epoch
+}
+
+/** Wait briefly for a stable dispatch point. Never hold the publisher's lock. */
+export function waitForPublishFence(waitMs = 300): Promise<boolean> {
+  if (activePublications === 0) return Promise.resolve(true)
+  return new Promise(resolve => {
+    const settled = () => { clearTimeout(timer); resolve(true) }
+    const timer = setTimeout(() => { quiescentWaiters.delete(settled); resolve(false) }, waitMs)
+    quiescentWaiters.add(settled)
+  })
+}
+
+/** Wrap only the actual snapshot/sidecar replacement, not preparation or lock wait. */
+export async function withPublishFence<T>(target: string, publish: () => Promise<T>): Promise<T> {
+  const key = targetKey(target)
+  publishEpoch++
+  activePublications++
+  publishingTargets.add(key)
+  for (const flag of scanFences.get(key) ?? []) Atomics.store(flag, 0, 1)
+  try { return await publish() } finally {
+    publishingTargets.delete(key)
+    activePublications--
+    if (activePublications === 0) {
+      for (const settle of quiescentWaiters) settle()
+      quiescentWaiters.clear()
+    }
+  }
+}
+
+function acquire(key: string, waitMs: number): Promise<PublishQueue> {
+  const queue = queues.get(key)
+  if (queue === undefined) {
+    const empty: PublishQueue = new Set()
+    queues.set(key, empty)
+    return Promise.resolve(empty)
+  }
+
+  return new Promise((resolve, reject) => {
+    const grant = (): void => {
+      clearTimeout(timer)
+      resolve(queue)
+    }
+    const timer = setTimeout(() => {
+      // 超时只撤销自己的等待，不释放持有者的锁。
+      queue.delete(grant)
+      reject(new Error('快照发布等待超时（另一写者仍在发布）'))
+    }, waitMs)
+    queue.add(grant)
+  })
+}
 
 /**
  * 在目标的发布锁内执行 `fn`。
@@ -34,24 +122,18 @@ const tails = new Map<string, Promise<void>>()
  * @throws 等待超过 `waitMs`（另一写者仍占着），或 `fn` 自身抛错。
  */
 export async function withPublishLock<T>(key: string, fn: () => Promise<T>, waitMs = PUBLISH_LOCK_WAIT_MS): Promise<T> {
-  const prev = tails.get(key) ?? Promise.resolve()
-  let release: () => void = () => { /* 尚未赋值时不应被调用 */ }
-  const gate = new Promise<void>((resolve) => { release = resolve })
-  const mine = prev.then(() => gate)
-  tails.set(key, mine)
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const canonical = targetKey(key)
+  const queue = await acquire(canonical, waitMs)
   try {
-    await Promise.race([
-      prev,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { reject(new Error('快照发布等待超时（另一写者仍在发布）')) }, waitMs)
-      }),
-    ])
     return await fn()
   } finally {
-    if (timer !== undefined) clearTimeout(timer)
-    release()
-    // 只有队尾还是自己时才清理，避免把后来者的门闩抹掉。
-    if (tails.get(key) === mine) tails.delete(key)
+    const next = queue.values().next()
+    if (next.done) {
+      queues.delete(canonical)
+    } else {
+      // 直接移交，保留目标的队列以防新来的发布插队。
+      queue.delete(next.value)
+      next.value()
+    }
   }
 }

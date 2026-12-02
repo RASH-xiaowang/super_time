@@ -219,7 +219,9 @@ describe('宿主重试模块的加载边界', () => {
     expect(bundleBuildSource).toContain("fetch-retry.ts")
     expect(bundleBuildSource).toContain('rpa-media.ts')
     expect(bundleBuildSource).toContain('message-webhook.ts')
-    expect(bundleBuildSource).toContain('entryPoints: [entry, fetchRetryEntry, rpaMediaEntry, messageWebhookEntry]')
+    const entries = /entryPoints:\s*\[([^\]]*)\]/.exec(bundleBuildSource)?.[1]
+      ?.split(',').map((name) => name.trim())
+    expect(entries).toEqual(expect.arrayContaining(['entry', 'fetchRetryEntry', 'rpaMediaEntry', 'messageWebhookEntry']))
 
     const smallImport = llmHttpSource.indexOf("import('./wechat-data/lib/net/fetch-retry.js')")
     const fullImport = llmHttpSource.indexOf("import('./wechat-data/lib/index.js')")

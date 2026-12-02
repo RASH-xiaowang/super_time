@@ -91,15 +91,15 @@ describe('坐标落盘：合并到静默期，绝不逐帧写', () => {
 describe('布局重排：只随结构与力度参数发生，且合并连续变化', () => {
   it('重排走静默期定时器', () => {
     expect(code).toContain('const RELAYOUT_SETTLE_MS = 90')
-    expect(code).toMatch(/createRestartableTimer\(\{\s*delayMs: RELAYOUT_SETTLE_MS,\s*run: \(\) => \{ void relayoutNow\(false\) \},?\s*\}\)/)
-    expect(code).toContain('layoutTimerRef.current.restart()')
+    expect(code).toMatch(/createRestartableTimer\(\{\s*delayMs: RELAYOUT_SETTLE_MS,\s*run: \(\) => \{ void relayoutNow\(layoutSession\.fresh\) \},?\s*\}\)/)
+    expect(code).toContain('if (layoutSession.visible) layoutTimerRef.current.restart()')
     expect(code).toContain('const previousGraphRef = useRef<BuiltGraph | null>(null)')
   })
 
   it('布局 effect 的依赖只有图与力度指纹 —— 外观参数不该触发整图重排', () => {
     expect(code).toContain('const forceKey = forceKeyOf(settings)')
     const deps = depsOf('useEffect(() => {\n    const graphChanged = previousGraphRef.current !== graph')
-    expect(deps).toBe('[graph, forceKey, shapeKey, relayoutNow, runForcePreview]')
+    expect(deps).toBe('[graph, forceKey, shapeKey, positionScope, relayoutNow, runForcePreview, layoutSession]')
     for (const cosmetic of ['nodeScale', 'labelOpacity', 'edgeWidth', 'showArrows', 'showLabels', 'showGrid', 'blurNodes']) {
       expect(deps).not.toContain(cosmetic)
     }
@@ -213,7 +213,7 @@ describe('回调依赖链必须稳定：悬停/选中不许连锁触发整图重
     expect(depsOf('const paint = useCallback((): void =>')).toBe('[buildScene, drawMinimap, hoverHit, spriteMap]')
     expect(depsOf('const scheduleFrame = useCallback')).toBe('[paint]')
     expect(depsOf('const fitView = useCallback')).toBe('[scheduleFrame]')
-    expect(depsOf('const relayoutNow = useCallback')).toBe('[fitView, scheduleFrame]')
+    expect(depsOf('const relayoutNow = useCallback')).toBe('[fitView, scheduleFrame, layoutSession]')
     expect(depsOf('const buildScene = useCallback')).toBe('[avatarIdOf]')
   })
 

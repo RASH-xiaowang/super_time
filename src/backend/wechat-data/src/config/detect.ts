@@ -45,12 +45,21 @@ function iniDataBases(): string[] {
   return bases
 }
 
+let installPathCache: string | null = null
+
 /**
  * WeChat 4.x install path from `HKCU\Software\Tencent\Weixin\InstallPath`
  * (Windows only; '' elsewhere). The install dir is also a valid data base when
- * the user kept the default data layout.
+ * the user kept the default data layout. The registry read spawns `reg.exe`,
+ * so the result is kept for the process lifetime.
  */
 export function weixinInstallPath(): string {
+  if (installPathCache !== null) return installPathCache
+  installPathCache = readWeixinInstallPath()
+  return installPathCache
+}
+
+function readWeixinInstallPath(): string {
   if (process.platform !== 'win32') return ''
   try {
     const out = execFileSync(
@@ -125,21 +134,22 @@ export function detectWechatAccounts(
       if (!existsSync(dbStorage)) continue
       // wxid is the dir name before the instance suffix (e.g. wxid_xxx_63e5)
       const wxid = normalizeWxidDir(entry.name) || '未知账号'
+      // 只看 message 目录自己的 mtime。逐个 stat 里面的分片会在大账号上堵住后端，
+      // 而目录 mtime 在分片写入时就会更新。
       let lastActive: number | undefined
       try {
         const msgDir = join(dbStorage, 'message')
         if (existsSync(msgDir)) {
-          let newest = 0
-          for (const f of readdirSync(msgDir)) {
-            try { newest = Math.max(newest, statSync(join(msgDir, f)).mtimeMs) } catch { /* skip */ }
-          }
+          const newest = statSync(msgDir).mtimeMs
           lastActive = newest ? Math.floor(newest / 1000) : undefined
         }
       } catch { /* skip */ }
       const acct: { wxid: string; db_dir: string; last_active?: number; db_files?: number } = { wxid, db_dir: dbStorage }
       if (lastActive) acct.last_active = lastActive
-      const dbs = scanDbFiles(dbStorage)
-      if (dbs.length > 0) acct.db_files = dbs.length
+      // 账号卡片只要个数。解密仍走 scanDbFiles 的完整清单，这里只数到 db_storage 下两层，
+      // 避免为了一个数字把整棵媒体目录扫进后端的单线程。
+      const dbCount = countDbFilesShallow(dbStorage)
+      if (dbCount > 0) acct.db_files = dbCount
       out.push(acct)
     }
   }
@@ -159,6 +169,22 @@ export function normalizeWxidDir(name: string): string {
   const rest = name.slice('wxid_'.length)
   const pos = rest.indexOf('_')
   return pos >= 0 ? 'wxid_' + rest.slice(0, pos) : name
+}
+
+/** 账号列表用的浅层计数：db_storage 本身和它下面两层里的 .db，不进入更深处的媒体目录。 */
+function countDbFilesShallow(dir: string, depth = 0): number {
+  if (depth > 2 || !existsSync(dir)) return 0
+  let count = 0
+  try {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (depth < 2) count += countDbFilesShallow(join(dir, entry.name), depth + 1)
+        continue
+      }
+      if (entry.name.endsWith('.db') && !entry.name.includes('-wal') && !entry.name.includes('-shm')) count += 1
+    }
+  } catch { /* skip */ }
+  return count
 }
 
 /** Recursively collect .db files under a dir (depth-limited). */

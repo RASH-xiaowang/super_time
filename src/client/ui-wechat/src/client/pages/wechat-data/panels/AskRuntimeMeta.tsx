@@ -26,7 +26,7 @@ import type {
   ToolCallTrace,
 } from './use-ask.ts'
 import { ResourceCard } from './resource-card.tsx'
-import { identityLabel, withEnterprise } from './enterprise-identity.ts'
+import { citationDisplayName, identityLabel, readableIdentityName, withEnterprise } from './enterprise-identity.ts'
 import { IdentityName } from './identity.tsx'
 import { askToolNameLabel } from './ask-tool-labels.ts'
 import css from './ask-runtime.module.css'
@@ -177,23 +177,26 @@ function ToolRow({ call }: { call: ToolCallTrace }): React.JSX.Element {
 function EvidenceItemRow({ item }: { item: EvidenceItem }): React.JSX.Element {
   const tools = Array.isArray(item.tools) ? item.tools : item.tool ? [item.tool] : []
   const username = item.locator.type === 'message' ? item.locator.username : ''
-  const name = withEnterprise(item.name || '未命名来源', item.enterpriseName)
+  const identity = { ...item, username }
+  const name = username ? citationDisplayName(identity) : item.name || '未命名来源'
+  const sender = username ? readableIdentityName(item.sender, username) : item.sender
+  const label = withEnterprise(name, item.enterpriseName)
   return (
     <li className={css.evidenceRow}>
       <div className={css.evidenceHead}>
         <span className={css.evidenceKind}>{evidenceHeading(item)}</span>
         {username
           ? (
-              <IdentityName className={css.evidenceName} name={item.name || username} username={username} size={18} title={identityLabel(item)}>
-                {name}
+              <IdentityName className={css.evidenceName} name={name} username={username} size={18} title={identityLabel(identity)}>
+                {label}
               </IdentityName>
             )
-          : <span className={css.evidenceName} title={identityLabel(item)}>{name}</span>}
+          : <span className={css.evidenceName} title={identityLabel(identity)}>{label}</span>}
         {item.time && <span className={css.evidenceTime}>{item.time}</span>}
       </div>
-      {item.sender && (
+      {sender && (
         <div className={css.evidenceSender}>
-          {withEnterprise(item.sender, item.senderEnterpriseName)}
+          {withEnterprise(sender, item.senderEnterpriseName)}
         </div>
       )}
       <div className={css.evidenceSnippet} title={item.snippet}>{item.snippet}</div>

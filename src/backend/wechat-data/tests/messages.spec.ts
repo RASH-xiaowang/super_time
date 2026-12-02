@@ -87,6 +87,37 @@ describe('queryMessages / queryNewMessages', () => {
     expect(delta.messages[7]?.localId).toBe(105)
   })
 
+  it('正常分页和实时增量都用实际昵称，不让写成账号的备注盖住昵称', () => {
+    const root = tempRoot()
+    const talker = '789@chatroom'
+    const member = 'wxid_fixture_sender'
+    const self = 'wxid_fixture_self'
+    const table = 'Msg_' + createHash('md5').update(talker, 'utf8').digest('hex')
+    makeDb(join(root, 'contact', 'contact.db'), (db) => {
+      db.exec('CREATE TABLE contact (username TEXT, remark TEXT, nick_name TEXT, alias TEXT)')
+      const insert = db.prepare('INSERT INTO contact VALUES (?, ?, ?, ?)')
+      insert.run(member, member.toUpperCase(), '海棠', '')
+      insert.run(self, 'PUBLIC_HANDLE', '小舟', 'public_handle')
+    })
+    makeDb(join(root, 'message', 'message_0.db'), (db) => {
+      db.exec(`CREATE TABLE "${table}" (local_id INTEGER PRIMARY KEY, sort_seq INTEGER, local_type INTEGER, create_time INTEGER, real_sender_id INTEGER, message_content TEXT)`)
+      db.exec('CREATE TABLE Name2Id (user_name TEXT)')
+      const insertName = db.prepare('INSERT INTO Name2Id VALUES (?)')
+      insertName.run(member)
+      insertName.run(self)
+      const insert = db.prepare(`INSERT INTO "${table}" VALUES (?, ?, ?, ?, ?, ?)`)
+      insert.run(1, 1, 1, 1700000001, 1, '来自群成员')
+      insert.run(2, 2, 1, 1700000002, 2, '来自本人')
+    })
+
+    for (const snapshot of [queryMessages(root, talker, 10, undefined, self), queryNewMessages(root, talker, 0, 10, self)]) {
+      expect(snapshot.messages).toMatchObject([
+        { localId: 1, sender: member, senderName: '海棠', isSender: 0 },
+        { localId: 2, sender: self, senderName: '小舟', isSender: 1 },
+      ])
+    }
+  })
+
   it('单聊接收方向的消息带上 sender（缓存归属可校验），自己发的消息不被标成对方', () => {
     const root = tempRoot()
     const talker = 'wxid_peer'

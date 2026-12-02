@@ -59,6 +59,10 @@ const INTERACTIVE_METHODS = Object.freeze(new Set([
 
 const CANCEL_METHODS = Object.freeze(new Set(Object.values(CALL_CANCEL_METHODS)));
 
+// These can occupy a read lane for a long time without needing the long RPC
+// timeout. Keep the other admission slot available for chat/page reads.
+const BACKGROUND_ANALYTICS = new Set(['getWordCloud', 'getMediaAssets', 'getContact360', 'getGroupInsights']);
+
 /**
  * 不进调用闸队列的方法 —— **仍要过 `gatedWechatCall` 的许可 / 后端就绪闸**，
  * 只是不占并发名额、不参与排队上限（2026-10-18）。
@@ -177,6 +181,7 @@ function callPriorityFor(method, args) {
   }
   // 交互优先级先于长任务分类：播放请求仍享受长 RPC 窗口，但不进入重活车道。
   if (INTERACTIVE_METHODS.has(method)) return INTERACTIVE_PRIORITY;
+  if (BACKGROUND_ANALYTICS.has(method)) return HEAVY_PRIORITY;
   if (LONG_CALL_METHODS.has(method)) {
     return downgradeHeavyByArgs(method, args) ? NORMAL_PRIORITY : HEAVY_PRIORITY;
   }

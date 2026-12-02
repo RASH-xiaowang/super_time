@@ -547,15 +547,12 @@ export function useWechatDataUpdated(
  */
 export function useElapsedSeconds(active: boolean): number {
   const [elapsed, setElapsed] = useState(0)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   useEffect(() => {
     if (!active) return
     const t0 = Date.now()
     setElapsed(0)
-    timerRef.current = setInterval(() => { setElapsed(Math.round((Date.now() - t0) / 1000)) }, 1000)
-    return () => {
-      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null }
-    }
+    const timer = setInterval(() => { setElapsed(Math.round((Date.now() - t0) / 1000)) }, 1000)
+    return () => { clearInterval(timer) }
   }, [active])
   return elapsed
 }

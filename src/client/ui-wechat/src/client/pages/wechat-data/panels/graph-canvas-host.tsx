@@ -10,7 +10,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { apiGetAvatarsLocal } from '../api.ts'
 import { createRestartableTimer, type RestartableTimer } from './timers.ts'
-import { loadSavedPositions, previewLayout, runLayout, savePositions, socialLookStale, warmLayoutIterations, type GridPos } from './graph-layout.ts'
+import { loadSavedPositions, previewLayout, savePositions, socialLookStale, warmLayoutIterations, type GridPos } from './graph-layout.ts'
+import { useGraphLayoutSession } from './graph-layout-session.ts'
 import { SELF_ID, communityColor, groupCommunities, neighboursOf, type BuiltGraph, type GNode, type GraphSettings } from './graph-model.ts'
 import { PARAM_PREVIEW_BLEND, blendPositions, createPositionMotion, forcePreviewIntervalMs, stepPositionMotion, type PositionMotion } from './graph-motion.ts'
 import {
@@ -54,7 +55,6 @@ import {
 import { buildPoster, getPosterLayout, posterToDataUrl, type PosterCommunity, type PosterInput, type PosterLegendItem, type PosterRatio, type PosterRelation, type PosterStatItem, type PosterStyle } from './graph-poster.ts'
 import css from './graph.module.css'
 import { DragSimState, DragState, EMPTY_SET, EXPORT_BG, EXPORT_SIZES, GraphCanvasHandle, GraphCanvasProps, MiniTransform, PERSIST_SETTLE_MS, POSITION_CACHE_MAX, RELAYOUT_SETTLE_MS, REST_STEP, SETTLE_MS, avatarAssets, forceKeyOf, styleIsDark } from './graph-canvas-support.ts'
-import { disposeLayoutWorker } from './graph-layout.ts'
 import { drawGraphMinimap } from './graph-canvas-minimap.ts'
 
 /**
@@ -101,15 +101,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   /** 组件是否仍挂载。头像解码是异步的，回来时组件可能已经切走了（见头像 effect 的说明）。 */
   const mountedRef = useRef(true)
   const minimapRef = useRef<MiniTransform | null>(null)
-  /**
-   * 布局请求序号：每次发起 +1，回来时对不上就丢弃。
-   *
-   * 为什么不用「比较 graph 引用」：连续改两次力度参数时，第二次的请求可能先回来，
-   * 于是第一次的陈旧结果会盖掉新的 —— 表现是「滑杆拖回去之后图又跳回上一档的形状」。
-   */
+  // Reject late replies even when the worker finished before React's effect cleanup.
   const layoutSeqRef = useRef(0)
   /** 力度滑杆的逐帧轻量预览（与完整布局定时器分开）。 */
   const previewFrameRef = useRef(0)
+  const layoutSession = useGraphLayoutSession(layoutTimerRef, previewFrameRef)
   /** 上一次预览的开始时刻与下一次允许预览的最小间隔（按真实计算耗时自适应）。 */
   const previewLastAtRef = useRef(Number.NEGATIVE_INFINITY)
   const previewIntervalRef = useRef(0)
@@ -344,7 +340,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
    */
   const relayoutNow = useCallback(async (fresh: boolean): Promise<void> => {
     const p = propsRef.current
-    if (p.graph.nodes.length === 0) return
+    if (!layoutSession.visible || p.graph.nodes.length === 0) return
+    layoutTimerRef.current?.cancel()
+    layoutSession.dirty = true
+    layoutSession.fresh = fresh
     // 完整收敛开始后不再补一帧旧参数的预览，避免它把刚开始的平滑过渡打断。
     if (previewFrameRef.current !== 0) {
       cancelAnimationFrame(previewFrameRef.current)
@@ -361,20 +360,21 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
     // 自动布局从当前坐标热启动，没必要跑满首次布局的迭代数；手动「重新布局」仍跑完整档位。
     const iterations = fresh || needsFitRef.current ? undefined : warmLayoutIterations(p.graph.nodes.length)
-    const result = await runLayout({
+    const result = await layoutSession.runner.run({
       graph: p.graph,
       settings: p.settings,
+      scope: p.positionScope,
       ...(fresh ? { fresh: true } : { saved: positionsRef.current }),
       ...(iterations !== undefined ? { iterations } : {}),
     })
     // 期间又发起了新的布局、参数变化或结构变化：这份结果已经过期，丢掉。
-    // 只比较 seq 不够：旧结果可能在新请求的 90ms 静默期内返回，仍会把图盖回旧形状。
     const current = propsRef.current
     if (
-      seq !== layoutSeqRef.current ||
-      current.graph !== graphAtStart ||
-      forceKeyOf(current.settings) !== forceAtStart
+      !layoutSession.visible || result.engine === 'cancelled' || seq !== layoutSeqRef.current ||
+      current.graph !== graphAtStart || current.positionScope !== p.positionScope ||
+      current.settings.islandShape !== p.settings.islandShape || forceKeyOf(current.settings) !== forceAtStart
     ) return
+    layoutSession.dirty = false
 
     // 先在目标副本上完成尺度归一、固定节点还原与碰撞松弛，再一次性开始过渡。
     // 直接改 positionsRef 会让画面在目标计算到一半时短暂停留在半成品坐标上。
@@ -422,7 +422,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
     persistTimerRef.current?.restart()
     scheduleFrame()
-  }, [fitView, scheduleFrame])
+  }, [fitView, scheduleFrame, layoutSession])
 
   /**
    * 拖动六个力度滑杆时，先用少量 FA2 迭代做一帧预览。
@@ -432,12 +432,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
    * 预览与完整布局分开，避免每个 input 事件都跑满迭代数把主线程钉住。
    */
   const runForcePreview = useCallback((): void => {
-    if (previewFrameRef.current !== 0) return
+    if (!layoutSession.visible || previewFrameRef.current !== 0) return
     if (performance.now() - previewLastAtRef.current < previewIntervalRef.current) return
     previewFrameRef.current = requestAnimationFrame(() => {
       previewFrameRef.current = 0
       const p = propsRef.current
-      if (needsFitRef.current || p.settings.lockLayout || simRef.current || p.graph.nodes.length < 2) return
+      if (!layoutSession.visible || needsFitRef.current || p.settings.lockLayout || simRef.current || p.graph.nodes.length < 2) return
       const startedAt = performance.now()
       const next = previewLayout({
         graph: p.graph,
@@ -455,25 +455,24 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       const moved = blendPositions(positionsRef.current, next, PARAM_PREVIEW_BLEND, p.pinnedIds ?? EMPTY_SET)
       if (moved > 0) scheduleFrame()
     })
-  }, [scheduleFrame])
+  }, [scheduleFrame, layoutSession])
 
-  // 布局调度：结构（图 / 六个力度参数）变了才重排，并合并连续变化。
+  // Auto layouts use a warm start unless the graph needs its first fit.
   const forceKey = forceKeyOf(settings)
   const shapeKey = settings.islandShape
-  // 初值必须是 null：GraphCanvas 只在数据落地后才挂载，若把首帧 graph 当成“上一次”，
-  // 首次布局永远不会被调度。后续再比较引用即可区分结构变化与力度变化。
   const previousGraphRef = useRef<BuiltGraph | null>(null)
   const previousForceKeyRef = useRef<string | null>(null)
   const previousShapeRef = useRef<string | null>(null)
+  const scopeRef = useRef<string | null>(null)
   useEffect(() => {
-    const graphChanged = previousGraphRef.current !== graph
+    const graphChanged = previousGraphRef.current !== graph || scopeRef.current !== positionScope
     const forceChanged = previousForceKeyRef.current !== forceKey
     const shapeChanged = previousShapeRef.current !== null && previousShapeRef.current !== shapeKey
     previousGraphRef.current = graph
     previousForceKeyRef.current = forceKey
     previousShapeRef.current = shapeKey
     if (!graphChanged && !forceChanged && !shapeChanged) return
-    // 结构变化时旧过渡的节点 id 已经不可信；力度变化时先由预览接管。
+    layoutSession.runner.cancel()
     if (graphChanged) {
       motionRef.current = null
       if (previewFrameRef.current !== 0) {
@@ -482,24 +481,22 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       }
     }
     if (forceChanged && !graphChanged && !shapeChanged && !propsRef.current.settings.lockLayout) runForcePreview()
-    // 锁定布局只禁止自动重排，不阻止图结构自己完成首次安置，也不挡住形状切换。
-    if (forceChanged && !graphChanged && !shapeChanged && propsRef.current.settings.lockLayout) return
+    // 锁定力度不妨碍首次安置、结构变化或切换岛形状。
+    if (forceChanged && !graphChanged && !shapeChanged && propsRef.current.settings.lockLayout && !needsFitRef.current) {
+      layoutTimerRef.current?.cancel()
+      layoutSession.dirty = false
+      return
+    }
+    layoutSession.dirty = true
+    layoutSession.fresh = false
     if (!layoutTimerRef.current) {
       layoutTimerRef.current = createRestartableTimer({
         delayMs: RELAYOUT_SETTLE_MS,
-        run: () => { void relayoutNow(false) },
+        run: () => { void relayoutNow(layoutSession.fresh) },
       })
     }
-    layoutTimerRef.current.restart()
-  }, [graph, forceKey, shapeKey, relayoutNow, runForcePreview])
-  // 卸载要做两件事：① 清掉**这一张图**的排程；② 关掉**共享的**布局 worker。
-  // P3-13：`disposeLayoutWorker()` 早就定义了，但全仓没有一处调用 ——
-  // 于是每开一次图谱就多一个活着的 worker（模块级实例 + 线程），关掉页签也不释放。
-  useEffect(() => () => {
-    layoutTimerRef.current?.dispose()
-    if (previewFrameRef.current !== 0) cancelAnimationFrame(previewFrameRef.current)
-    disposeLayoutWorker()
-  }, [])
+    if (layoutSession.visible) layoutTimerRef.current.restart()
+  }, [graph, forceKey, shapeKey, positionScope, relayoutNow, runForcePreview, layoutSession])
 
   // 坐标落盘：走静默期合并；卸载时兜住最后一笔（布局落定/拖拽结束后立刻切走的情形）。
   useEffect(() => {
@@ -534,7 +531,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
    * 首次挂载时这里也会跑一次（`scopeRef` 初值为 null），等价于把手写初值那条路再走一遍，
    * 结果是幂等的。
    */
-  const scopeRef = useRef<string | null>(null)
   useEffect(() => {
     if (scopeRef.current === positionScope) return
     scopeRef.current = positionScope

@@ -1,6 +1,5 @@
 /**
- * SQLite 连接的底层策略边界。
- * 引入连接池化管理，监控连接数并动态调整页缓存策略。
+ * SQLite 连接的页缓存策略与统计。连接由调用方持有和关闭，这里不池化、不逐出。
  */
 import { DatabaseSync as NativeDatabaseSync } from 'node:sqlite'
 
@@ -9,13 +8,9 @@ type DatabaseSyncOptions = NonNullable<ConstructorParameters<typeof NativeDataba
 export type DatabaseSync = NativeDatabaseSync
 
 const DEFAULT_CACHE_KB = 256
-const MAX_POOL_SIZE = 16 // 增加连接池限制
 
 let readCacheKb = DEFAULT_CACHE_KB
 let writableCacheKb = DEFAULT_CACHE_KB
-
-// 简单的连接池管理器
-const connectionPool = new Set<NativeDatabaseSync>()
 
 function resolveCacheKb(value: unknown, fallback: number): number {
   const n = Number(value)
@@ -32,7 +27,8 @@ export function configureSqliteCachePolicy(input: { readOnlyKb?: unknown; writab
   )
 }
 
-const OWNED = Symbol('rea-sqlite-owned')
+/** 只记录本包装器的创建和显式关闭，不因统计而延长原生句柄的生命周期。 */
+const ownedConnections = new WeakSet<NativeDatabaseSync>()
 
 let openConnections = 0
 let peakConnections = 0
@@ -41,31 +37,30 @@ export function sqliteConnectionStats(): { open: number, peak: number } {
   return { open: openConnections, peak: peakConnections }
 }
 
+let readOnlyRequired = false
+
+/** @internal 仅由专用工作线程入口在接收任务前启用；不影响其他线程。 */
+export function enforceReadOnlySqlite(): void {
+  readOnlyRequired = true
+}
+
 export const DatabaseSync = new Proxy(NativeDatabaseSync, {
   construct(target, args) {
-    if (connectionPool.size >= MAX_POOL_SIZE) {
-        // 简单策略：如果超过连接池限制，强制关闭最旧的连接（示例简化逻辑）
-        const first = connectionPool.values().next().value
-        if (first) {
-            first.close()
-            connectionPool.delete(first)
-        }
-    }
-
-    const db = Reflect.construct(target, args)
     const options = args[1] as DatabaseSyncOptions | undefined
+    if (readOnlyRequired && options?.readOnly !== true) {
+      throw new Error('只读 SQLite 工作线程要求显式指定 readOnly: true')
+    }
+    const db: NativeDatabaseSync = Reflect.construct(target, args)
     const kb = options?.readOnly === true ? readCacheKb : writableCacheKb
     if (kb > 0) {
       try {
         db.exec(`PRAGMA cache_size = -${kb}`)
       } catch {}
     }
-    
-    connectionPool.add(db)
-    ;(db as unknown as Record<symbol, unknown>)[OWNED] = true
+
+    ownedConnections.add(db)
     openConnections += 1
     if (openConnections > peakConnections) peakConnections = openConnections
-    
     return db
   },
 }) as typeof NativeDatabaseSync
@@ -75,15 +70,8 @@ NativeDatabaseSync.prototype.close = function patchedClose(
   this: InstanceType<typeof NativeDatabaseSync>,
   ...args: Parameters<typeof nativeClose>
 ) {
-  connectionPool.delete(this)
   const result = nativeClose.apply(this, args)
-  try {
-    const self = this as unknown as Record<symbol, unknown>
-    if (self[OWNED] === true) {
-      self[OWNED] = false
-      openConnections = Math.max(0, openConnections - 1)
-    }
-  } catch {}
+  if (ownedConnections.delete(this)) openConnections -= 1
   return result
 } as typeof nativeClose
 

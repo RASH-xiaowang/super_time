@@ -1,6 +1,7 @@
 /**
  * 同步的**跨进程签名账**：把「哪个目标的源文件、已被成功解密成什么版本」落到磁盘。
- * 引入进程内缓存以彻底消解重复的 JSON 解析开销。
+ * 只在同步循环首次播种或有成功条目要合并时读盘。账本可能被其他进程替换、删除或写坏，
+ * 不保留进程内副本：读不到最新的有效签名时，多解一次比永久跳过旧快照安全。
  */
 
 import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -17,9 +18,6 @@ interface StateShape {
   entries: Record<string, SyncSourceSig>
 }
 
-/** 进程内缓存：缓存已解析的账本，避免冷启动后反复读盘。 */
-let cachedState: Map<string, SyncSourceSig> | null = null
-
 const pending = new Map<string, SyncSourceSig>()
 
 function statePath(decryptedDir: string): string {
@@ -33,8 +31,6 @@ function isSigShape(v: unknown): v is SyncSourceSig {
 }
 
 export function loadSyncSourceState(decryptedDir: string): Map<string, SyncSourceSig> {
-  if (cachedState) return new Map(cachedState)
-
   const out = new Map<string, SyncSourceSig>()
   let parsed: unknown
   try {
@@ -46,33 +42,27 @@ export function loadSyncSourceState(decryptedDir: string): Map<string, SyncSourc
   const rec = parsed as Record<string, unknown>
   if (rec['version'] !== STATE_VERSION) return out
   const entries = rec['entries']
-  if (typeof entries !== 'object' || entries === null) return out
+  if (typeof entries !== 'object' || entries === null || Array.isArray(entries)) return out
   for (const [key, sig] of Object.entries(entries as Record<string, unknown>)) {
     if (isSigShape(sig)) out.set(key, { main: sig.main, wal: sig.wal })
   }
-  
-  cachedState = new Map(out)
   return out
 }
 
 export function noteSyncSourceState(key: string, sig: SyncSourceSig): void {
   pending.set(key, { main: sig.main, wal: sig.wal })
-  // 任何写入操作都应清空或更新缓存，这里清空以确保下次读盘数据的一致性
-  cachedState = null 
 }
 
 export function flushSyncSourceState(decryptedDir: string): boolean {
   if (pending.size === 0) return false
-  
+
   const base = loadSyncSourceState(decryptedDir)
   for (const [key, sig] of pending) {
     base.set(key, sig)
   }
+  // 只消费本轮条目。写盘失败时留旧账，下次启动重新解密，而不是把未落盘的签名当成已保存。
   pending.clear()
-  
-  // 更新缓存
-  cachedState = new Map(base)
-  
+
   const body: StateShape = { version: STATE_VERSION, entries: Object.fromEntries(base) }
   const target = statePath(decryptedDir)
   const tmp = target + '.tmp-' + String(process.pid) + '-' + String(Date.now())
@@ -88,7 +78,6 @@ export function flushSyncSourceState(decryptedDir: string): boolean {
 
 export function forgetPendingSyncSourceState(): void {
   pending.clear()
-  cachedState = null
 }
 /**
  * sync tick 内的 stat 分布（W2-2.3 实测，2026-10-11，本机，20 分片夹具）。

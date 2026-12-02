@@ -151,6 +151,31 @@ describe('AskRuntimeMeta', () => {
     expect(host.querySelector('a')).toBeNull()
   })
 
+  it('展开历史证据时保留可读昵称，但不显示内部会话或发送者账号', () => {
+    show(turn({
+      evidence: evidence({
+        items: [
+          {
+            evidenceId: 'msg:fixture:1', kind: 'hit', tool: 'search_messages', tools: [],
+            source: 'msg', name: 'wxid_fixture_chat', sender: '山岚', time: '', snippet: '消息一',
+            key: 'fixture:1', locator: { type: 'message', username: 'wxid_fixture_chat', localId: 1, key: 'fixture:1' },
+          },
+          {
+            evidenceId: 'msg:fixture:2', kind: 'hit', tool: 'search_messages', tools: [],
+            source: 'msg', name: '项目讨论群', sender: 'wxid_fixture_sender', time: '', snippet: '消息二',
+            key: 'fixture:2', locator: { type: 'message', username: '1234@chatroom', localId: 2, key: 'fixture:2' },
+          },
+        ],
+        stats: { ...evidence().stats, count: 2, messages: 2, total: 2, hitCount: 2 },
+      }),
+    }))
+    clickButton('证据包')
+    expect(host.textContent).toContain('山岚')
+    expect(host.textContent).toContain('项目讨论群')
+    expect(host.textContent).toContain('未命名来源')
+    expect(host.innerHTML).not.toMatch(/wxid_fixture_|1234@chatroom/)
+  })
+
   it('status=ok 但 withheld=true 时不显示绿色已完成，改为未采用警示', () => {
     show(turn({ status: 'ok', withheld: true }))
     const badge = need('[data-status="insufficient"]')

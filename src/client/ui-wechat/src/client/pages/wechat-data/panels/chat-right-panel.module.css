@@ -1,7 +1,7 @@
 /* 右栏「回复助手」：一个面板，纵向两段（这条消息怎么理解 / 可以这样回）。
  *
  * 面板外壳本身（边框 / 圆角 / 底色 / 头部）复用 `session-ask.module.css`
- * —— 与「AI 问答」同一处视觉语言；本文件只负责滚动区与段标题。
+ * —— 与「AI 问答」同一处视觉语言；本文件负责滚动区、段标题与底部的商机操作。
  *
  * 几何一律走令牌（UI-GEOMETRY-SPEC：新 CSS 文件零容忍）。 */
 
@@ -60,12 +60,18 @@
   overflow-wrap: anywhere;
 }
 
+.businessAction {
+  min-width: 0;
+  margin-top: var(--nm-dense-g5);
+  padding: var(--nm-dense-g5) var(--nm-s-4) 0;
+  border-top: 1px solid var(--nm-border);
+}
+
 .actionBtn {
   display: block;
-  width: calc(100% - 32px);
-  margin: 0 16px;
-  padding: 8px 0;
-  border-radius: 6px;
+  width: 100%;
+  padding: var(--nm-s-2) 0;
+  border-radius: var(--nm-r-md);
   background: var(--nm-bg-2);
   border: 1px solid var(--nm-border);
   color: var(--nm-text-1);
@@ -74,11 +80,21 @@
   cursor: pointer;
 }
 
-.actionBtn:hover {
-  background: var(--nm-bg-3);
+.actionBtn:enabled:hover {
+  background: var(--nm-bg-hover);
+  border-color: var(--nm-border-hover);
 }
 
 .actionBtn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.actionFeedback {
+  color: var(--nm-success-text);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.actionFeedback[role='alert'] { color: var(--nm-danger-text); }
+.actionFeedback:not(:empty) { padding: var(--nm-s-2) 0; }

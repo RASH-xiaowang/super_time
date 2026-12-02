@@ -52,4 +52,12 @@ describe('enterprise identity display helpers', () => {
       senderEnterpriseName: '乙方公司',
     })).toBe('张三（企业：甲方公司） · 李四（企业：乙方公司）')
   })
+
+  it('旧引用里的裸账号及带企业后缀的裸账号不会当作姓名', () => {
+    expect(identityLabel({ name: '', username: 'wxid_peer', sender: 'WXID_PEER' })).toBe('未命名来源')
+    expect(identityLabel({ name: '12345@chatroom', username: '12345@chatroom', sender: '山岚' })).toBe('群聊 · 山岚')
+    expect(identityLabel({ name: 'wxid_peer（企业：甲公司）', enterpriseName: '甲公司', sender: 'wxid_unknown' }))
+      .toBe('未命名来源（企业：甲公司）')
+    expect(identityLabel({ name: '公开号', username: 'gh_sample', sender: '小林' })).toBe('公开号 · 小林')
+  })
 })

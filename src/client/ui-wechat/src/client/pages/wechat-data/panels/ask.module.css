@@ -248,7 +248,7 @@
 .chatUserBubble {
   max-width: min(78%, 520px);
   padding: 11px 16px;
-  border-radius: var(--nm-r-lg) var(--nm-r-lg) 4px var(--nm-r-lg);
+  border-radius: var(--nm-r-lg) var(--nm-r-lg) var(--nm-r-sm) var(--nm-r-lg);
   background: var(--nm-brand);
   color: var(--nm-on-accent);
   font-size: 13.5px;
@@ -408,7 +408,7 @@
 }
 .planQueries { color: var(--nm-text-3); }
 .chatAnswer {
-  padding: 14px 18px;
+  padding: 14px var(--nm-s-4);
   border: 1px solid var(--nm-border);
   border-radius: 4px 14px 14px 14px;
   background: var(--nm-bg-card);

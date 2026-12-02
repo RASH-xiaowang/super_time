@@ -277,7 +277,7 @@ export function AnswerFeedback({ turn, patch }: {
                 <div key={`${c.username}:${c.local_id}:${ci}`} className={rcss.markRow}>
                   <IdentityName
                     className={rcss.markText}
-                    name={c.name || identityLabel(c)}
+                    name={identityLabel(c)}
                     username={c.username ?? ''}
                     size={18}
                     title={c.snippet}

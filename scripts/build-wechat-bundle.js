@@ -39,6 +39,13 @@ const rpaMediaOutfile = path.join(defaultOutdir, 'net', 'rpa-media.js');
 // 消息列表局域网 Webhook：宿主验签与后端签发共用同一份派生算法。
 const messageWebhookEntry = path.join(pkgSrc, 'net', 'message-webhook.ts');
 const messageWebhookOutfile = path.join(defaultOutdir, 'net', 'message-webhook.js');
+// 线程入口必须是独立文件：打进 index.js 的话 worker 无法再加载自己。
+const offthreadEntry = path.join(pkgSrc, 'offthread-worker.ts');
+const offthreadOutfile = path.join(defaultOutdir, 'offthread-worker.js');
+const offthreadReadEntry = path.join(pkgSrc, 'offthread-read-worker.ts');
+const offthreadReadOutfile = path.join(defaultOutdir, 'offthread-read-worker.js');
+const offthreadComputeEntry = path.join(pkgSrc, 'offthread-compute-worker.ts');
+const offthreadComputeOutfile = path.join(defaultOutdir, 'offthread-compute-worker.js');
 
 /**
  * 从 esbuild 的 metafile 里取产物字节数（N3）。
@@ -65,11 +72,10 @@ function outputBytes(metafile, outfile) {
 }
 
 /**
- * 把三份后端产物构建到指定目录。默认写回仓库，但一致性门禁会传临时目录，
+ * 把后端及独立线程入口构建到指定目录。默认写回仓库，但一致性门禁会传临时目录，
  * 这样“检查是否过期”不会先把工作树里的生成文件改掉。
  *
  * @param {{ outdir?: string, log?: boolean }} [opts]
- * @returns {Promise<{ result: import('esbuild').BuildResult, outfile: string, fetchRetryOutfile: string, rpaMediaOutfile: string, messageWebhookOutfile: string }>}
  */
 async function buildBundle(opts = {}) {
   const targetOutdir = opts.outdir || defaultOutdir;
@@ -77,8 +83,11 @@ async function buildBundle(opts = {}) {
   const targetFetchRetryOutfile = path.join(targetOutdir, 'net', 'fetch-retry.js');
   const targetRpaMediaOutfile = path.join(targetOutdir, 'net', 'rpa-media.js');
   const targetMessageWebhookOutfile = path.join(targetOutdir, 'net', 'message-webhook.js');
+  const targetOffthreadOutfile = path.join(targetOutdir, 'offthread-worker.js');
+  const targetOffthreadReadOutfile = path.join(targetOutdir, 'offthread-read-worker.js');
+  const targetOffthreadComputeOutfile = path.join(targetOutdir, 'offthread-compute-worker.js');
   const result = await esbuild.build({
-    entryPoints: [entry, fetchRetryEntry, rpaMediaEntry, messageWebhookEntry],
+    entryPoints: [entry, fetchRetryEntry, rpaMediaEntry, messageWebhookEntry, offthreadEntry, offthreadReadEntry, offthreadComputeEntry],
     bundle: true,
     format: 'esm',
     platform: 'node',
@@ -105,32 +114,31 @@ async function buildBundle(opts = {}) {
     },
     metafile: true,
   });
-  if (opts.log === false) {
-    return {
-      result,
-      outfile: targetOutfile,
-      fetchRetryOutfile: targetFetchRetryOutfile,
-      rpaMediaOutfile: targetRpaMediaOutfile,
-      messageWebhookOutfile: targetMessageWebhookOutfile,
-    };
-  }
+  const outputs = {
+    result,
+    outfile: targetOutfile,
+    fetchRetryOutfile: targetFetchRetryOutfile,
+    rpaMediaOutfile: targetRpaMediaOutfile,
+    messageWebhookOutfile: targetMessageWebhookOutfile,
+    offthreadOutfile: targetOffthreadOutfile,
+    offthreadReadOutfile: targetOffthreadReadOutfile,
+    offthreadComputeOutfile: targetOffthreadComputeOutfile,
+  };
+  if (opts.log === false) return outputs;
   // 源码行数最多的产物，报体积时带上字节数，避免 KB 四舍五入后与 esbuild 的读数对不上时无从核对。
   for (const [label, output] of [
     ['后端 bundle', targetOutfile],
     ['宿主 fetch-retry bundle', targetFetchRetryOutfile],
     ['宿主 rpa-media bundle', targetRpaMediaOutfile],
     ['宿主 message-webhook bundle', targetMessageWebhookOutfile],
+    ['扫描线程', targetOffthreadOutfile],
+    ['只读线程', targetOffthreadReadOutfile],
+    ['词云计算线程', targetOffthreadComputeOutfile],
   ]) {
     const bytes = outputBytes(result.metafile, output);
     console.log(`✅ ${label}已重建: ${path.relative(root, output)} (${(bytes / 1024).toFixed(1)} KB / ${bytes} B)`);
   }
-  return {
-    result,
-    outfile: targetOutfile,
-    fetchRetryOutfile: targetFetchRetryOutfile,
-    rpaMediaOutfile: targetRpaMediaOutfile,
-    messageWebhookOutfile: targetMessageWebhookOutfile,
-  };
+  return outputs;
 }
 
 async function main() {
@@ -156,4 +164,10 @@ module.exports = {
   rpaMediaOutfile,
   messageWebhookEntry,
   messageWebhookOutfile,
+  offthreadEntry,
+  offthreadOutfile,
+  offthreadReadEntry,
+  offthreadReadOutfile,
+  offthreadComputeEntry,
+  offthreadComputeOutfile,
 };

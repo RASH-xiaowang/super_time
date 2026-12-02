@@ -102,9 +102,9 @@ describe('querySelfProfile：只读自己那一行', () => {
     mkdirSync(contactDir, { recursive: true })
     const db = new DatabaseSync(join(contactDir, 'contact.db'))
     try {
-      db.exec('CREATE TABLE contact (username TEXT PRIMARY KEY, nick_name TEXT, remark TEXT, alias TEXT)')
-      db.prepare('INSERT INTO contact (username, nick_name, remark, alias) VALUES (?, ?, ?, ?)')
-        .run(SELF, '旧库昵称', '', '')
+      db.exec('CREATE TABLE contact (username TEXT PRIMARY KEY, nick_name TEXT, remark TEXT)')
+      db.prepare('INSERT INTO contact (username, nick_name, remark) VALUES (?, ?, ?)')
+        .run(SELF, '旧库昵称', '')
     } finally {
       db.close()
     }
@@ -117,6 +117,12 @@ describe('querySelfProfile：只读自己那一行', () => {
     const root = tempDataRoot()
     seedContact(root, { nick: '昵称甲', remark: '', alias: 'alias_me' })
     expect(querySelfProfile(root).name).toBe('昵称甲')
+  })
+
+  it.each([SELF.toUpperCase(), 'ALIAS_ME'])('备注「%s」实际是账号时使用本人昵称', (remark) => {
+    const root = tempDataRoot()
+    seedContact(root, { nick: '昵称甲', remark, alias: 'alias_me' })
+    expect(querySelfProfile(root)).toEqual({ username: SELF, name: '昵称甲', alias: 'alias_me' })
   })
 
   it('备注/昵称都空 ⇒ 回退微信号', () => {
@@ -151,7 +157,9 @@ describe('接线守卫：Remote / api / 侧栏 / 品牌兜底', () => {
     const base = join(import.meta.dirname, '..')
     const gateway = readFileSync(join(base, 'src', 'gateway-read.ts'), 'utf8')
     expect(gateway).toContain("@Remote('getSelfProfile')")
-    expect(gateway).toContain('querySelfProfile(this._dirs.decrypted)')
+    expect(gateway).toContain("runRead('getSelfProfile', { decrypted: this._dirs.decrypted })")
+    const reads = readFileSync(join(base, 'src', 'offthread-reads.ts'), 'utf8')
+    expect(reads).toContain("if (name === 'getSelfProfile') return querySelfProfile(decrypted)")
     const client = join(base, '..', '..', 'client', 'ui-wechat', 'src', 'client', 'pages', 'wechat-data')
     expect(readFileSync(join(client, 'api-read.ts'), 'utf8')).toContain('apiGetSelfProfile')
     expect(readFileSync(join(client, 'panels', 'brand-title.tsx'), 'utf8')).toContain("BRAND_NAME = 'Super Time'")

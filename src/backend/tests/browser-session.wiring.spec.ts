@@ -143,7 +143,12 @@ describe('③ 令牌门挡在应用外面，且两条传输路各就各位', () 
     const code = codeOnly(entrySrc)
     expect(code).toContain('!gatesBypassed && (!onboardingDone')
     expect(code).toContain('!gatesBypassed && !consented')
-    expect(code).toMatch(/if \(gatesBypassed\) \{\s*return <WechatDataPanel \/>/)
+    // LicenseGate 正反分支的 JSX 层级由 debug-gates.spec.ts 守卫；这里钉浏览器入口事实。
+    const caps = ts.createSourceFile('capabilities.ts', capsSrc, ts.ScriptTarget.Latest, true)
+    const localGateVerdict = caps.statements.filter(ts.isVariableStatement)
+      .flatMap((statement) => [...statement.declarationList.declarations])
+      .find((declaration) => declaration.name.getText(caps) === 'bypassLocalGates')
+    expect(localGateVerdict?.initializer?.getText(caps)).toBe('isBrowser')
     // 浏览器态不该挂调试横幅（文案里的 SUPERTIME_SKIP_ONBOARDING 在手机上根本没设过）
     expect(code, '调试横幅的守卫被换成了 gatesBypassed（手机上会出现「调试模式」横幅）')
       .toContain('if (!skipGates) return')

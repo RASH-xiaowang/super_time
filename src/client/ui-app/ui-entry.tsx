@@ -283,6 +283,22 @@ void (async (): Promise<void> => {
     render(s.state ?? 'down', s.lastError ?? null, s.restarts)
   })
 })()
+
+/** 只有 LicenseGate 已挂载的本机主界面能打开账号向导。 */
+function DesktopAccountFlow({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const [switching, setSwitching] = useState(false)
+  const endSwitch = useCallback(() => { setSwitching(false) }, [])
+  useEffect(() => {
+    if (!capabilities.isDesktop) return
+    const onSwitch = (): void => { setSwitching(true) }
+    window.addEventListener('super-time:switch-account', onSwitch)
+    return () => window.removeEventListener('super-time:switch-account', onSwitch)
+  }, [])
+  // 先卸载 Settings 的 Radix 焦点锁与旧配置快照；不能只在上面叠一层。
+  if (switching) return <OnboardingShell mode="switch" onComplete={endSwitch} />
+  return <>{children}</>
+}
+
 function WechatApp(): React.JSX.Element {
   const [open, setOpen] = useState(getOpen())
   // 启动页：首次必须浏览完；再次启动可跳过
@@ -402,7 +418,6 @@ function WechatApp(): React.JSX.Element {
     const api = window.electronAPI?.windowControls
     if (api?.close) api.close()
   }, [])
-  // 主界面「数据配置 → 高级设置 → 重新查看启动页」
   useEffect(() => {
     const onShow = (): void => {
       resetOnboarding()
@@ -454,7 +469,7 @@ function WechatApp(): React.JSX.Element {
     )
   }
 
-  // 三道闸门里有两道未过 → 启动页：4 个介绍页 → **隐私同意** → License 授权（H14 定的顺序）。
+  // 引导或授权未完成 → 介绍 → 隐私同意 → 授权验证 → 首次账号配置。
   // 同意屏由启动页排在授权**之前**，于是「机器上没有有效许可证」不再等于「永远看不到同意屏」。
   // `!gatesBypassed` 是豁免口子：调试豁免（主进程判定「非打包态 + 显式开关」）或手机浏览器态
   // （那三道闸门在这台设备上做不成，且令牌门已经代表桌面端主人授权过了 —— 见 capabilities.ts）。
@@ -525,12 +540,9 @@ function WechatApp(): React.JSX.Element {
   // gatesBypassed 时（调试豁免，或手机浏览器态 —— 授权由服务端逐调用把关，
   // 手机侧再查一次只会查到「这台设备没有许可证」，把一个已授权的会话挡在门外）；
   // 桌面端的正常路径仍由 LicenseGate 把关。
-  if (gatesBypassed) {
-    return <WechatDataPanel />
-  }
-  return (
+  return gatesBypassed ? <WechatDataPanel /> : (
     <LicenseGate>
-      <WechatDataPanel />
+      <DesktopAccountFlow><WechatDataPanel /></DesktopAccountFlow>
     </LicenseGate>
   )
 }

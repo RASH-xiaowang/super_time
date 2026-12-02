@@ -17,6 +17,8 @@ import { isMd5 } from '../md5.ts'
 import { DatabaseSync } from './db-open.ts'
 import { cachedBySig, contactMeta, fileSigOf, shardCatalogDirs, shardCatalogSig } from './meta.ts'
 
+export { isInternalWechatId, readableIdentityLabel, replaceWechatIds } from './identity-label.ts'
+
 const MSG_TABLE_PREFIX_RE = /^Msg_/i
 const DEFAULT_DIRS = ['message', 'bizchat'] as const
 
@@ -368,51 +370,6 @@ export function displayNameForUsername(
   const candidate = preferred?.trim() ?? ''
   if (candidate) return candidate
   return fallbackChatDisplayName(username)
-}
-
-const INTERNAL_WECHAT_ID_RE = /(?:[a-z0-9][a-z0-9_.-]*@(?:chatroom|openim|weclaw)|(?:wxid|gh)_[a-z0-9_.-]+)/i
-const INTERNAL_WECHAT_ID_GLOBAL_RE = /(?:[a-z0-9][a-z0-9_.-]*@(?:chatroom|openim|weclaw)|(?:wxid|gh)_[a-z0-9_.-]+)/gi
-const GENERATED_GROUP_LABEL_RE = /^群聊\s+\d+$/i
-
-/** Whether a value is an internal WeChat identifier rather than a display label. */
-export function isInternalWechatId(value: string): boolean {
-  return INTERNAL_WECHAT_ID_RE.test(value.trim())
-}
-
-/**
- * Return a user-facing name only when it is safe to show to the model/user.
- *
- * Contact maps can contain generated fallbacks such as `群聊 123`; those are
- * useful inside the app, but must not be mistaken for a real customer name in
- * an AI answer.
- */
-export function readableIdentityLabel(value: string, raw = ''): string {
-  const clean = value.trim()
-  if (
-    clean === ''
-    || clean === raw.trim()
-    || isInternalWechatId(clean)
-    || GENERATED_GROUP_LABEL_RE.test(clean)
-  ) return ''
-  return clean
-}
-
-/**
- * Replace internal IDs embedded in message text with human-readable labels.
- *
- * Group message bodies and quoted XML occasionally retain `wxid_*` or
- * `...@chatroom` tokens. Resolving them at the tool boundary prevents the
- * synthesis model from copying implementation details into the final answer.
- */
-export function replaceWechatIds(
-  text: string,
-  labelOf: (id: string) => string | undefined,
-  fallbackOf: (id: string) => string,
-): string {
-  if (text === '') return ''
-  return text.replace(INTERNAL_WECHAT_ID_GLOBAL_RE, (raw) => {
-    return readableIdentityLabel(labelOf(raw) ?? '', raw) || fallbackOf(raw)
-  })
 }
 
 /** Session titles are the best readable fallback for groups absent from contact DBs. */

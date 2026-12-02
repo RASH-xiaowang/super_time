@@ -67,7 +67,8 @@ const KNOWN_BIG: ReadonlyArray<string> = [
   // 2026-10-27：节点搜索浮层抽成 GraphSearchBox，身份行改动不再计入面板函数 ⇒ 497 → 476。
   // 2026-11-25：选中边与核心圈说明抽到面板外 ⇒ 543 → 540。
   // 同日群名参数并进已有属性行 ⇒ 540 → 539。
-  'src/client/ui-wechat/src/client/pages/wechat-data/panels/Graph.tsx  GraphPanel  462',
+  // 2026-12-02：联系人排行与经营建议的派生逻辑移出面板。
+  'src/client/ui-wechat/src/client/pages/wechat-data/panels/Graph.tsx  GraphPanel  460',
   // 2026-10-17：`reportIndexAction` / `resolveSystemPrompt` 抽成模块级（系统提示词覆盖 +
   // 索引日志），`emptyAnswerText` / `describeScope` / `normalizeKbId` 同批 ⇒ 519 → 516。
   // 棘轮只许变小，成果要记账。
@@ -139,7 +140,7 @@ const KNOWN_BIG: ReadonlyArray<string> = [
   // ⚠️ 这是**按实测重登记**，不是放宽阈值（LIMIT 仍 250，且该函数仍在台账内、只许再变小）：
   // 设置面板的拆分欠账没消失，下一位改到这里应先抽 `AdvancedSection` 之外的卡片再回头改数字。
   // 2026-10-23：导航与页面上下文抽到 settings-workspace.tsx ⇒ 299 → 284。
-  'src/client/ui-wechat/src/client/pages/wechat-data/panels/Settings.tsx  SettingsDesktopPanel  285',
+  'src/client/ui-wechat/src/client/pages/wechat-data/panels/Settings.tsx  SettingsDesktopPanel  265',
   // 2026-10-27：图谱输入类型移出函数签名 ⇒ 307 → 293。
   // 2026-11-25：和我的连线改回按消息量写依据，调用压回同一行 ⇒ 660 → 656。
   // 同日小组两两相连的调用收到函数外 ⇒ 656 → 655。

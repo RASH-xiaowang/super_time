@@ -37,10 +37,8 @@ function bodyOf(name: string): string {
 describe('W2-9.4 两个取消检查点都得在', () => {
   it('scanMessages：分片边界 + 让出边界', () => {
     const body = bodyOf('scanMessages')
-    const checks = body.match(/if \(isCancelled\(\)\) return \{ scanned, canceled: true \}/g) ?? []
-    expect(checks.length, '分片边界与让出边界两处检查，少一处就有停不下来的形状').toBe(2)
-    expect(body, '分片边界检查必须排在打开分片之前').toMatch(/if \(isCancelled\(\)\)[^\n]*\n\s*const path = join\(msgDir, file\)/)
-    expect(body, '让出点之后才检查（让出前检查等于没检查）').toMatch(/await yieldToLoop\(\)(?:\s*\/\/[^\n]*|\s*\n)*\s*if \(isCancelled\(\)\)/)
+    expect(body, '分片边界检查必须排在打开分片之前').toMatch(/if \(isCancelled\(\)\) return \{ scanned, canceled: true \}[^\n]*\n\s*const path = join\(msgDir, file\)/)
+    expect(body, '让出点之后才检查（让出前检查等于没检查）').toMatch(/await yieldToLoop\(\)\s*if \(isCancelled\(\)\) return \{ scanned: scanned \+ step.value, canceled: true \}/)
   })
 
   it('scanMoments：候选库边界 + 让出边界', () => {
@@ -52,7 +50,7 @@ describe('W2-9.4 两个取消检查点都得在', () => {
   it('取消**不抛错**：返回已算完的部分 + canceled 标记', () => {
     expect(src).toContain('scanned = r.scanned')
     expect(src).toContain('canceled = r.canceled')
-    expect(src).toContain('return { words, scanned, canceled }')
+    expect(src).toContain('return { words, scanned, canceled: canceled || isCancelled() }')
     // 反脆性：取消路径上不许出现 throw
     const body = bodyOf('computeWordCloud')
     expect(body, '取消改成抛错 ⇒ 用户自己切年份却看到红色报错').not.toMatch(/throw/)
@@ -66,22 +64,18 @@ describe('W2-9.4 半成品不许进缓存', () => {
   })
 
   it('词云这条真的用了它，且判据是「有没有被取消」', () => {
-    expect(src).toContain('(v) => v.canceled !== true,')
-    expect(src).toMatch(/\(\) => computeWordCloud\(decryptedDir, scope, username, year, isCancelled\)/)
+    expect(src).toContain('v.canceled !== true && !isCancelled()')
+    expect(src).toContain('const result = await computeWordCloud(decryptedDir, scope, username, year, contactSig, run, isCancelled)')
   })
 })
 
-describe('W2-9.4 票号按 scope 分桶', () => {
-  it('票号表是**模块级**的（放在函数里就成了每次调用一张新表，机制等于没接）', () => {
+describe('W2-9.4 在飞请求按 scope 分桶', () => {
+  it('同 scope 的独立调用共享模块级状态，和其它 scope 隔离', () => {
     const q = src.indexOf('export async function queryWordCloud')
-    expect(src.indexOf('const WORDCLOUD_TICKETS = new Map<string, number>()'), '票号表必须先于 queryWordCloud 出现').toBeLessThan(q)
-    const fnBody = src.slice(q)
-    expect(fnBody, '票号表/计数器声明漏进了函数体 ⇒ 每次调用都是一张新表').not.toContain('const WORDCLOUD_TICKETS = new Map')
-    expect(fnBody).not.toContain('let wordcloudTicketSeq = 0')
-  })
-
-  it('set 与 get 用的是同一个键（scope），不是全局一张', () => {
-    expect(src).toContain('WORDCLOUD_TICKETS.set(scope, ticket)')
-    expect(src).toContain('WORDCLOUD_TICKETS.get(scope)')
+    const flights = src.indexOf('const wordcloudFlights = new Map<Scope, WordCloudFlight>()')
+    expect(flights).toBeGreaterThan(-1)
+    expect(flights).toBeLessThan(q)
+    expect(src.slice(q)).toContain('wordcloudFlights.set(scope, flight)')
+    expect(src.slice(q)).toContain('wordcloudFlights.get(scope)')
   })
 })

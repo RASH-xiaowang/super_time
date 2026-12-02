@@ -17,6 +17,7 @@ import { useTransientNotice } from './hooks.tsx'
 import { PollRegistry, createPollRegistry } from './poll-registry.ts'
 import { CachedSettingsConfig, cacheableConfig, groupNavItems, Notice, runWhenIdle, SETTINGS_CONFIG_CACHE_KEY, SETTINGS_SCAN_TTL_MS, SETTINGS_SECRET_FIELDS, StepState, STEP_ICONS, STEPS, type SettingsNavItem } from './settings-common.tsx'
 import { sectionEls } from './settings-section-els.ts'
+import { readDetectCache, writeDetectCache } from '../detect-cache.ts'
 import { IconGlobeOutline14, IconPersonalizationOutline16, IconRefreshOutline14, IconSettingsOutline14, IconSparkle16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { ImageUpgradeResult, OriginalBatchResult, OriginalFetchPlan, WechatAccount, WechatConfigFull, WhisperStatus, WxcdnQuota } from '@deepseek-ai/dsh-wechat-data/types'
 import { useOriginalHarvest } from './use-original-harvest.ts'
@@ -35,7 +36,6 @@ export interface SettingsStateOptions {
 }
 
 // M21：面板与状态钩子共用的「短时缓存」（同样的查询不该在两侧各打一次）。
-let detectCache: { at: number; accounts: readonly WechatAccount[]; info: { version?: string; install_dir?: string }; total: number } | null = null
 let whisperStatusCache: { at: number; status: WhisperStatus } | null = null
 
 /** 下载进度的形状（`whisperDownloading` 的值类型，模块级复用三处）。 */
@@ -49,15 +49,28 @@ type WhisperProgress = { model: string; file: string; received: number; total: n
  * @param set - `setWhisperDownloading`。
  * @returns 停掉轮询的函数（调用方在 finally 里调）。
  */
-type SettingsNavKey = (typeof STEPS)[number]['key']
+type SettingsNavKey = 'account' | (typeof STEPS)[number]['key']
   | 'ai' | 'boundary' | 'privacy' | 'license' | 'update' | 'backup' | 'health' | 'hook' | 'remote' | 'advanced'
+
+function landingSection(section: string | undefined): string {
+  if (!section || section === 'detect' || section === 'dbkey' || section === 'imgkey' || section === 'settings') return 'account'
+  return section
+}
 
 function createSettingsNavItems(
   stepStates: Record<(typeof STEPS)[number]['key'], StepState>,
   stepValueOf: (key: (typeof STEPS)[number]['key']) => string,
 ): SettingsNavItem[] {
   return [
-    ...STEPS.map((s) => ({
+    {
+      key: 'account',
+      group: '配置向导',
+      label: '切换账号',
+      icon: STEP_ICONS.detect,
+      value: '启动页重新配置 · 保留已配置账号',
+      dot: 'ongoing' as const,
+    },
+    ...STEPS.filter((s) => s.key !== 'detect' && s.key !== 'dbkey' && s.key !== 'imgkey').map((s) => ({
       key: s.key,
       group: '配置向导',
       label: s.label,
@@ -262,7 +275,7 @@ export function useSettingsState({ inDialog = false, initialSection, onNavigateO
    * 语义已从「右侧只渲染这一节」改成**目录高亮**：15 节全部堆叠在同一个滚动区里连续滚动
    * （滚到一节末尾自然接下一节），这里只表示「现在看的是哪一节」，由滚动位置反推。
    */
-  const [activeKey, setActiveKey] = useState<string>(() => initialSection ?? 'detect')
+  const [activeKey, setActiveKey] = useState<string>(() => landingSection(initialSection))
   /** 右侧内容区：所有节共用的滚动容器。 */
   const paneRef = useRef<HTMLDivElement | null>(null)
   /** 程序化滚动期间（≤800ms）让滚动侦测让位，否则平滑滚动路过的一串中间节会把高亮带跑。 */
@@ -334,7 +347,7 @@ export function useSettingsState({ inDialog = false, initialSection, onNavigateO
   const userScrolled = useRef(false)
   useIsomorphicLayoutEffect(() => {
     if (!initialSection) return
-    const land = (): void => { if (!userScrolled.current) scrollToSection(initialSection, false) }
+    const land = (): void => { if (!userScrolled.current) scrollToSection(landingSection(initialSection), false) }
     land()
     const t1 = window.setTimeout(land, 400)
     const t2 = window.setTimeout(land, 1100)
@@ -426,8 +439,8 @@ export function useSettingsState({ inDialog = false, initialSection, onNavigateO
   useEffect(() => { runWhenIdle(() => { void refreshWhisper() }) }, [])
 
   const detect = async (force = false): Promise<void> => {
-    const cached = detectCache
-    if (!force && cached && Date.now() - cached.at < SETTINGS_SCAN_TTL_MS) {
+    const cached = readDetectCache()
+    if (!force && cached) {
       setAccounts(cached.accounts)
       setDetectInfo(cached.info)
       setDetectMsg({ kind: 'ok', text: `✓ 检测完成（缓存），发现 ${cached.total} 个微信账号` })
@@ -441,7 +454,7 @@ export function useSettingsState({ inDialog = false, initialSection, onNavigateO
       if (r.version) info.version = r.version
       if (r.install_dir) info.install_dir = r.install_dir
       setDetectInfo(info)
-      detectCache = { at: Date.now(), accounts: r.accounts, info, total: r.total }
+      writeDetectCache({ accounts: r.accounts, info, total: r.total })
       setDetectMsg({ kind: 'ok', text: `✓ 检测完成，发现 ${r.total} 个微信账号` })
     } catch (e) {
       setDetectMsg({ kind: 'err', text: '✗ ' + (e as Error).message })
@@ -936,7 +949,7 @@ export function useSettingsState({ inDialog = false, initialSection, onNavigateO
    * 其余的（文件资产 / 存储分析）交回宿主，由它关弹窗再切主内容区。
    */
   const SECTION_OF_TAB: Readonly<Record<string, string>> = {
-    settings: 'detect', privacytrust: 'boundary',
+    settings: 'account', privacytrust: 'boundary',
     backup: 'backup', health: 'health', hook: 'hook',
   }
   const innerNavigate = useCallback((tab: string): void => {

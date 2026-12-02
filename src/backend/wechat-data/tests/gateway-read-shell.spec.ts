@@ -299,7 +299,7 @@ function declaredRemotes(src: string): Array<{ remote: string; key: string }> {
 }
 
 describe('方法面：gateway-read.ts 声明的每个 @Remote 都在实例上', () => {
-  it('源码解析出的名单非空，且 @Remote 字符串与被装饰方法名一字不差', () => {
+  it('源码解析出的名单非空，且 @Remote 字符串与被装饰方法名一字不差', async () => {
     const pairs = declaredRemotes(readFileSync(GATEWAY_READ_SRC, 'utf8'))
     // 防空转：口径失效时（改了装饰器写法）这条必须先红，否则后面的断言全是假的。
     expect(pairs.length, '从 gateway-read.ts 里一个 @Remote 都没解析出来 —— 抓取口径失效').toBeGreaterThan(40)
@@ -309,7 +309,7 @@ describe('方法面：gateway-read.ts 声明的每个 @Remote 都在实例上', 
     expect(mismatched, '端点名与方法名不一致 ⇒ 渲染层按其中一个名字调用必然 not found：\n  ' + mismatched.join('\n  ')).toEqual([])
   })
 
-  it('每个声明名都出现在协议层枚举里、且真的挂在实例上（删装饰器=静默少接口）', () => {
+  it('每个声明名都出现在协议层枚举里、且真的挂在实例上（删装饰器=静默少接口）', async () => {
     const gw = gateway(makeTree('surface'))
     const names = declaredRemotes(readFileSync(GATEWAY_READ_SRC, 'utf8')).map((p) => p.remote)
     const markers = new Set(remoteMethods(gw).map((m) => m.method))
@@ -321,7 +321,7 @@ describe('方法面：gateway-read.ts 声明的每个 @Remote 都在实例上', 
     expect(missing, '这些端点在实例上取不到：\n  ' + missing.join('\n  ')).toEqual([])
   })
 
-  it('本层原型上的方法都带 @Remote（新加壳不许漏装饰器，也不许只留个名）', () => {
+  it('本层原型上的方法都带 @Remote（新加壳不许漏装饰器，也不许只留个名）', async () => {
     const names = new Set(declaredRemotes(readFileSync(GATEWAY_READ_SRC, 'utf8')).map((p) => p.key))
     const own = Object.getOwnPropertyNames(GatewayRead.prototype)
       .filter((k) => k !== 'constructor' && typeof Object.getOwnPropertyDescriptor(GatewayRead.prototype, k)?.value === 'function')
@@ -362,96 +362,96 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
     expect((await gw.getSessions({ offset: 2 })).total, '当前实现：无 limit ⇒ offset 不生效').toBe(4)
   })
 
-  it('getContacts：category 在分页之前生效，all/空串/缺省三者同义', () => {
+  it('getContacts：category 在分页之前生效，all/空串/缺省三者同义', async () => {
     const gw = gateway(fullTree())
-    const all = gw.getContacts()
+    const all = await gw.getContacts()
     expect(all.total).toBe(6)
     expect(all.contacts.map((c) => c.displayName)).toEqual(['Alice', 'Bob', 'Carol', 'Mark', 'OfficialX', 'RoomOne'])
-    expect(gw.getContacts({ limit: 2 }).contacts.map((c) => c.username)).toEqual(['wxid_a', 'wxid_b'])
-    expect(gw.getContacts({ limit: 2, offset: 2 }).contacts.map((c) => c.username)).toEqual(['wxid_c', 'wxid_m'])
+    expect((await gw.getContacts({ limit: 2 })).contacts.map((c) => c.username)).toEqual(['wxid_a', 'wxid_b'])
+    expect((await gw.getContacts({ limit: 2, offset: 2 })).contacts.map((c) => c.username)).toEqual(['wxid_c', 'wxid_m'])
 
-    const friend = gw.getContacts({ category: 'friend', limit: 1 })
+    const friend = await gw.getContacts({ category: 'friend', limit: 1 })
     expect(friend.total, 'total 必须是**当前类目**的口径，否则页签数字随分页漂').toBe(3)
     expect(friend.contacts.map((c) => c.username)).toEqual(['wxid_a'])
     expect(friend.stats?.['friend']).toBe(3)
     expect(friend.stats?.['all'], 'stats.all 是全量口径（页签上的「全部」）').toBe(6)
-    expect(gw.getContacts({ category: 'group' }).contacts.map((c) => c.username)).toEqual(['room1@chatroom'])
-    expect(gw.getContacts({ category: 'nope' }).total).toBe(0)
+    expect((await gw.getContacts({ category: 'group' })).contacts.map((c) => c.username)).toEqual(['room1@chatroom'])
+    expect((await gw.getContacts({ category: 'nope' })).total).toBe(0)
     for (const c of ['all', '', '   '] as const) {
-      const snap = gw.getContacts({ category: c })
+      const snap = await gw.getContacts({ category: c })
       expect(snap.total, `category=${JSON.stringify(c)} 应当等于不过滤`).toBe(6)
       expect(snap.contacts.map((x) => x.username)).toEqual(all.contacts.map((x) => x.username))
     }
   })
 
-  it('getMoments：offset 在 limit 之前转发，且 selfUsername 落到 is_self', () => {
+  it('getMoments：offset 在 limit 之前转发，且 selfUsername 落到 is_self', async () => {
     const gw = gateway(fullTree())
-    const all = gw.getMoments()
+    const all = await gw.getMoments()
     expect(all.total).toBe(5)
     expect(all.moments.map((m) => m.tid)).toEqual(['5', '4', '3', '2', '1'])
     expect(all.moments[0]?.is_self, '壳把 selfUsername 作为第 5 个参数传下去，否则「我」标签永远不亮').toBe(true)
 
     // 位置换位判据：queryMoments(decrypted, **offset, limit**, …)。
     // 若两个参数互换，这一页会变成 1 条（cap=1）而不是 2 条。
-    const page = gw.getMoments({ offset: 1, limit: 2 })
+    const page = await gw.getMoments({ offset: 1, limit: 2 })
     expect(page.moments.map((m) => m.tid)).toEqual(['4', '3'])
     expect(page.total, 'author 未过滤时 total 仍是全量').toBe(5)
-    expect(gw.getMoments({ offset: 4, limit: 2 }).moments.map((m) => m.tid)).toEqual(['1'])
+    expect((await gw.getMoments({ offset: 4, limit: 2 })).moments.map((m) => m.tid)).toEqual(['1'])
     // author 过滤在分页之前。
-    const mine = gw.getMoments({ author: 'wxid_a' })
+    const mine = await gw.getMoments({ author: 'wxid_a' })
     expect(mine.moments.map((m) => m.tid)).toEqual(['3', '1'])
     expect(mine.total).toBe(2)
-    expect(gw.getMoments({ author: 'wxid_a', limit: 1 }).moments.map((m) => m.tid)).toEqual(['3'])
+    expect((await gw.getMoments({ author: 'wxid_a', limit: 1 })).moments.map((m) => m.tid)).toEqual(['3'])
   })
 
-  it('getFavorites / getRevoked：limit 在前 offset 在后，边界值不退化成全量', () => {
+  it('getFavorites / getRevoked：limit 在前 offset 在后，边界值不退化成全量', async () => {
     const gw = gateway(fullTree())
-    expect(gw.getFavorites().favorites.map((f) => f.localId)).toEqual([3, 2, 1])
-    expect(gw.getFavorites({ limit: 1, offset: 1 }).favorites.map((f) => f.localId)).toEqual([2])
-    expect(gw.getFavorites({ limit: 1 }).total).toBe(3)
-    expect(gw.getFavorites({ limit: 0 }).favorites).toEqual([])
-    expect(gw.getFavorites({ q: ' wxid_b ' }).favorites.map((f) => f.localId), 'q 两侧空格该被 trim 掉后仍命中')
+    expect((await gw.getFavorites()).favorites.map((f) => f.localId)).toEqual([3, 2, 1])
+    expect((await gw.getFavorites({ limit: 1, offset: 1 })).favorites.map((f) => f.localId)).toEqual([2])
+    expect((await gw.getFavorites({ limit: 1 })).total).toBe(3)
+    expect((await gw.getFavorites({ limit: 0 })).favorites).toEqual([])
+    expect((await gw.getFavorites({ q: ' wxid_b ' })).favorites.map((f) => f.localId), 'q 两侧空格该被 trim 掉后仍命中')
       .toEqual([2])
 
-    const revoked = gw.getRevoked()
+    const revoked = await gw.getRevoked()
     expect(revoked.total).toBe(3)
     expect(revoked.items.length).toBe(3)
-    const one = gw.getRevoked({ limit: 1, offset: 1 })
+    const one = await gw.getRevoked({ limit: 1, offset: 1 })
     expect(one.items.length).toBe(1)
     expect(one.items[0]?.create_time, 'ORDER BY create_time DESC ⇒ offset=1 是第二大').toBe(1700000002)
     expect(one.total, 'total 不受分页影响').toBe(3)
   })
 
-  it('getRecords：kind 选表、direction 藏在「同一个 options 对象」里转发、未知 kind 给空快照', () => {
+  it('getRecords：kind 选表、direction 藏在「同一个 options 对象」里转发、未知 kind 给空快照', async () => {
     const gw = gateway(fullTree())
-    const desc = gw.getRecords({ kind: 'transfers' })
+    const desc = await gw.getRecords({ kind: 'transfers' })
     expect(desc.total).toBe(3)
     const ids = (items: Array<Record<string, string | number | boolean | null>>): string[] =>
       items.map((i) => String(i['transfer_id'] ?? ''))
     expect(ids(desc.items)).toEqual(['T3', 'T2', 'T1'])
     // 壳的第 6 个实参就是 options 本身（from/to/direction 从那儿读）——漏传一个字符这条就红。
-    const asc = gw.getRecords({ kind: 'transfers', direction: 'asc' })
+    const asc = await gw.getRecords({ kind: 'transfers', direction: 'asc' })
     expect(ids(asc.items)).toEqual(['T1', 'T2', 'T3'])
     // from/to 也从同一个对象里读：begin_transfer_time 是 100/200/300，所以 from=200 该砍掉 T1。
-    expect(ids(gw.getRecords({ kind: 'transfers', direction: 'asc', from: 200 }).items)).toEqual(['T2', 'T3'])
-    expect(ids(gw.getRecords({ kind: 'transfers', direction: 'asc', to: 200 }).items)).toEqual(['T1', 'T2'])
+    expect(ids((await gw.getRecords({ kind: 'transfers', direction: 'asc', from: 200 })).items)).toEqual(['T2', 'T3'])
+    expect(ids((await gw.getRecords({ kind: 'transfers', direction: 'asc', to: 200 })).items)).toEqual(['T1', 'T2'])
     // limit 缺省 50 / 上限 500 都在 query 侧，但**只有壳**决定它们收到的是 undefined 还是 0。
-    expect(ids(gw.getRecords({ kind: 'transfers', limit: 0 }).items)).toEqual([])
-    expect(gw.getRecords({ kind: 'transfers', limit: 0 }).total, 'limit=0 ⇒ 空页，total 仍 3').toBe(3)
-    const unknown = gw.getRecords({ kind: '没有这个类目' })
+    expect(ids((await gw.getRecords({ kind: 'transfers', limit: 0 })).items)).toEqual([])
+    expect((await gw.getRecords({ kind: 'transfers', limit: 0 })).total, 'limit=0 ⇒ 空页，total 仍 3').toBe(3)
+    const unknown = await gw.getRecords({ kind: '没有这个类目' })
     expect(unknown.items).toEqual([])
     expect(unknown.total).toBe(0)
     // 关键词 + 时间范围：证明 `q` 确实从壳转到了 query 的第 5 个实参。
-    expect(gw.getRecords({ kind: 'transfers', q: 'T2', from: 1 }).total).toBe(1)
+    expect((await gw.getRecords({ kind: 'transfers', q: 'T2', from: 1 })).total).toBe(1)
     // 同一句去掉 `from`：这里以前是 **0**。`query/records.ts` 的 `combineWhere` 在
     // 「只有关键词、没有时间范围」那条分支上 `return base.trim()`，把拼接依赖的那个前导空格
     // 一起 trim 掉了 ⇒ SQL 变成 `FROM transferTableWHERE ...`，语法错误被 query 侧的
     // catch 压成「零条记录」。用户侧表现就是「记录页签一搜就空」。
-    expect(gw.getRecords({ kind: 'transfers', q: 'T2' }).total, '只给关键词就搜不到 ⇒ 记录页一搜即空').toBe(1)
-    expect(gw.getRecords({ kind: 'transfers', q: '不存在的关键字' }).total, '关键词该继续参与过滤，不许变成「全给」').toBe(0)
+    expect((await gw.getRecords({ kind: 'transfers', q: 'T2' })).total, '只给关键词就搜不到 ⇒ 记录页一搜即空').toBe(1)
+    expect((await gw.getRecords({ kind: 'transfers', q: '不存在的关键字' })).total, '关键词该继续参与过滤，不许变成「全给」').toBe(0)
   })
 
-  it('群公告表缺失只丢公告，不许把整条群资料变成异常', () => {
+  it('群公告表缺失只丢公告，不许把整条群资料变成异常', async () => {
     const t = fullTree()
     // 老快照里没有 `chat_room_info_detail`（这张表是后来才加的）。`query/group-info.ts`
     // 以前直接 prepare 它、外层只有 finally 没有 catch ⇒ 整条 getGroupInfo 抛
@@ -460,11 +460,11 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
       db.exec('DROP TABLE chat_room_info_detail')
     })
     const gw = gateway(t)
-    const missing = gw.getGroupInfo({ username: 'room1@chatroom' }).group
+    const missing = (await gw.getGroupInfo({ username: 'room1@chatroom' })).group
     expect(missing, '缺一张可选的表就把群资料整条判死').toBeTruthy()
     expect(missing?.announcement, '公告缺失就当没有，不是报错').toBe('')
     // 其余字段必须与「公告表在」的那份**逐项相同** —— 只该少掉公告，不该连群名/成员/设置一起丢。
-    const present = gateway(fullTree()).getGroupInfo({ username: 'room1@chatroom' }).group
+    const present = (await gateway(fullTree()).getGroupInfo({ username: 'room1@chatroom' })).group
     expect(present?.name, '基线本身要拿得到群名，否则下面的比对是空转').toBe('RoomOne')
     // 只比「不该受影响」的那几项：公告相关的三个字段本来就是这张表提供的，缺表时它们是空/缺省。
     for (const key of ['username', 'name', 'owner', 'remark', 'totalMembers', 'myAlias', 'settings'] as const) {
@@ -474,30 +474,30 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
       .toBe(present?.members.length ?? 0)
   })
 
-  it('getMessages / getNewMessages：游标让两页真正不相交，limit 与 after 各就各位', () => {
+  it('getMessages / getNewMessages：游标让两页真正不相交，limit 与 after 各就各位', async () => {
     const gw = gateway(fullTree())
-    const first = gw.getMessages({ talker: 'wxid_a', limit: 2 })
+    const first = await gw.getMessages({ talker: 'wxid_a', limit: 2 })
     // 取的是「最新 2 条」，页内按 localId 升序回（与 messages.spec 同一口径）。
     expect(first.messages.map((m) => m.localId)).toEqual([4, 5])
     expect(first.total).toBe(5)
-    const second = gw.getMessages({ talker: 'wxid_a', limit: 2, cursor: first.cursor })
+    const second = await gw.getMessages({ talker: 'wxid_a', limit: 2, cursor: first.cursor })
     expect(second.messages.map((m) => m.localId), 'cursor 没被转发的话这一页会重复第一页').toEqual([2, 3])
     const overlap = second.messages.map((m) => m.localId).filter((id) => first.messages.some((m) => m.localId === id))
     expect(overlap, '翻页出现重复消息 ⇒ 游标形同虚设').toEqual([])
     expect(
-      gw.getMessages({ talker: 'wxid_a', limit: 2, beforeLocalId: 3 }).messages.map((m) => m.localId),
+      (await gw.getMessages({ talker: 'wxid_a', limit: 2, beforeLocalId: 3 })).messages.map((m) => m.localId),
       'beforeLocalId 没转下去的话，历史引用跳转仍会从最新一页开始翻',
     ).toEqual([2, 3])
-    expect(gw.getMessages({ talker: '不存在的人' })).toMatchObject({ messages: [], total: 0 })
+    expect(await gw.getMessages({ talker: '不存在的人' })).toMatchObject({ messages: [], total: 0 })
 
-    expect(gw.getNewMessages({ talker: 'wxid_a', after: 3 }).messages.map((m) => m.localId)).toEqual([4, 5])
-    const one = gw.getNewMessages({ talker: 'wxid_a', after: 3, limit: 1 })
+    expect((await gw.getNewMessages({ talker: 'wxid_a', after: 3 })).messages.map((m) => m.localId)).toEqual([4, 5])
+    const one = await gw.getNewMessages({ talker: 'wxid_a', after: 3, limit: 1 })
     expect(one.messages.length, 'limit 没转下去就会把 4、5 两条都给回来').toBe(1)
     expect([4, 5]).toContain(one.messages[0]?.localId)
-    expect(gw.getNewMessages({ talker: 'wxid_a', after: 999 }).messages).toEqual([])
+    expect((await gw.getNewMessages({ talker: 'wxid_a', after: 999 })).messages).toEqual([])
   })
 
-  it('getNewMessages：afterLocalId 透传，重复 sort_seq 不丢消息且 hasMore 可续拉', () => {
+  it('getNewMessages：afterLocalId 透传，重复 sort_seq 不丢消息且 hasMore 可续拉', async () => {
     const t = fullTree()
     const db = new DatabaseSync(join(t.decrypted, 'message', 'message_0.db'))
     try {
@@ -507,16 +507,16 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
     }
     const gw = gateway(t)
     expect(
-      gw.getNewMessages({ talker: 'wxid_a', after: 2 }).messages.map((m) => m.localId),
+      (await gw.getNewMessages({ talker: 'wxid_a', after: 2 })).messages.map((m) => m.localId),
       '未传 afterLocalId 时必须保留旧的 sort_seq > after 语义',
     ).toEqual([4, 5])
 
-    const first = gw.getNewMessages({ talker: 'wxid_a', after: 2, afterLocalId: 1, limit: 2 })
+    const first = await gw.getNewMessages({ talker: 'wxid_a', after: 2, afterLocalId: 1, limit: 2 })
     expect(first.messages.map((m) => m.localId), 'afterLocalId 没转下去会漏掉同 sort_seq 的 2、3').toEqual([2, 3])
     expect(first.hasMore).toBe(true)
     expect([first.cursor, first.cursorLocalId]).toEqual([2, 3])
 
-    const second = gw.getNewMessages({
+    const second = await gw.getNewMessages({
       talker: 'wxid_a',
       after: first.cursor ?? -1,
       afterLocalId: first.cursorLocalId,
@@ -526,26 +526,26 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
     expect(second.hasMore).toBe(false)
   })
 
-  it('searchMembers：空查询给 like 口径的空快照，limit/roomUsername 转得下去', () => {
+  it('searchMembers：空查询给 like 口径的空快照，limit/roomUsername 转得下去', async () => {
     const gw = gateway(fullTree())
-    expect(gw.searchMembers({ q: '   ' })).toEqual({ items: [], total: 0, source: 'like' })
-    const hit = gw.searchMembers({ q: ' Alice ' })
+    expect(await gw.searchMembers({ q: '   ' })).toEqual({ items: [], total: 0, source: 'like' })
+    const hit = await gw.searchMembers({ q: ' Alice ' })
     expect(hit.items.map((i) => i.username)).toEqual(['wxid_a'])
     expect(hit.total).toBe(1)
-    expect(gw.searchMembers({ q: 'Alice', limit: 0 }).items).toEqual([])
-    const room = gw.searchMembers({ q: 'Mark', roomUsername: 'room1@chatroom' })
+    expect((await gw.searchMembers({ q: 'Alice', limit: 0 })).items).toEqual([])
+    const room = await gw.searchMembers({ q: 'Mark', roomUsername: 'room1@chatroom' })
     expect(room.items.map((i) => i.username), 'roomUsername 没转下去就会走全局路径（返回的 source 也不同）')
       .toEqual(['wxid_m'])
   })
 
-  it('getDailyCounts：year 在 month 之前转发，非法月份抛人话', () => {
+  it('getDailyCounts：year 在 month 之前转发，非法月份抛人话', async () => {
     const gw = gateway(fullTree())
-    const r = gw.getDailyCounts({ username: 'wxid_a', year: 2023, month: 2 })
+    const r = await gw.getDailyCounts({ username: 'wxid_a', year: 2023, month: 2 })
     expect({ year: r.year, month: r.month }).toEqual({ year: 2023, month: 2 })
     expect(r.counts).toEqual({ '10': 3, '11': 2 })
     // 两个数字换位时 month=2023 会先撞上「无效月份」⇒ 上面那条通过就说明没换位。
-    expect(() => gw.getDailyCounts({ username: 'wxid_a', year: 2023, month: 13 })).toThrow(/无效月份/)
-    expect(() => gw.getDailyCounts({ username: 'wxid_a', year: 2023, month: 0 })).toThrow(/无效月份/)
+    await expect(gw.getDailyCounts({ username: 'wxid_a', year: 2023, month: 13 })).rejects.toThrow(/无效月份/)
+    await expect(gw.getDailyCounts({ username: 'wxid_a', year: 2023, month: 0 })).rejects.toThrow(/无效月份/)
   })
 
   it('getSelfUsername / getCalls / getLedger：无 options 也给出声明的形状', async () => {
@@ -569,7 +569,7 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
     await expect(gw.getLedger({ month: '2023-13' })).rejects.toThrow(/YYYY-MM/)
   })
 
-  it('cancelSearch：jobId 归一化与在飞槽位对齐（空白/非字符串/超长/未知都返回 ok:false）', () => {
+  it('cancelSearch：jobId 归一化与在飞槽位对齐（空白/非字符串/超长/未知都返回 ok:false）', async () => {
     const gw = gateway(makeTree('cancel'))
     const bag = gw as unknown as { _searchJobs: Map<string, AbortController> }
     expect(gw.cancelSearch()).toEqual({ ok: false })
@@ -615,12 +615,12 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
 
   it('listEditedMessages / listSummaryRecords / getGroupInfo / getPaymentStatus：可选与必选参数的形状', async () => {
     const gw = gateway(fullTree())
-    expect(gw.listEditedMessages()).toEqual({ items: [], total: 0 })
-    expect(gw.listEditedMessages({ sessionId: 'wxid_a' })).toEqual({ items: [], total: 0 })
+    expect(await gw.listEditedMessages()).toEqual({ items: [], total: 0 })
+    expect(await gw.listEditedMessages({ sessionId: 'wxid_a' })).toEqual({ items: [], total: 0 })
     expect(gw.listSummaryRecords()).toEqual({ items: [], total: 0 })
     expect(gw.listSummaryRecords({ taskId: 7 }).items).toEqual([])
-    expect(gw.getGroupInfo({ username: '不存在@chatroom' })).toEqual({ group: null })
-    const group = gw.getGroupInfo({ username: 'room1@chatroom' })
+    expect(await gw.getGroupInfo({ username: '不存在@chatroom' })).toEqual({ group: null })
+    const group = await gw.getGroupInfo({ username: 'room1@chatroom' })
     expect(group.group?.name, '群名读不到 ⇒ contact.db 那条转发的 username 传丢了').toBe('RoomOne')
     expect(await gw.getPaymentStatus({ serverId: '9001' })).toMatchObject({
       found: true, kind: 'transfer', serverId: '9001',
@@ -639,7 +639,7 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
       '带会话 scope 的引用定位要能解析普通文本/媒体消息',
     ).toBe(3)
     expect(await gw.resolveChatHistory({ serverId: '-1' })).toMatchObject({ found: false })
-    expect(gw.getMomentsAuthors().reduce((a, x) => a + x.count, 0)).toBe(5)
+    expect((await gw.getMomentsAuthors()).reduce((a, x) => a + x.count, 0)).toBe(5)
     // 月度分布回的是**快照**（`months` + 可选 `readError`），不是裸数组：
     // 「库读不动」与「一条朋友圈都没有」从此是两件事（P1-1/#9）。夹具的 content 里
     // 没有 create_time ⇒ 月份为空，但「读得动」所以 readError 必须缺席。
@@ -652,7 +652,7 @@ describe('参数搬运：分页与归一化（不给 options vs 给 options 成�
 })
 
 describe('写类壳的默认值与操作日志（同一层里唯一会落盘的那几条）', () => {
-  it('deleteAskHistory：ids 不是数组时按空集处理（Array.isArray 那道闸），并留下 skip 行', () => {
+  it('deleteAskHistory：ids 不是数组时按空集处理（Array.isArray 那道闸），并留下 skip 行', async () => {
     const t = makeTree('askhistory')
     const gw = gateway(t)
     // 少了壳里 `Array.isArray(options?.ids) ? options.ids : []` 这一句，这里就是 TypeError 而不是 removed:0。
@@ -677,7 +677,7 @@ describe('写类壳的默认值与操作日志（同一层里唯一会落盘的�
     expect(gw.clearAskHistory().removed).toBe(0)
   })
 
-  it('resetRetrievalWeights：把在飞权重打回配置值，并真的落盘', () => {
+  it('resetRetrievalWeights：把在飞权重打回配置值，并真的落盘', async () => {
     const t = makeTree('weights')
     const gw = gateway(t)
     const base = defaultRetrievalConfig().rerank.weights
@@ -711,7 +711,7 @@ describe('写类壳的默认值与操作日志（同一层里唯一会落盘的�
     expect(rows[0]?.target).toBe('根本没有这个会话')
   })
 
-  it('editChatMessage / deleteFavoriteItems：失败与空集都给出可读结果，并如实记一条 fail/skip', () => {
+  it('editChatMessage / deleteFavoriteItems：失败与空集都给出可读结果，并如实记一条 fail/skip', async () => {
     const t = fullTree()
     const gw = gateway(t)
     expect(gw.editChatMessage({ username: 'wxid_a', localId: 9999, content: '改写' }))
@@ -724,14 +724,14 @@ describe('写类壳的默认值与操作日志（同一层里唯一会落盘的�
     const raw = shard.prepare(`SELECT message_content AS c FROM "${msgTable('wxid_a')}" WHERE local_id = 1`).get() as { c?: string } | undefined
     shard.close()
     expect(raw?.c).toBe('改写后的正文')
-    const listed = gw.listEditedMessages({ sessionId: 'wxid_a' })
+    const listed = await gw.listEditedMessages({ sessionId: 'wxid_a' })
     expect(listed.total).toBe(1)
     expect(listed.items[0]?.localId).toBe(1)
-    expect(gw.listEditedMessages({ sessionId: '没有这个会话' }).items).toEqual([])
+    expect((await gw.listEditedMessages({ sessionId: '没有这个会话' })).items).toEqual([])
 
     expect(gw.deleteFavoriteItems({ ids: [] })).toEqual({ ok: true, deleted: 0 })
     expect(gw.deleteFavoriteItems({ ids: [2] })).toEqual({ ok: true, deleted: 1 })
-    expect(gw.getFavorites().favorites.map((f) => f.localId)).toEqual([3, 1])
+    expect((await gw.getFavorites()).favorites.map((f) => f.localId)).toEqual([3, 1])
     expect(gw.deleteFavoriteItems({ ids: [4242] })).toEqual({ ok: true, deleted: 0 })
     const rows = listOperations(t.decrypted).items
     expect(rows.find((r) => r.action === 'delete_favorite_items' && r.detail === '删除 1 项')).toBeTruthy()
@@ -742,7 +742,7 @@ describe('写类壳的默认值与操作日志（同一层里唯一会落盘的�
   it('verifyDatabaseKey / openPath：拒绝要有理由，不许静默什么都不发生', async () => {
     const t = makeTree('openpath')
     const gw = gateway(t)
-    const bad = gw.verifyDatabaseKey({ dbPath: join(t.root, 'nope.db'), encKeyHex: '00' })
+    const bad = await gw.verifyDatabaseKey({ dbPath: join(t.root, 'nope.db'), encKeyHex: '00' })
     expect(bad.valid).toBe(false)
     expect(typeof bad.error).toBe('string')
     expect((bad.error ?? '').trim().length, '校验失败却不说明原因').toBeGreaterThan(0)
@@ -766,10 +766,10 @@ describe('写类壳的默认值与操作日志（同一层里唯一会落盘的�
     expect(empty.error).toMatch(/没有给出/)
   })
 
-  it('detectWechatAccounts：形状与 total 自洽（结果随机器，不许随机器崩）', () => {
+  it('detectWechatAccounts：形状与 total 自洽（结果随机器，不许随机器崩）', async () => {
     const t = makeTree('detect')
     const gw = gateway(t)
-    const snap = gw.detectWechatAccounts()
+    const snap = await gw.detectWechatAccounts()
     expect(Array.isArray(snap.accounts)).toBe(true)
     expect(snap.total).toBe(snap.accounts.length)
     const row = listOperations(t.decrypted).items.find((r) => r.action === 'detect_accounts')
@@ -813,7 +813,7 @@ describe('只读契约', () => {
     expect(actions, '读面上这些端点往操作日志里写了行').toEqual(['annual_review', 'generate_annual_report'])
   })
 
-  it('构造网关与只读查询都不许在仓库里创建路径（此前有过 whisper/bin 那类事故）', () => {
+  it('构造网关与只读查询都不许在仓库里创建路径（此前有过 whisper/bin 那类事故）', async () => {
     const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
     const watched = ['src', 'wechat', 'scripts', 'docs'].map((p) => join(repoRoot, p))
     const snapshot = (): string[] => watched.filter((p) => existsSync(p)).flatMap((p) => fingerprint(p))
@@ -823,7 +823,7 @@ describe('只读契约', () => {
     for (const p of readProbes(gw)) {
       try { p.call() } catch { /* 这里只关心「有没有往仓库里写」，形状由别的用例管 */ }
     }
-    expect(gw.getContacts({ limit: 1 }).total).toBeGreaterThan(0)
+    expect((await gw.getContacts({ limit: 1 })).total).toBeGreaterThan(0)
     const after = snapshot()
     expect(after.filter((line, i) => line !== before[i]), '读接口动了仓库里的文件').toEqual([])
     expect(after.length).toBe(before.length)
@@ -865,18 +865,18 @@ describe('只读契约', () => {
     expect(returned.length + threw.length).toBe(probes.length)
     // 具体口径（不是「有个对象就行」）：缺库时这几条必须明确说「没有」，而不是崩。
     expect(gw.getSearchIndexStatus()).toEqual({ exists: false, rows: 0, built_at: null, ready: false })
-    expect(gw.getMoments()).toEqual({ moments: [], total: 0 })
-    expect(gw.getMomentsAuthors()).toEqual([])
+    expect(await gw.getMoments()).toEqual({ moments: [], total: 0 })
+    expect(await gw.getMomentsAuthors()).toEqual([])
     // W3-11.4：general.db 不存在时除「不抛、给空列表」外还必须带 readError ——
     // 「没有资金往来」与「数据还没解密」在界面上必须是两句话。
-    const recs = gw.getRecords({ kind: 'transfers' })
+    const recs = await gw.getRecords({ kind: 'transfers' })
     expect(recs.items).toEqual([])
     expect(recs.total).toBe(0)
     expect(typeof recs.readError, '缺 general.db 却不出声 ⇒ 面板会显示「暂无记录」').toBe('string')
     expect(await gw.getPaymentStatus({ serverId: '1' })).toEqual({ found: false })
     expect(gw.getVoiceTranscript({ username: 'wxid_a', localId: 1 })).toEqual({ error: '未找到语音消息' })
     expect(gw.getSelfUsername()).toEqual({ username: 'wxid_self' })
-    expect(gw.listEditedMessages()).toEqual({ items: [], total: 0 })
+    expect(await gw.listEditedMessages()).toEqual({ items: [], total: 0 })
     expect(gw.deleteFavoriteItems({ ids: [1] })).toEqual({ ok: false, deleted: 0, error: '收藏库不存在' })
     expect(gw.clearSessionDraft({ username: 'wxid_a' })).toEqual({ ok: false, updated: 0, error: '解密 session.db 不存在' })
     // 会话/通讯录/收藏那条路径是**直接开库**：库不存在时 node:sqlite 抛错。壳没兜，所以渲染层

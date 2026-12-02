@@ -47,6 +47,7 @@ import type { KbModelRole, ResolvedModel } from './query/kb/model-config.ts'
 import type { IntentKind, RerankWeights } from './query/retrieval/types.ts'
 import type { AnswerReasoningEmitter } from './query/answer-runtime/types.ts'
 import { recordOperation } from './query/operation-log.ts'
+import { closeOffthreadWorkers } from './offthread.ts'
 import { bumpDataGeneration, invalidateWechatMeta } from './query/meta.ts'
 import { publishDataRevision, readDataRevision } from './query/sync-status.ts'
 import { recoverInterrupted } from './query/kb-files.ts'
@@ -315,6 +316,7 @@ export abstract class GatewayCore extends TypertRemoteService {
       } catch (e) { console.warn('[sns-prewarm] 预热失败:', (e as Error).message) }
     })
     ctx.effect(() => stopSync, 'wechat-data: realtime sync')
+    ctx.effect(() => () => { void closeOffthreadWorkers() }, 'wechat-data: local worker lanes')
     // 到点任务每 10 秒看一次当前分钟。30 秒一拍会让定时消息最坏晚半分钟。
     const schedTimer = setInterval(() => { void this.maybeRunDueTasks() }, 10_000)
     ctx.effect(() => () => { clearInterval(schedTimer) }, 'wechat-data: summary scheduler')

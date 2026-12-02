@@ -1,4 +1,5 @@
 import type { DbKeyResult, ImageKeyResult } from './types.ts';
+export { findWechatPid, scanDllInternalKey } from './wechat-process.ts';
 /** `keys.json` 里自动获取结果所在的全局槽（老库与无归属记录用）。 */
 export declare const DEFAULT_KEY_SLOT = "default";
 /**
@@ -10,18 +11,6 @@ export declare const DEFAULT_KEY_SLOT = "default";
  * @returns 槽名；无法归属时是 `'default'`。
  */
 export declare function dbKeySlotFor(decrypted: string): string;
-/**
- * Find the running WeChat main-process pid via tasklist.
- * @returns the first matching pid, or null.
- */
-export declare function findWechatPid(): number | null;
-/**
- * Scan Weixin.dll for the internal DB key used to unmask V4 candidates.
- * @param wechatInstallDir - optional explicit install dir (may be the version
- * folder or its parent; version subdirectories are probed too).
- * @returns the first 32-byte internal key, or null.
- */
-export declare function scanDllInternalKey(wechatInstallDir?: string): Buffer | null;
 /**
  * Recover the V4 database key for the running WeChat process.
  *

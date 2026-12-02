@@ -21,10 +21,12 @@
  * @module panels/use-cite-detail
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { WechatMessage } from '@deepseek-ai/dsh-wechat-data/types'
 import type { AskTurn } from './use-ask.ts'
 import type { CiteItem } from './cite-target.ts'
-import { apiGetKbFiles, apiGetMessages, apiGetNewMessages, apiOpenPath, runtimeCapabilities } from '../api.ts'
+import { apiGetKbFiles, apiGetMessages, apiGetNewMessages, apiGetSelfProfile, apiOpenPath, runtimeCapabilities } from '../api.ts'
 import { fmtDateTimeSec } from '../utils/format.ts'
+import { readableIdentityName } from './enterprise-identity.ts'
 
 /** 当前查看的引用：轮次下标 + 编号（编号 = 引用数组下标 + 1，与正文角标一致）。 */
 export interface CiteDetailRef {
@@ -38,8 +40,10 @@ export interface ContextMessage {
   key: string
   /** 发送者显示名。 */
   sender: string
-  /** 发送者真实 username；只有消息记录能提供，引用兜底行不伪造。 */
+  /** 发送者真实 username，只用于头像查找，不用来显示。 */
   senderUsername?: string
+  /** 原消息的发送方向，不由昵称或会话名推断。 */
+  isSelf?: boolean
   /** 发送者所属企业名（企业微信用户才有）。 */
   enterpriseName?: string
   /** 时间（`YYYY-MM-DD HH:mm`）。 */
@@ -131,9 +135,65 @@ function anchorMs(time: string): number | null {
   return Number.isNaN(d.getTime()) ? null : d.getTime()
 }
 
-/** 上下文行里显示的发送者（缺省用「对方」而不是伪造人名）。 */
-function senderOf(name: string, sender?: string): string {
-  return (sender ?? '').trim() || name || '对方'
+const GENERIC_SENDER_NAMES = new Set(['我', '对方', '成员', '群成员', '未知成员', '未知联系人', '发送者未知'])
+
+function knownSenderName(value?: string, username?: string): string {
+  const name = readableIdentityName(value, username)
+  return GENERIC_SENDER_NAMES.has(name) ? '' : name
+}
+
+interface ContextAuthor {
+  username: string
+  name: string
+  enterpriseName?: string
+  isSelf: boolean
+  system: boolean
+}
+
+function contextAuthor(m: WechatMessage, selfUsername: string): ContextAuthor {
+  if (m.type === 10000 || m.renderType === 'system' || m.renderType === 'revoke') {
+    return { username: '', name: '', isSelf: false, system: true }
+  }
+  const isSelf = m.isSender === 1
+  const sender = m.sender?.trim() ?? ''
+  const username = isSelf ? selfUsername || sender : sender === selfUsername ? '' : sender
+  // 备注与头像都绑定发送者账号。旧字段指向别的账号时，不能为「我」沿用对方的署名。
+  const consistent = !sender || sender === username
+  return {
+    username, isSelf, system: false,
+    name: consistent ? knownSenderName(m.senderName, username) : '',
+    ...(consistent && m.senderEnterpriseName ? { enterpriseName: m.senderEnterpriseName } : {}),
+  }
+}
+
+/** 只用同一批上下文中按账号匹配的昵称；本人资料也必须与消息快照的账号一致。 */
+async function contextSenderNames(authors: readonly ContextAuthor[], selfUsername: string): Promise<Map<string, string>> {
+  const names = new Map<string, string>()
+  for (const { username, name } of authors) {
+    if (username && name) names.set(username, name)
+  }
+  if (selfUsername && !names.has(selfUsername)
+    && authors.some(a => a.isSelf && a.username === selfUsername)) {
+    const profile = await apiGetSelfProfile().catch(() => null)
+    if (profile?.username === selfUsername) {
+      const name = knownSenderName(profile.name, selfUsername)
+      if (name && name.toLowerCase() !== profile.alias?.trim().toLowerCase()) names.set(selfUsername, name)
+    }
+  }
+  return names
+}
+
+/** 摘要没有原始发送方向；会话名（含单聊对端）不是该消息的作者。 */
+function citationFallback(target: CiteContextTarget, localId?: number): ContextMessage {
+  const name = readableIdentityName(target.sender, target.username)
+  return {
+    key: `focus:${localId ?? target.snippet}`,
+    sender: name || '发送者未知',
+    ...(name && target.senderEnterpriseName ? { enterpriseName: target.senderEnterpriseName } : {}),
+    time: target.time,
+    text: target.snippet,
+    focus: true,
+  }
 }
 
 /** 消息正文：优先后端归一化的 displayText，缺省给类型占位而不是空白行。 */
@@ -173,18 +233,7 @@ export async function loadMessageContext(target: CiteContextTarget): Promise<Con
   const localId = typeof target.localId === 'number' && Number.isFinite(target.localId) ? target.localId : undefined
   if (username === '' || username.startsWith('kb:')) return []
   const center = anchorMs(target.time)
-  if (center === null) {
-    return [{
-      key: `focus:${localId ?? target.snippet}`,
-      sender: senderOf(target.name, target.sender),
-      ...(target.senderEnterpriseName || target.enterpriseName
-        ? { enterpriseName: target.senderEnterpriseName || target.enterpriseName }
-        : {}),
-      time: target.time,
-      text: target.snippet,
-      focus: true,
-    }]
-  }
+  if (center === null) return [citationFallback(target, localId)]
   const [before, after] = await Promise.all([
     apiGetMessages({
       talker: username,
@@ -198,13 +247,29 @@ export async function loadMessageContext(target: CiteContextTarget): Promise<Con
       limit: AFTER_LIMIT,
     }),
   ])
+  const beforeSelf = before.selfWxid?.trim() ?? ''
+  const afterSelf = after.selfWxid?.trim() ?? ''
+  if (beforeSelf && afterSelf && beforeSelf !== afterSelf) throw new Error('读取期间切换了微信账号，请重试')
+
+  const selfUsername = beforeSelf || afterSelf
+  const chatUsername = before.canonicalUsername || after.canonicalUsername || username
+  const isGroup = (before.chatType ?? after.chatType) === 'group' || chatUsername.endsWith('@chatroom')
+  const chatName = knownSenderName(after.chatDisplayName, chatUsername)
+    || knownSenderName(before.chatDisplayName, chatUsername)
+    || knownSenderName(target.name, chatUsername)
+  const messages = [...before.messages, ...after.messages].map(message => ({ message, author: contextAuthor(message, selfUsername) }))
+  const names = await contextSenderNames(messages.map(m => m.author), selfUsername)
   const byId = new Map<number, ContextMessage>()
-  for (const m of [...before.messages, ...after.messages]) {
+  for (const { message: m, author } of messages) {
+    const name = author.name || names.get(author.username)
+    const peerName = !isGroup && author.username === chatUsername ? chatName : ''
+    const sender = author.system ? '系统消息' : name || (author.isSelf ? '我' : peerName || (isGroup ? '未知成员' : '对方'))
     byId.set(m.localId, {
       key: `m:${m.localId}`,
-      sender: senderOf(m.senderName ?? '', m.sender),
-      ...(m.sender ? { senderUsername: m.sender } : {}),
-      ...(m.senderEnterpriseName ? { enterpriseName: m.senderEnterpriseName } : {}),
+      sender,
+      ...(author.isSelf ? { isSelf: true } : {}),
+      ...(author.username ? { senderUsername: author.username } : {}),
+      ...(author.enterpriseName ? { enterpriseName: author.enterpriseName } : {}),
       time: fmtDateTimeSec(m.createTime, ''),
       text: textOf(m),
       focus: localId !== undefined && m.localId === localId,
@@ -212,18 +277,7 @@ export async function loadMessageContext(target: CiteContextTarget): Promise<Con
   }
   const rows = [...byId.values()]
   if (rows.length === 0) return []
-  if (localId !== undefined && !rows.some(r => r.focus)) {
-    rows.push({
-      key: `focus:${localId}`,
-      sender: senderOf(target.name, target.sender),
-      ...(target.senderEnterpriseName || target.enterpriseName
-        ? { enterpriseName: target.senderEnterpriseName || target.enterpriseName }
-        : {}),
-      time: target.time,
-      text: target.snippet,
-      focus: true,
-    })
-  }
+  if (localId !== undefined && !rows.some(r => r.focus)) rows.push(citationFallback(target, localId))
   rows.sort((a, b) => a.time.localeCompare(b.time))
   return rows
 }
