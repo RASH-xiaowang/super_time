@@ -16,6 +16,11 @@ namespace feather::automation {
 bool guard_aborted();  // defined with the mouse input guard below
 bool window_belongs_to_task(HWND window);  // defined with the injection guard
 
+// Shift+Enter is queued with SendInput. The following body is WM_CHAR and
+// arrives immediately, so both the mention separator and an in-message break
+// wait this long before the next character.
+constexpr DWORD kLineBreakSettleMs = 250;
+
 namespace {
 
 enum class InjectionPurpose {
@@ -1130,7 +1135,7 @@ bool type_surrogate_pair_guarded(HWND target, wchar_t high, wchar_t low,
 // A line break has no WM_CHAR equivalent: the composer ignores 0x0D and 0x0A.
 // It has to be a real Shift+Enter, which only SendInput can produce. That key
 // is queued while the characters below are sent synchronously, so the loop
-// waits after the break before continuing; the wait is what keeps the next
+// waits kLineBreakSettleMs before continuing; the wait is what keeps the next
 // character from overtaking the queued key.
 // The window that owns WeChat's keyboard focus: the main window, or a
 // same-process top-level popup that took the foreground (the Ctrl+F search
@@ -1158,7 +1163,6 @@ bool type_text_guarded(HWND main_window, const wchar_t* text,
 
     constexpr int kKeystrokeGapMinMs = 4;
     constexpr int kKeystrokeGapMaxMs = 12;
-    constexpr DWORD kLineBreakSettleMs = 250;
     for (const wchar_t* cursor = text; *cursor; ++cursor) {
         if (*cursor == L'\r' || *cursor == L'\n') {
             // Only the message composer carries line breaks; the search field
@@ -2732,6 +2736,10 @@ bool send_wechat_message(HWND main_window, const wchar_t* message,
                                   error_code)) {
                 return fail(*error_code);
             }
+            // Same race as a newline inside the message: the body is WM_CHAR
+            // and would otherwise land before this queued Shift+Enter, so the
+            // first character sits on the mention line and the rest wraps.
+            Sleep(kLineBreakSettleMs);
         } else if (!type_text_guarded(main_window, L" ",
                                       InjectionPurpose::ComposeText,
                                       error_code)) {

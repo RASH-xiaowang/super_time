@@ -587,6 +587,7 @@ export function ChatAiReplySettingsDialog(props: {
         <label className={css.toggleRow}>
           <span className={css.toggleCopy}>
             <span className={css.toggleLabel}>长回复自动分段</span>
+            <span className={css.toggleHint}>单聊和群聊都按大约 20 字分成下一条。群里只在第一段 @ 提问者。</span>
           </span>
           <input
             className={css.toggleInput}

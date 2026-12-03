@@ -84,7 +84,9 @@ describe('提示词约束', () => {
   it('群聊仍保留「只有 @ 我 才回复」的说明', () => {
     const prompt = buildChatAiReplyPrompt(['[2026-11-18 16:00] 对方：@我 报价多少'], 0, 'group')
     expect(prompt).toContain('只有 @ 我的消息才会触发你回复')
-    expect(prompt).toContain('替“我”写一条可以发在群里的话')
+    expect(prompt).toContain('替“我”写回复')
+    expect(prompt).toContain('按大约二十个字分成几条短消息')
+    expect(prompt).toContain('和单聊一样')
   })
 })
 

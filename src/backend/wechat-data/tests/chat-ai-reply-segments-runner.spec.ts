@@ -6,6 +6,7 @@ import {
   updateChatAiReplyRunState,
 } from '../src/query/ai-reply/config-store.ts'
 import { createChatAiReplyRunner } from '../src/query/ai-reply/runner.ts'
+import { mentionOfRecord } from '../src/query/ai-reply/queue-plan.ts'
 import { segmentLimitForChat, splitChatAiReplyText } from '../src/query/ai-reply/segments.ts'
 import {
   getMessageListRecord,
@@ -140,6 +141,65 @@ describe('AI 回复长文本分段调度', () => {
     expect(records.map((record) => record.text)).toEqual(expected)
     expect(records.map((record) => record.id)).toEqual(dispatchOrder)
     expect(records.every((record) => record.status === 'success')).toBe(true)
+    runner.dispose()
+  })
+
+  it('群聊长回复按和单聊相同的长度分段，并逐段投递', async () => {
+    const room = 'room@chatroom'
+    const saved = saveChatAiReplySetting(decrypted, {
+      accountKey: 'wxid_self',
+      chatUsername: room,
+      chatName: '测试群',
+      enabled: true,
+      provider: 'dsh-wechat-bridge',
+      splitReply: true,
+      cursor: 'v2:100:1',
+    })
+    expect(saved.ok).toBe(true)
+    const expected = splitChatAiReplyText(LONG_REPLY, segmentLimitForChat(room))
+    expect(expected.length).toBeGreaterThan(1)
+    expect(expected).toEqual(splitChatAiReplyText(LONG_REPLY, segmentLimitForChat('wxid_peer')))
+    const generate = vi.fn(async () => ({ ok: true, text: LONG_REPLY }))
+    const completeReplySegments = vi.fn(harness.completeReplySegments)
+    const dispatchReply = vi.fn(async (id: number) => {
+      saveMessageListDispatchResult(decrypted, id, {
+        status: 'success',
+        error: '',
+        responseSummary: 'accepted',
+        webhookUrl: 'https://example.test/ai',
+      })
+      return { ok: true }
+    })
+    const runner = createChatAiReplyRunner(harness.deps({
+      listMessages: async () => [{
+        localId: 3,
+        sortSeq: 300,
+        createTime: 3_000,
+        isSender: 0,
+        sender: 'wxid_asker',
+        senderName: '张三',
+        renderType: 'text',
+        displayText: '@我 看一下报价',
+        mentionSelf: true,
+      }],
+      generate,
+      completeReplySegments,
+      dispatchReply,
+    }))
+
+    await runner.scan()
+    await vi.waitFor(() => {
+      expect(readChatAiReplyState(decrypted, 'wxid_self', room).stage).toBe('success')
+    })
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(completeReplySegments).toHaveBeenCalledTimes(1)
+    const records = [...listMessageListRecords(decrypted).items].sort((a, b) =>
+      (a.segmentIndex ?? 0) - (b.segmentIndex ?? 0))
+    expect(records.map((record) => record.text)).toEqual(expected)
+    expect(records.every((record) => record.chatUsername === room && record.targetName === '张三')).toBe(true)
+    expect(mentionOfRecord(records[0] ?? { chatName: '', targetName: '', source: '', chatUsername: '' })).toBe('张三')
+    expect(records.slice(1).every((record) => mentionOfRecord(record) === '')).toBe(true)
+    expect(dispatchReply).toHaveBeenCalledTimes(expected.length)
     runner.dispose()
   })
 
