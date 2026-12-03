@@ -10,6 +10,7 @@ import { apiAppsSaveAiReplyWebhook, apiAppsWebhookTargets } from '../api-apps.ts
 import type { AppsWebhookTarget } from '../../../electron-api.ts'
 import { Button, Drawer, ErrorState } from '../ui/kit.tsx'
 import { useKbScope } from './kb-scope.ts'
+import { GroupAiReplyMemberRules } from './chat-ai-reply-member-rules.tsx'
 import { PersonaPresetPicker } from './chat-ai-reply-persona-presets.tsx'
 import css from './chat-ai-reply-settings.module.css'
 
@@ -656,6 +657,15 @@ export function ChatAiReplySettingsDialog(props: {
           </label>
         </section>
         {localError !== null && <ErrorState message={localError} />}
+        {props.chatUsername.includes('@chatroom') && (
+          <GroupAiReplyMemberRules
+            chatUsername={props.chatUsername}
+            chatName={props.chatName}
+            webhookText={webhookConfig.text}
+            instanceId={webhookConfig.instanceId}
+            disabled={busy || !webhookConfig.canConfigure}
+          />
+        )}
         <WebhookSettingsSection config={webhookConfig} saving={props.saving} />
         {props.error && <ErrorState message={props.error} />}
       </div>
