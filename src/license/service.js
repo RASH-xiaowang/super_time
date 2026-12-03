@@ -286,7 +286,7 @@ const FEATURE_METHODS = {
     // 2026-11-29：客户画像的批量音量与性格分析是 1.4.x 加的，一直漏登记
     // —— `license-feature-catalog.spec.ts` 的「@Remote 集合 == METHOD_FEATURE 键集合」
     // 从加进来那天起就是红的。两者都只读联系人维度数据，归通讯录。
-    'getPortraitVolumes', 'analyzePortraitPersonality',
+    'getPortraitVolumes', 'analyzePortraitPersonality', 'analyzePortraitVoice',
   ],
   moments: [
     'getMoments', 'getMomentsAuthors', 'getMomentsInsights', 'getMomentsMonthly',

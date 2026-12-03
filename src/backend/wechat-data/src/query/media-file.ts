@@ -95,7 +95,7 @@ export interface MessageFileResolution {
 export function resolveMessageFilePath(
   wechatBaseDir: string | undefined,
   fileName: string,
-  opts: { size?: number; createTime?: number; fileMd5?: string; requireUnique?: boolean } = {},
+  opts: { size?: number; createTime?: number; fileMd5?: string; requireUnique?: boolean; relaxMatch?: boolean } = {},
 ): MessageFileResolution {
   if (!wechatBaseDir) return { error: '未配置微信原始目录，无法定位文件' }
   const name = sanitize(fileName)
@@ -105,12 +105,13 @@ export function resolveMessageFilePath(
   const rawFileMd5 = String(opts.fileMd5 ?? '').trim()
   const fileMd5 = normalizeMd5(rawFileMd5)
   const requireUnique = opts.requireUnique === true
-  if (rawFileMd5 !== '' && fileMd5 === undefined) {
+  const relax = opts.relaxMatch === true
+  if (rawFileMd5 !== '' && fileMd5 === undefined && !relax) {
     return { error: '文件 MD5 格式不正确，无法校验同名文件' }
   }
   // 缓存键要带上**当前账号的根目录**：换账号 / 改 `wechat_base_dir` 之后，同名同大小同月
   // 的文件是另一个目录里的另一份字节 —— 少了这一维，会把上一个账号的文件内容发回界面。
-  const cacheKey = `${wechatBaseDir.toLowerCase()}|${name.toLowerCase()}|${String(size)}|${month}|${fileMd5 ?? ''}|${requireUnique ? 'unique' : 'latest'}`
+  const cacheKey = `${wechatBaseDir.toLowerCase()}|${name.toLowerCase()}|${String(size)}|${month}|${fileMd5 ?? ''}|${requireUnique ? 'unique' : 'latest'}|${relax ? 'relax' : 'strict'}`
   const hit = fileCache.get(cacheKey)
   if (hit !== undefined && (hit.path !== '' || Date.now() - hit.at < NEGATIVE_TTL_MS)) {
     if (hit.path !== '') {
@@ -159,19 +160,22 @@ export function resolveMessageFilePath(
     }
     // 未给 MD5 时体积精确相等优先；给了 MD5 时 MD5 是更强证据，
     // 不再让可能失真的体积线索排除正确副本。
+    const newest = (items: { path: string; mtime: number; size: number }[]): { path: string; mtime: number; size: number } => {
+      return items.reduce((a, b) => (b.mtime > a.mtime ? b : a), items[0] as { path: string; mtime: number; size: number })
+    }
     const sized = size > 0 ? hits.filter(h => h.size === size) : []
-    if (size > 0 && sized.length === 0 && requireUnique && fileMd5 === undefined) {
+    if (size > 0 && sized.length === 0 && requireUnique && fileMd5 === undefined && !relax) {
       boundedSet(fileCache, cacheKey, { path: '', at: Date.now() })
       return { error: '没有与消息记录大小一致的本地文件，已停止猜测' }
     }
     const pool = fileMd5 !== undefined ? hits : (sized.length > 0 ? sized : hits)
-    if (fileMd5 === undefined && requireUnique && pool.length !== 1) {
+    if (fileMd5 === undefined && requireUnique && pool.length !== 1 && !relax) {
       boundedSet(fileCache, cacheKey, { path: '', at: Date.now() })
       return { error: '找到多个同名同大小文件，缺少 MD5，无法确认原文件；已停止猜测' }
     }
-    const best = fileMd5 !== undefined
-      ? pool.find(h => hashFile(h.path) === fileMd5)
-      : pool.reduce((a, b) => (b.mtime > a.mtime ? b : a), pool[0] as { path: string; mtime: number; size: number })
+    const matched = fileMd5 !== undefined ? pool.find(h => hashFile(h.path) === fileMd5) : undefined
+    const best = matched
+      ?? (relax ? newest(sized.length > 0 ? sized : hits) : fileMd5 !== undefined ? undefined : newest(pool))
     if (best === undefined) {
       boundedSet(fileCache, cacheKey, { path: '', at: Date.now() })
       return { error: '同名文件未匹配到消息里的 MD5，已停止猜测；请在微信里重新下载该文件' }

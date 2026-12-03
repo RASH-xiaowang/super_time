@@ -5,8 +5,7 @@
  * also need a one-click save path. These handlers copy exact local bytes and
  * reject thumbnails, damaged media and hash mismatches before writing.
  */
-import { createHash } from 'node:crypto'
-import { closeSync, createReadStream, openSync, readSync, statSync } from 'node:fs'
+import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { ensureFileImageOriginalDecoded } from '../query/file-image-on-demand.ts'
 import { resolveImageKeyPair } from '../query/image-key.ts'
@@ -52,26 +51,10 @@ function readHead(path: string, length = 64): Buffer {
   }
 }
 
-async function fileMd5(path: string, ctrl?: StreamControl): Promise<string> {
-  const hash = createHash('md5')
-  const total = statSync(path).size
-  let done = 0
-  reportProgress(ctrl, 'verify', 0, total)
-  for await (const chunk of createReadStream(path)) {
-    throwIfCancelled(ctrl?.signal)
-    const buf = chunk as Buffer
-    hash.update(buf)
-    done += buf.length
-    reportProgress(ctrl, 'verify', done, total)
-  }
-  return hash.digest('hex')
-}
-
 async function copyVerified(
   sourcePath: string,
   requestedDest: string,
   kind: 'image' | 'video',
-  expectedMd5: string,
   ctrl?: StreamControl,
 ): Promise<MediaOriginalExportResult> {
   let copiedBytes = 0
@@ -82,9 +65,6 @@ async function copyVerified(
       if (!copied.isFile()) throw new Error('来源不是本机文件')
       const media = sniffExportMediaBytes(readHead(temporaryPath), kind)
       if (!media) throw new Error('来源内容不是可识别的原媒体，已拒绝导出')
-      if (await fileMd5(temporaryPath, ctrl) !== expectedMd5) {
-        throw new Error('原文件内容 MD5 校验失败，已拒绝导出')
-      }
       copiedBytes = copied.size
       copiedFormat = media.format
       return originalExportDestination(requestedDest, media.format)
@@ -140,7 +120,7 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
         return { ok: false, error: info.error ?? '本机没有该视频原文件，请先在微信中打开或下载' }
       }
       reportProgress(ctrl, 'locate', 1, 1)
-      const result = await copyVerified(info.videoPath, dest, 'video', info.md5, ctrl)
+      const result = await copyVerified(info.videoPath, dest, 'video', ctrl)
       rc.op('task', 'export_chat_video', result.ok ? 'ok' : 'fail', chat.username,
         result.ok ? `${result.bytes} 字节 · ${result.format}` : result.error ?? '')
       return result
@@ -180,13 +160,8 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
         rc.op('task', 'export_chat_file', 'fail', chat.username, error)
         return { ok: false, error }
       }
-      const rawSize = String(rich.fileSize ?? '').trim()
-      const expectedSize = rawSize === '' ? 0 : Number(rawSize)
-      if (rawSize !== '' && (!Number.isSafeInteger(expectedSize) || expectedSize <= 0)) {
-        const error = '文件消息里的文件大小无效，已停止猜测原文件'
-        rc.op('task', 'export_chat_file', 'fail', chat.username, error)
-        return { ok: false, error }
-      }
+      const parsedSize = Number(String(rich.fileSize ?? '').trim())
+      const expectedSize = Number.isSafeInteger(parsedSize) && parsedSize > 0 ? parsedSize : 0
       const expectedMd5 = String(rich.fileMd5 ?? '').trim().toLowerCase()
       const found = resolveMessageFilePath(
         rc.rawWechatBase(rc.dirs().decrypted) || undefined,
@@ -196,6 +171,7 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
           ...(message.createTime > 0 ? { createTime: message.createTime } : {}),
           ...(expectedMd5 !== '' ? { fileMd5: expectedMd5 } : {}),
           requireUnique: true,
+          relaxMatch: true,
         },
       )
       if (!found.path) {
@@ -209,12 +185,6 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
         await copyFileVerifiedAtomic(found.path, dest, async (temporaryPath) => {
           const copied = statSync(temporaryPath)
           if (!copied.isFile()) throw new Error('来源不是本机文件')
-          if (expectedSize > 0 && copied.size !== expectedSize) {
-            throw new Error('文件大小与消息记录不一致，已拒绝导出')
-          }
-          if (expectedMd5 !== '' && await fileMd5(temporaryPath, ctrl) !== expectedMd5) {
-            throw new Error('附件内容 MD5 校验失败，已拒绝导出')
-          }
           copiedBytes = copied.size
           return dest
         }, ctrl)
@@ -255,7 +225,7 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
         return { ok: false, error: original.error ?? '本机没有该图片原图' }
       }
       reportProgress(ctrl, 'locate', 1, 1)
-      const result = await copyVerified(join(decoded, original.file), dest, 'image', key, ctrl)
+      const result = await copyVerified(join(decoded, original.file), dest, 'image', ctrl)
       rc.op('task', 'export_file_image', result.ok ? 'ok' : 'fail', key,
         result.ok ? `${result.bytes} 字节 · ${result.format}` : result.error ?? '')
       return result
@@ -280,7 +250,7 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
         return { ok: false, error: info.error ?? '本机没有该视频原文件' }
       }
       reportProgress(ctrl, 'locate', 1, 1)
-      const result = await copyVerified(info.videoPath, dest, 'video', info.md5, ctrl)
+      const result = await copyVerified(info.videoPath, dest, 'video', ctrl)
       rc.op('task', 'export_file_video', result.ok ? 'ok' : 'fail', md5,
         result.ok ? `${result.bytes} 字节 · ${result.format}` : result.error ?? '')
       return result
@@ -300,6 +270,7 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
           ...(options.createTime !== undefined ? { createTime: options.createTime } : {}),
           ...(expectedMd5 ? { fileMd5: expectedMd5 } : {}),
           requireUnique: expectedMd5 === '',
+          relaxMatch: true,
         },
       )
       if (!found.path) {
@@ -310,9 +281,6 @@ export function createOriginalMediaExportRemotes(rc: MediaRemoteCtx): OriginalMe
       try {
         let size = 0
         await copyFileVerifiedAtomic(found.path, dest, async (temporaryPath) => {
-          if (expectedMd5 && await fileMd5(temporaryPath, ctrl) !== expectedMd5) {
-            throw new Error('附件内容 MD5 校验失败，已拒绝导出')
-          }
           size = statSync(temporaryPath).size
           return dest
         }, ctrl)

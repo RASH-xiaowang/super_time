@@ -7,8 +7,7 @@
  * One unreadable attachment becomes a manifest entry with `missing`/`error`;
  * it never aborts the whole transcript export.
  */
-import { createHash } from 'node:crypto'
-import { closeSync, createReadStream, existsSync, openSync, readFileSync, readSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative } from 'node:path'
 import type { ChatlogRecord, WechatMessage } from '../types.ts'
@@ -148,33 +147,6 @@ function existingFile(path: string): { path: string; size: number; mime: string 
     return { path, size: st.size, mime: mimeOfPath(path) }
   } catch {
     return null
-  }
-}
-
-function fileMd5(path: string): string {
-  const hash = createHash('md5')
-  const fd = openSync(path, 'r')
-  const buffer = Buffer.allocUnsafe(1024 * 1024)
-  try {
-    let bytesRead = 0
-    do {
-      bytesRead = readSync(fd, buffer, 0, buffer.length, null)
-      if (bytesRead > 0) hash.update(buffer.subarray(0, bytesRead))
-    } while (bytesRead > 0)
-  } finally {
-    closeSync(fd)
-  }
-  return hash.digest('hex')
-}
-
-/** A claimed original must match the MD5 recorded by WeChat when one is available. */
-function matchesClaimedMd5(path: string, expected: string | undefined): boolean {
-  const want = String(expected ?? '').trim().toLowerCase()
-  if (!/^[a-f0-9]{32}$/.test(want)) return true
-  try {
-    return fileMd5(path) === want
-  } catch {
-    return false
   }
 }
 
@@ -394,7 +366,7 @@ class MediaPlanner {
       }
     }
     const directPath = decodedPath(this.decodedDir, direct.file)
-    if (directPath && direct.thumb !== true && matchesClaimedMd5(directPath, md5)) {
+    if (directPath && direct.thumb !== true) {
       const added = this.addFile(
         'image', 'content', message, directPath, label, recordIndex, undefined,
         'original',
@@ -404,7 +376,7 @@ class MediaPlanner {
     const fallback = await decodeImageByMd5(
       this.decryptedDir, this.decodedDir, this.username, this.wechatBaseDir, md5, this.aesKey, this.xorKey,
     )
-    if (fallback && matchesClaimedMd5(fallback.path, md5)) {
+    if (fallback) {
       const added = this.addFile('image', 'content', message, fallback.path, label, recordIndex, undefined, fallback.quality)
       if (added) return
     }
@@ -455,8 +427,7 @@ class MediaPlanner {
     const cover = info.coverPath
       ? this.addFile('image', 'cover', message, info.coverPath, '视频封面', recordIndex, undefined, 'preview')
       : null
-    const videoMatches = info.videoPath !== undefined && matchesClaimedMd5(info.videoPath, info.md5)
-    const video = info.videoPath && videoMatches
+    const video = info.videoPath
       ? this.addFile('video', 'content', message, info.videoPath, '视频', recordIndex, undefined, 'original')
       : null
     if (video && cover?.archivePath) video.posterArchivePath = cover.archivePath
@@ -465,9 +436,7 @@ class MediaPlanner {
         'video',
         message,
         '视频',
-        info.videoPath && !videoMatches
-          ? '视频内容 MD5 与消息记录不一致，已拒绝写入'
-          : (info.error || '本地未找到视频文件'),
+        info.error || '本地未找到视频文件',
         recordIndex,
       )
       if (cover?.archivePath) missing.posterArchivePath = cover.archivePath
@@ -491,6 +460,7 @@ class MediaPlanner {
       ...(Number.isFinite(size) && (size ?? 0) > 0 ? { size } : {}),
       createTime: message.createTime,
       ...(fileMd5 ? { fileMd5 } : {}),
+      relaxMatch: true,
     })
     if (found.path) {
       this.addFile(

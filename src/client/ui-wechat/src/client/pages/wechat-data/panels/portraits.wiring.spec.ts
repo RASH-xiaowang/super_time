@@ -7,7 +7,7 @@
  */
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { readStripped, sliceBetween } from '../../../test-helpers/wiring-kit.ts'
+import { findRoot, readStripped, sliceBetween } from '../../../test-helpers/wiring-kit.ts'
 
 const DATA = join(import.meta.dirname, '..')
 const PANELS = import.meta.dirname
@@ -18,6 +18,8 @@ const MOBILE = readStripped(join(DATA, 'ui', 'mobile-nav.tsx'))
 const PAGE = readStripped(join(PANELS, 'Portraits.tsx'))
 const VIEW = readStripped(join(PANELS, 'CustomerPortraitView.tsx'))
 const FEED = readStripped(join(PANELS, 'customer-portrait-feed.tsx'))
+const VOICE = readStripped(join(PANELS, 'portrait-voice-section.tsx'))
+const VOICE_BACKEND = readStripped(join(findRoot(PANELS), 'src/backend/wechat-data/src/query/portrait-voice.ts'))
 const DIALOG = readStripped(join(PANELS, 'CustomerPortraitDialog.tsx'))
 const SINGLE = readStripped(join(PANELS, 'chats-contact-info-view.tsx'))
 const GROUP = readStripped(join(PANELS, 'chats-group-info-view.tsx'))
@@ -67,6 +69,20 @@ describe('客户画像与标签：导航与主页面', () => {
     expect(FEED).toContain('title="人物性格"')
     expect(FEED).toContain('startPersona()')
     expect(FEED).toContain('apiAnalyzePortraitPersonality')
+    expect(FEED.indexOf('<PortraitPersonaSection')).toBeLessThan(FEED.indexOf('<PortraitVoiceSection'))
+    expect(FEED.indexOf('<PortraitVoiceSection')).toBeLessThan(FEED.indexOf('title="对方发出的图片"'))
+    expect(VOICE).toContain('title="人物风格"')
+    expect(VOICE).toContain('根据聊天生成')
+    expect(VOICE).toContain('复制全部')
+    expect(VOICE).toContain('aria-label={`复制${block.title}`}')
+    expect(VOICE).toContain('apiAnalyzePortraitVoice')
+    const readEffect = sliceBetween(VOICE, 'useEffect(() => {', '}, [username])', '人物风格读取')
+    expect(readEffect).toContain('apiReadPortraitVoice')
+    expect(readEffect).not.toContain('apiAnalyzePortraitVoice')
+    for (const title of ['说话风格', '回复技巧', '经验与见识', '情感倾向', '人物定位']) {
+      expect(VOICE).toContain(title)
+      expect(VOICE_BACKEND).toContain(title)
+    }
     expect(VIEW).toContain('selected.evidence')
     expect(VIEW).toContain('本机规则自动生成')
   })

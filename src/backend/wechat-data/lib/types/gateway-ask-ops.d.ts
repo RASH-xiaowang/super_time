@@ -12,7 +12,7 @@ import type { ReplySuggestResult } from './types.ts';
 import type { AnnualNarrativeResult } from './remotes/annual-narr.ts';
 import type { KnowledgeSnapshotRead } from './query/notes.ts';
 import { GatewayRead } from './gateway-read.ts';
-import type { PortraitPersonalityResult } from './types.ts';
+import type { PortraitPersonalityResult, PortraitVoiceResult } from './types.ts';
 /** 方法面的一层：继承链上的一环，不单独实例化（abstract：`runSummaryTask` 由更下面那层实现）。 */
 export declare abstract class GatewayAskOps extends GatewayRead {
     /**
@@ -500,6 +500,18 @@ export declare abstract class GatewayAskOps extends GatewayRead {
         refresh?: boolean;
         cacheOnly?: boolean;
     }): Promise<PortraitPersonalityResult>;
+    /**
+     * 根据一位好友的聊天整理人物风格，供大模型做人物定位。
+     * 本机已有存档时直接返回；`refresh` 为 true 时重新分析并覆盖存档。
+     * `cacheOnly` 为 true 且没有存档时不调用模型。
+     * @param options - `username` 为好友的微信 id。
+     * @returns 五段正文；材料不足或没配模型时 `ok` 为 false，并在 `text` 里说明原因。
+     */
+    analyzePortraitVoice(options: {
+        username: string;
+        refresh?: boolean;
+        cacheOnly?: boolean;
+    }): Promise<PortraitVoiceResult>;
     generateDailySummary(options: {
         date: string;
         provider?: string;

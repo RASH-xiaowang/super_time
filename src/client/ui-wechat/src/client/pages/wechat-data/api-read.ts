@@ -148,7 +148,7 @@ import type {
   NotesSnapshot,
 } from './types.ts'
 import { KB_LIST_CACHE_KEY, kbCacheKey } from './kb-scope-keys.ts'
-import { KnowledgeSnapshotRead, remote, unwrap, type PortraitPersonalityResult, type PortraitVolume } from './api-core.ts'
+import { KnowledgeSnapshotRead, remote, unwrap, type PortraitPersonalityResult, type PortraitVoiceResult, type PortraitVolume } from './api-core.ts'
 import { isLegacyChatId } from './utils/chat-identity.ts'
 
 // ── sessions / contacts / messages (Remote) ──
@@ -240,6 +240,39 @@ export async function apiReadPortraitPersonality(username: string): Promise<Port
 export async function apiAnalyzePortraitPersonality(username: string): Promise<PortraitPersonalityResult> {
   const result = unwrap(await remote().analyzePortraitPersonality({ username, refresh: true }))
   rememberPortrait(username, result)
+  return result
+}
+
+const voiceMemory = new Map<string, PortraitVoiceResult>()
+
+/** 这次打开里已经读到的人物风格。切回同一位好友时不用再等后端。 */
+export function peekPortraitVoice(username: string): PortraitVoiceResult | undefined {
+  return voiceMemory.get(username)
+}
+
+function rememberVoice(username: string, result: PortraitVoiceResult): void {
+  if (result.ok && result.text.trim() !== '') voiceMemory.set(username, result)
+}
+
+/**
+ * 只读本机存档。没有存档时 `error` 为 `miss`，不会开始生成。
+ * @param username - 好友的微信 id。
+ */
+export async function apiReadPortraitVoice(username: string): Promise<PortraitVoiceResult> {
+  const remembered = voiceMemory.get(username)
+  if (remembered !== undefined) return remembered
+  const result = unwrap(await remote().analyzePortraitVoice({ username, cacheOnly: true }))
+  rememberVoice(username, result)
+  return result
+}
+
+/**
+ * 重新分析并覆盖本机存档。
+ * @param username - 好友的微信 id。
+ */
+export async function apiAnalyzePortraitVoice(username: string): Promise<PortraitVoiceResult> {
+  const result = unwrap(await remote().analyzePortraitVoice({ username, refresh: true }))
+  rememberVoice(username, result)
   return result
 }
 /**

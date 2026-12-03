@@ -5,7 +5,6 @@
  * 这里只搬实现、不动签名，`media.ts` 用 `...createFavoriteMediaRemotes(rc)` 展开。
  * 与 `remotes/media-file-images.ts` 同一套做法（拆大文件而不是放宽阈值）。
  */
-import { createHash } from 'node:crypto'
 import { extname } from 'node:path'
 import { resolveFavoriteMediaBytes, resolveFavoriteMediaDataUrl } from '../query/favorite-media.ts'
 import { resolveImageKeyPair } from '../query/image-key.ts'
@@ -166,10 +165,6 @@ export function createFavoriteMediaRemotes(rc: FavoriteMediaRemoteCtx): {
       throwIfCancelled(ctrl?.signal)
       reportProgress(ctrl, 'read', 1, 1)
       if (!resolved.bytes) return { ok: false, error: resolved.error ?? '微信收藏缓存中未找到原文件' }
-      const actualMd5 = createHash('md5').update(resolved.bytes).digest('hex')
-      if (actualMd5 !== fullMd5) {
-        return { ok: false, error: '收藏原文件内容 MD5 校验失败，已拒绝写入' }
-      }
       try {
         await writeFileAtomicWithProgress(dest, resolved.bytes, ctrl)
       } catch (e) {

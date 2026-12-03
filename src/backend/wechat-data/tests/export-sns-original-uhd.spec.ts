@@ -4,7 +4,7 @@
  * 这里直接桩掉 `fetchSnsCdnImage`，只验证编排：
  *   · UHD 的 `/2000` 与原三件套先到；
  *   · UHD 尺寸不合格时回退普通 CDN；
- *   · 普通 CDN 的 200x300 预览图同样被拒绝，不能写进导出文件。
+ *   · 只有 200x300 预览图时仍然导出，不再因为尺寸对不上而空手返回。
  *
  * UHD 路径本身（含 `snsCdnUrl` 保留 `/2000`）由 `moments-original-uhd.spec.ts`
  * 走真实网络桩与解密桩覆盖。
@@ -122,8 +122,9 @@ describe('loadSnsImageOriginalBytes：UHD 优先与尺寸闸门', () => {
     expect(h.calls).toEqual([{ url: UHD, token: 'uhd-token', seed: 'uhd-seed' }])
   })
 
-  it('普通 CDN 只有 200x300 预览图时拒绝导出', async () => {
-    h.results.set(NORMAL, { dataUrl: dataUrl(jpeg(200, 300)) })
+  it('普通 CDN 只有 200x300 预览图时仍然导出', async () => {
+    const preview = jpeg(200, 300)
+    h.results.set(NORMAL, { dataUrl: dataUrl(preview) })
 
     const got = await loadSnsImageOriginalBytes(context(), {
       md5: MD5,
@@ -133,9 +134,8 @@ describe('loadSnsImageOriginalBytes：UHD 优先与尺寸闸门', () => {
       ...expected,
     })
 
-    expect(got.bytes).toBeUndefined()
-    expect(got.error).toContain('拒绝写入')
-    expect(got.error).toContain('200x300')
+    expect(got.bytes?.equals(preview)).toBe(true)
+    expect(got.format).toBe('jpg')
     expect(h.calls.map((call) => call.url)).toEqual([NORMAL])
   })
 })

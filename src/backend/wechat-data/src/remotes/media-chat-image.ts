@@ -7,14 +7,13 @@
  *
  * @module media-chat-image
  */
-import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import { resolveImageKeyPair } from '../query/image-key.ts'
 import { tryUpgradeToOriginal, forgetAutoUpgradeAttempt } from '../query/image-auto-upgrade.ts'
 import { IMAGE_BATCH_CONCURRENCY, mapWithConcurrency } from '../query/concurrency.ts'
 import { decodeImageDataUrlAsync, type DecodeImageOptions } from '../query/media-image-async.ts'
-import { resolveImageResourceHint, resolveImageResourceHintsBatch, type ImageResourceHint } from '../query/media-image.ts'
+import { resolveImageResourceHintsBatch, type ImageResourceHint } from '../query/media-image.ts'
 import { dataUrlToBuffer } from '../query/export-io.ts'
 import { sniffExportMediaBytes } from '../query/export-sns-media.ts'
 import { canonicalChatReference } from '../query/message-identity.ts'
@@ -46,9 +45,10 @@ export interface ImageBatchItem {
 }
 
 /**
- * Resolve one chat image for disk export without ever accepting a thumbnail.
- * If the first decode is the `.t.` tier, force the normal original-upgrade
- * route and re-check the result before returning bytes.
+ * 导出一张聊天原图，不接受缩略图。
+ *
+ * 消息里的 MD5 用来找到这张图，不是解出来的字节必须相等的哈希。高清档和
+ * wxgf 转成 jpg 之后内容都会变；再拿它和消息记录比对，会把已经解开的原图拒掉。
  */
 export async function resolveChatOriginalImage(
   rc: MediaRemoteCtx,
@@ -93,13 +93,6 @@ export async function resolveChatOriginalImage(
   if (!bytes) return { error: result.error ?? '本机未找到可导出的原图' }
   const media = sniffExportMediaBytes(bytes, 'image')
   if (!media) return { error: '解码结果不是可识别的图片，已拒绝写入' }
-  const expectedMd5 = resolveImageResourceHint(decrypted, username, localId).md5
-  if (expectedMd5 && /^[a-f0-9]{32}$/i.test(expectedMd5)) {
-    const actualMd5 = createHash('md5').update(bytes).digest('hex')
-    if (actualMd5 !== expectedMd5.toLowerCase()) {
-      return { error: '图片内容 MD5 与消息记录不一致，已拒绝导出' }
-    }
-  }
   return { bytes, format: media.format }
 }
 

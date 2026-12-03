@@ -23,9 +23,10 @@ export interface ImageBatchItem {
     error?: string;
 }
 /**
- * Resolve one chat image for disk export without ever accepting a thumbnail.
- * If the first decode is the `.t.` tier, force the normal original-upgrade
- * route and re-check the result before returning bytes.
+ * 导出一张聊天原图，不接受缩略图。
+ *
+ * 消息里的 MD5 用来找到这张图，不是解出来的字节必须相等的哈希。高清档和
+ * wxgf 转成 jpg 之后内容都会变；再拿它和消息记录比对，会把已经解开的原图拒掉。
  */
 export declare function resolveChatOriginalImage(rc: MediaRemoteCtx, username: string, localId: number): Promise<{
     bytes?: Buffer;

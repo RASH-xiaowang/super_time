@@ -39,6 +39,7 @@ export declare function resolveMessageFilePath(wechatBaseDir: string | undefined
     createTime?: number;
     fileMd5?: string;
     requireUnique?: boolean;
+    relaxMatch?: boolean;
 }): MessageFileResolution;
 /** Resolve a received message file to a base64 data URL from msg/file. */
 export declare function resolveMessageFileDataUrl(wechatBaseDir: string | undefined, fileName: string, opts?: {

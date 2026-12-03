@@ -90,7 +90,7 @@ const REMOTE_SAFE_BY_FAMILY = {
   ],
   '总结与任务': [
     'generateDailySummary', 'generatePeriodSummary', 'generateAnnualNarrative',
-    'analyzePortraitPersonality',
+    'analyzePortraitPersonality', 'analyzePortraitVoice',
     'listSummaryTasks', 'saveSummaryTask', 'toggleSummaryTask', 'deleteSummaryTask',
     'runSummaryTask', 'listSummaryRecords', 'deleteSummaryRecord',
     'listTasks', 'addTask', 'setTaskStatus', 'deleteTask', 'extractTasks',

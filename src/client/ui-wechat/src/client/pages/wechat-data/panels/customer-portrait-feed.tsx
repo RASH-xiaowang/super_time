@@ -11,6 +11,7 @@ import { ErrorState, LoadingState } from '../ui/kit.tsx'
 import { MessageImage } from './chats-media.tsx'
 import { OvSection } from './overview-parts.tsx'
 import { fmtDateTimeSec } from '../utils/format.ts'
+import { PortraitVoiceSection } from './portrait-voice-section.tsx'
 import css from './portraits.module.css'
 
 const MESSAGE_PAGE = 40
@@ -120,6 +121,108 @@ function PortraitPersonaSection({
                 : '这是根据聊天、图片画面和朋友圈做的观察，不是心理鉴定。语气、实时肢体和材料里没出现的经历不会被写进去。'}
           </p>
         </>
+      )}
+    </OvSection>
+  )
+}
+
+function PortraitMessageList({
+  messages, messageLoading, messageError, loadingOlder, onLoad, onLoadOlder,
+}: {
+  messages: MessagePage | null
+  messageLoading: boolean
+  messageError: string | null
+  loadingOlder: boolean
+  onLoad: () => void
+  onLoadOlder: (cursor: { sortSeq: number; localId: number }) => void
+}): React.JSX.Element {
+  return (
+    <OvSection
+      canvasId="portrait-messages"
+      zone="内容"
+      icon="chat"
+      title="聊天记录"
+      action={<span>{messages ? `${String(messages.messages.length)} / ${String(messages.total)}` : '读取中'}</span>}
+    >
+      {messageLoading && messages === null && <LoadingState label="正在读取聊天记录…" />}
+      {messageError && <ErrorState message="聊天记录读取失败" detail={messageError} onRetry={onLoad} />}
+      {messages && messages.messages.length === 0 && !messageError && (
+        <p className={css.feedEmpty}>本机没有和这位好友的一对一聊天记录。</p>
+      )}
+      {messages && messages.messages.length > 0 && (
+        <ol className={css.msgList}>
+          {messages.messages.map((message) => (
+            <li key={message.localId} className={css.msgRow} data-self={message.isSender === 1 || undefined}>
+              <span className={css.msgWho}>{message.isSender === 1 ? '我' : '对方'}</span>
+              <span className={css.msgTime}>{fmtDateTimeSec(message.createTime, '')}</span>
+              <span className={css.msgText}>{messageText(message)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {messages?.hasMore === true && messages.cursor !== undefined && messages.cursorLocalId !== undefined && (
+        <button
+          type="button"
+          className={css.moreBtn}
+          disabled={loadingOlder}
+          onClick={() => { onLoadOlder({ sortSeq: messages.cursor ?? 0, localId: messages.cursorLocalId ?? 0 }) }}
+        >
+          {loadingOlder ? '正在加载更早的记录…' : '加载更早的聊天记录'}
+        </button>
+      )}
+    </OvSection>
+  )
+}
+
+function PortraitMomentList({
+  moments, momentLoading, momentError, loadingMoments, onLoad,
+}: {
+  moments: MomentPage | null
+  momentLoading: boolean
+  momentError: string | null
+  loadingMoments: boolean
+  onLoad: (offset: number) => void
+}): React.JSX.Element {
+  return (
+    <OvSection
+      canvasId="portrait-moments"
+      zone="内容"
+      icon="moments"
+      title="朋友圈"
+      action={<span>{moments ? `${String(moments.moments.length)} / ${String(moments.total)}` : '读取中'}</span>}
+    >
+      {momentLoading && moments === null && <LoadingState label="正在读取朋友圈…" />}
+      {momentError && <ErrorState message="朋友圈读取失败" detail={momentError} onRetry={() => { onLoad(0) }} />}
+      {moments && moments.moments.length === 0 && !momentError && (
+        <p className={css.feedEmpty}>本机朋友圈库里没有这位好友发布的内容。</p>
+      )}
+      {moments && moments.moments.length > 0 && (
+        <ol className={css.momentList}>
+          {moments.moments.map((moment) => (
+            <li key={moment.tid} className={css.momentRow}>
+              <span className={css.msgTime}>{moment.time || fmtDateTimeSec(moment.ts, '')}</span>
+              <span className={css.msgText}>{moment.text.trim() || '（这条朋友圈没有文字）'}</span>
+              <span className={css.momentMeta}>
+                {[
+                  moment.media_count > 0 ? `${String(moment.media_count)} 个媒体` : '',
+                  moment.media_desc,
+                  moment.location,
+                  moment.videos.length > 0 ? `${String(moment.videos.length)} 个视频` : '',
+                ].filter((part) => part !== '').join(' · ')}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {moments && moments.moments.length < moments.total && (
+        <button
+          type="button"
+          className={css.moreBtn}
+          disabled={loadingMoments}
+          onClick={() => { onLoad(moments.moments.length) }}
+        >
+          {loadingMoments ? '正在加载更早的朋友圈…' : '加载更早的朋友圈'}
+        </button>
       )}
     </OvSection>
   )
@@ -277,6 +380,8 @@ export function CustomerContentFeed({ username }: {
         onRefresh={() => { startPersona(true) }}
       />
 
+      <PortraitVoiceSection username={username} />
+
       <OvSection
         canvasId="portrait-images"
         zone="内容"
@@ -297,82 +402,22 @@ export function CustomerContentFeed({ username }: {
         )}
       </OvSection>
 
-      <OvSection
-        canvasId="portrait-messages"
-        zone="内容"
-        icon="chat"
-        title="聊天记录"
-        action={<span>{messages ? `${String(messages.messages.length)} / ${String(messages.total)}` : '读取中'}</span>}
-      >
-        {messageLoading && messages === null && <LoadingState label="正在读取聊天记录…" />}
-        {messageError && <ErrorState message="聊天记录读取失败" detail={messageError} onRetry={() => { void loadMessages() }} />}
-        {messages && messages.messages.length === 0 && !messageError && (
-          <p className={css.feedEmpty}>本机没有和这位好友的一对一聊天记录。</p>
-        )}
-        {messages && messages.messages.length > 0 && (
-          <ol className={css.msgList}>
-            {messages.messages.map((message) => (
-              <li key={message.localId} className={css.msgRow} data-self={message.isSender === 1 || undefined}>
-                <span className={css.msgWho}>{message.isSender === 1 ? '我' : '对方'}</span>
-                <span className={css.msgTime}>{fmtDateTimeSec(message.createTime, '')}</span>
-                <span className={css.msgText}>{messageText(message)}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {messages?.hasMore === true && messages.cursor !== undefined && messages.cursorLocalId !== undefined && (
-          <button
-            type="button"
-            className={css.moreBtn}
-            disabled={loadingOlder}
-            onClick={() => { void loadMessages({ sortSeq: messages.cursor ?? 0, localId: messages.cursorLocalId ?? 0 }) }}
-          >
-            {loadingOlder ? '正在加载更早的记录…' : '加载更早的聊天记录'}
-          </button>
-        )}
-      </OvSection>
+      <PortraitMessageList
+        messages={messages}
+        messageLoading={messageLoading}
+        messageError={messageError}
+        loadingOlder={loadingOlder}
+        onLoad={() => { void loadMessages() }}
+        onLoadOlder={(cursor) => { void loadMessages(cursor) }}
+      />
 
-      <OvSection
-        canvasId="portrait-moments"
-        zone="内容"
-        icon="moments"
-        title="朋友圈"
-        action={<span>{moments ? `${String(moments.moments.length)} / ${String(moments.total)}` : '读取中'}</span>}
-      >
-        {momentLoading && moments === null && <LoadingState label="正在读取朋友圈…" />}
-        {momentError && <ErrorState message="朋友圈读取失败" detail={momentError} onRetry={() => { void loadMoments(0) }} />}
-        {moments && moments.moments.length === 0 && !momentError && (
-          <p className={css.feedEmpty}>本机朋友圈库里没有这位好友发布的内容。</p>
-        )}
-        {moments && moments.moments.length > 0 && (
-          <ol className={css.momentList}>
-            {moments.moments.map((moment) => (
-              <li key={moment.tid} className={css.momentRow}>
-                <span className={css.msgTime}>{moment.time || fmtDateTimeSec(moment.ts, '')}</span>
-                <span className={css.msgText}>{moment.text.trim() || '（这条朋友圈没有文字）'}</span>
-                <span className={css.momentMeta}>
-                  {[
-                    moment.media_count > 0 ? `${String(moment.media_count)} 个媒体` : '',
-                    moment.media_desc,
-                    moment.location,
-                    moment.videos.length > 0 ? `${String(moment.videos.length)} 个视频` : '',
-                  ].filter((part) => part !== '').join(' · ')}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {moments && moments.moments.length < moments.total && (
-          <button
-            type="button"
-            className={css.moreBtn}
-            disabled={loadingMoments}
-            onClick={() => { void loadMoments(moments.moments.length) }}
-          >
-            {loadingMoments ? '正在加载更早的朋友圈…' : '加载更早的朋友圈'}
-          </button>
-        )}
-      </OvSection>
+      <PortraitMomentList
+        moments={moments}
+        momentLoading={momentLoading}
+        momentError={momentError}
+        loadingMoments={loadingMoments}
+        onLoad={(offset) => { void loadMoments(offset) }}
+      />
     </>
   )
 }

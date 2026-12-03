@@ -319,6 +319,19 @@ export interface PortraitPersonalityResult {
   cached?: boolean
 }
 
+/** 一位好友的人物风格，含可粘贴到大模型的人物定位。 */
+export interface PortraitVoiceResult {
+  ok: boolean
+  text: string
+  messages: number
+  moments: number
+  error?: string
+  /** 写入本机的时间（Unix 秒）。 */
+  savedAt?: number
+  /** 这次是从硬盘读出的。 */
+  cached?: boolean
+}
+
 /** Remote face injected by ui-pages apply (ctx.remote.wechatData). */
 export interface WechatRemote {
   /** Agent methods are desktop IPC only, including fullAccess HTTP sessions. */
@@ -332,6 +345,7 @@ export interface WechatRemote {
   getContact360(options: { username: string }): Promise<RemoteResult<Contact360Snapshot>>
   getPortraitVolumes(options: { usernames: readonly string[] }): Promise<RemoteResult<PortraitVolume[]>>
   analyzePortraitPersonality(options: { username: string; refresh?: boolean; cacheOnly?: boolean }): Promise<RemoteResult<PortraitPersonalityResult>>
+  analyzePortraitVoice(options: { username: string; refresh?: boolean; cacheOnly?: boolean }): Promise<RemoteResult<PortraitVoiceResult>>
   getMessages(options: {
     talker: string
     limit?: number

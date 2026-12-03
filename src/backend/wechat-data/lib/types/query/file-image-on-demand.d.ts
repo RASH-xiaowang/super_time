@@ -4,6 +4,11 @@ export interface FileImageHit {
     format?: string;
     /** true = 给的是缩略/中图那一档（对应 `.t.` 槽）。 */
     thumb?: boolean;
+    /**
+     * true 表示解出来的明文 MD5 就是附件键。
+     * `_h` 高清档和 wxgf 转码图经常不是这个哈希，但仍然是可导出的原图。
+     */
+    exact?: boolean;
     error?: string;
 }
 /**
@@ -85,13 +90,7 @@ export declare function ensureFileImageDecoded(args: {
     xorKey?: number;
     thumbFirst?: boolean;
 }): Promise<FileImageHit>;
-/**
- * Resolve a file-library image from original-quality tiers only.
- *
- * A decoded image is accepted only when its plaintext MD5 matches the WeChat
- * attachment key. That check rejects `.t.` thumbnails even if an older build
- * accidentally wrote one into the main cache slot.
- */
+/** 从高清档到聊天档解密一张可导出的原图。缩略图不在这里返回。 */
 export declare function ensureFileImageOriginalDecoded(args: {
     decryptedDir: string;
     decodedDir: string;

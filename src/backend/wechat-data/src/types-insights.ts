@@ -95,6 +95,22 @@ export interface PortraitPersonalityResult {
   cached?: boolean
 }
 
+/**
+ * 根据一位好友的聊天整理出的人物风格。
+ * `text` 含说话风格、回复技巧、经验与见识、情感倾向，以及可粘贴到大模型的人物定位。
+ */
+export interface PortraitVoiceResult {
+  ok: boolean
+  text: string
+  messages: number
+  moments: number
+  error?: string
+  /** 写入本机的时间（Unix 秒）。没有存档时不带。 */
+  savedAt?: number
+  /** 这次是从硬盘读出的，不是刚刚生成的。 */
+  cached?: boolean
+}
+
 /** Contact 360° profile snapshot: cross-domain stats for one username. */
 export interface Contact360Snapshot {
   username: string

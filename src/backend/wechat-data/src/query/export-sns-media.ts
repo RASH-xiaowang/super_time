@@ -226,13 +226,9 @@ function originalFromDataUrl(
   if (!bytes) return { error: '原图返回的不是 base64 data URL' }
   const media = sniffExportMediaBytes(bytes, 'image')
   if (!media) return { error: '拒绝写入：字节不是可识别的图片（可能是缩略图密文或损坏文件）' }
-  const evaluation = evaluateSnsOriginal(bytes, expectation)
-  if (!evaluation.accepted) {
-    return { error: '拒绝写入：' + String(evaluation.reason ?? '不是原图尺寸') }
-  }
   const key = String(md5 ?? '').trim().toLowerCase()
   if (key) {
-    const saveOptions = { expectation, requireQuality: true, replaceIfLarger: true }
+    const saveOptions = { expectation, requireQuality: false, replaceIfLarger: true }
     saveOriginal(decodedDir, key, bytes, saveOptions)
     saveArchivedOriginal(decodedDir, key, bytes, saveOptions)
   }
@@ -250,6 +246,13 @@ export async function loadSnsImageOriginalBytes(
   const md5 = String(input.md5 ?? '').trim().toLowerCase()
   const expectation = snsOriginalExpectationOf(input)
   const errors: string[] = []
+  let fallback: OriginalMediaBytes | undefined
+  const prefer = (candidate: OriginalMediaBytes): OriginalMediaBytes | undefined => {
+    if (!candidate.bytes) return undefined
+    if (evaluateSnsOriginal(candidate.bytes, expectation).accepted) return candidate
+    if (fallback === undefined) fallback = candidate
+    return undefined
+  }
   if (/^[a-f0-9]{32}$/.test(md5)) {
     // 朋友圈 XML 的 md5 是媒体身份/缓存键，不等于解密并裁掉 CDN 尾块后文件的
     // 字节 MD5（真机数据大量如此）。来源路由已确定是这一条媒体，这里只校验
@@ -257,25 +260,28 @@ export async function loadSnsImageOriginalBytes(
     const archived = lookupArchivedOriginal(ctx.decodedDir, md5)
     if (archived) {
       const media = sniffExportMediaBytes(archived.bytes, 'image')
-      const evaluation = evaluateSnsOriginal(archived.bytes, expectation)
-      if (media && evaluation.accepted) {
-        return { bytes: archived.bytes, source: 'local', format: media.format }
+      if (media) {
+        const chosen = prefer({ bytes: archived.bytes, source: 'local', format: media.format })
+        if (chosen) return chosen
       }
-      errors.push('长期归档不是原图：' + String(evaluation.reason ?? '不是有效图片'))
+      errors.push('长期归档不是可识别的图片')
     }
     const stored = lookupOriginal(ctx.decodedDir, md5)
     if (stored) {
       const media = sniffExportMediaBytes(stored.bytes, 'image')
-      const evaluation = evaluateSnsOriginal(stored.bytes, expectation)
-      if (media && evaluation.accepted) {
-        saveArchivedOriginal(ctx.decodedDir, md5, stored.bytes, {
-          expectation,
-          requireQuality: true,
-          replaceIfLarger: true,
-        })
-        return { bytes: stored.bytes, source: 'local', format: media.format }
+      if (media) {
+        const candidate = { bytes: stored.bytes, source: 'local' as const, format: media.format }
+        const chosen = prefer(candidate)
+        if (chosen) {
+          saveArchivedOriginal(ctx.decodedDir, md5, stored.bytes, {
+            expectation,
+            requireQuality: false,
+            replaceIfLarger: true,
+          })
+          return chosen
+        }
       }
-      errors.push('本地原图缓存不是原图：' + String(evaluation.reason ?? '不是有效图片'))
+      errors.push('本地原图缓存不是可识别的图片')
     }
   }
 
@@ -290,8 +296,9 @@ export async function loadSnsImageOriginalBytes(
   )
   if (local.url) {
     const resolved = originalFromDataUrl(ctx.decodedDir, md5, local.url, 'local', expectation)
-    if (resolved.bytes) return resolved
-    errors.push(resolved.error ?? '本地解码结果不是原图')
+    const chosen = prefer(resolved)
+    if (chosen) return chosen
+    if (!resolved.bytes) errors.push(resolved.error ?? '本地解码结果不是原图')
   } else if (local.error) {
     errors.push(local.error)
   }
@@ -303,8 +310,9 @@ export async function loadSnsImageOriginalBytes(
     const uhd = await fetchSnsCdnImage(uhdUrl, uhdToken, uhdSeed)
     if (uhd.dataUrl) {
       const resolved = originalFromDataUrl(ctx.decodedDir, md5, uhd.dataUrl, 'cdn', expectation)
-      if (resolved.bytes) return resolved
-      errors.push('UHD：' + String(resolved.error ?? '返回的图片不是原图'))
+      const chosen = prefer(resolved)
+      if (chosen) return chosen
+      if (!resolved.bytes) errors.push('UHD：' + String(resolved.error ?? '返回的图片不是原图'))
     } else if (uhd.error) {
       errors.push('UHD：' + uhd.error)
     }
@@ -317,8 +325,9 @@ export async function loadSnsImageOriginalBytes(
     const cdn = await fetchSnsCdnImage(url, token, seed)
     if (cdn.dataUrl) {
       const resolved = originalFromDataUrl(ctx.decodedDir, md5, cdn.dataUrl, 'cdn', expectation)
-      if (resolved.bytes) return resolved
-      errors.push(resolved.error ?? 'CDN 返回的图片不是原图')
+      const chosen = prefer(resolved)
+      if (chosen) return chosen
+      if (!resolved.bytes) errors.push(resolved.error ?? 'CDN 返回的图片不是原图')
     } else if (cdn.error) {
       errors.push('CDN：' + cdn.error)
     }
@@ -326,6 +335,7 @@ export async function loadSnsImageOriginalBytes(
     errors.push('缺少 CDN 原图地址或解密种子，未尝试在线取回')
   }
 
+  if (fallback) return fallback
   return { error: errors.filter(Boolean).join('；') || '未找到可导出的朋友圈原图' }
 }
 

@@ -22,7 +22,7 @@ const LOCAL_FEATURES = [
   '待办提取（本地关键词匹配，不调用模型）',
 ]
 
-const AI_FEATURES = ['微信问答', '每日总结', '周期总结', '群总结任务', '消息分析', '推荐回复 / AI回复', '知识库模型处理', 'AI 年度叙述']
+const AI_FEATURES = ['微信问答', '每日总结', '周期总结', '群总结任务', '消息分析', '推荐回复 / AI回复', '知识库模型处理', 'AI 年度叙述', '人物风格']
 
 /**
  * 审计里的功能 key（后端 `privacyGate(feature, …)` 的第一个参数）→ 界面中文名。
@@ -42,6 +42,7 @@ const FEATURE_LABELS: Readonly<Record<string, string>> = {
   annual_narrative: 'AI 年度叙述',
   ask_optimize: '问答查询优化',
   portrait_personality: '人物性格',
+  portrait_voice: '人物风格',
   ask_embed: '聊天向量检索',
   ask_rerank: '问答精排',
   kb_embed: '知识库向量处理',

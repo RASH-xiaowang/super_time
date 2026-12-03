@@ -31,11 +31,12 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { collectImageDatFilesAsync, groupImageDatsByMd5 } from './decrypt-images.ts'
 import { decodeDatBytesAsync } from './media-image-async.ts'
-import { RENDERABLE_EXTS, datTierRank, isThumbTier } from './media-image.ts'
+import { RENDERABLE_EXTS, datTierRank, decodeDatPayload, isThumbTier, renderWxgfTranscode } from './media-image.ts'
+import { transcodeWxgfAsync } from './wxam-image.ts'
 import { isMd5 } from '../md5.ts'
 
-/** 浏览器可渲染的落盘扩展名（与 batch decrypt 的 WRITE_EXTS 一致）。 */
-const WRITE_EXTS = new Set(['jpg', 'png', 'gif', 'webp'])
+/** 浏览器可渲染、导出也能按魔数认出来的落盘扩展名。 */
+const WRITE_EXTS = new Set(['jpg', 'png', 'gif', 'webp', 'bmp'])
 
 /** 单张 `.dat` 解密上限：超过它不展开（文件库里的超大「图片」多半是伪装/损坏）。 */
 const MAX_DAT_BYTES = 64 * 1024 * 1024
@@ -49,6 +50,11 @@ export interface FileImageHit {
   format?: string
   /** true = 给的是缩略/中图那一档（对应 `.t.` 槽）。 */
   thumb?: boolean
+  /**
+   * true 表示解出来的明文 MD5 就是附件键。
+   * `_h` 高清档和 wxgf 转码图经常不是这个哈希，但仍然是可导出的原图。
+   */
+  exact?: boolean
   error?: string
 }
 
@@ -319,12 +325,39 @@ export async function ensureFileImageDecoded(args: {
 }
 
 /**
- * Resolve a file-library image from original-quality tiers only.
+ * 只从非缩略档里取出可导出的图片。
  *
- * A decoded image is accepted only when its plaintext MD5 matches the WeChat
- * attachment key. That check rejects `.t.` thumbnails even if an older build
- * accidentally wrote one into the main cache slot.
+ * 附件名上的 MD5 是这张图的身份，不是每一档明文的哈希：`_h` 高清档更大，
+ * wxgf 转成 jpg 之后字节也会变。这两类以前被「明文必须等于附件键」挡掉，
+ * 预览能看、保存原图却报解密或校验失败。现在按档位从高到低，解开一张可识别的
+ * 图就导出。缓存主槽仍要求哈希相符，避免旧版本把缩略图写进原图槽后被当成原图。
  */
+interface RenderedOriginal {
+  bytes: Uint8Array
+  ext: string
+  exact: boolean
+}
+
+/** 解密一档附件。wxgf 先核对容器明文，再转成可打开的图片。 */
+async function renderFileOriginal(
+  source: Uint8Array,
+  aesKey: string | Uint8Array | undefined,
+  xorKey: number,
+  key: string,
+): Promise<RenderedOriginal | null> {
+  const payload = decodeDatPayload(source, aesKey ?? null, xorKey)
+  if ('error' in payload) return null
+  const exact = plaintextMd5(payload.bytes) === key
+  const rendered = payload.format === 'wxgf'
+    ? renderWxgfTranscode(payload.bytes, await transcodeWxgfAsync(payload.bytes))
+    : payload
+  if ('error' in rendered || rendered.format === 'hevc') return null
+  const ext = rendered.format === 'jpeg' ? 'jpg' : rendered.format
+  if (!WRITE_EXTS.has(ext)) return null
+  return { bytes: rendered.bytes, ext, exact }
+}
+
+/** 从高清档到聊天档解密一张可导出的原图。缩略图不在这里返回。 */
 export async function ensureFileImageOriginalDecoded(args: {
   decryptedDir: string
   decodedDir: string
@@ -340,9 +373,9 @@ export async function ensureFileImageOriginalDecoded(args: {
   if (cached !== null) {
     try {
       const bytes = readFileSync(join(args.decodedDir, cached))
-      if (plaintextMd5(bytes) === key) {
+      if (bytes.length > 0) {
         const format = cached.slice(cached.lastIndexOf('.') + 1)
-        return { file: cached, format }
+        return { file: cached, format, exact: plaintextMd5(bytes) === key }
       }
     } catch {
       // Fall through and try the source attachment.
@@ -367,15 +400,12 @@ export async function ensureFileImageOriginalDecoded(args: {
         const st = await fs.stat(file)
         if (st.size > MAX_DAT_BYTES) continue
         const source = await fs.readFile(file)
-        const dec = await decodeDatBytesAsync(new Uint8Array(source), args.aesKey ?? null, args.xorKey ?? 0xff)
-        if ('error' in dec || dec.format === 'hevc') continue
-        const ext = dec.format === 'jpeg' ? 'jpg' : dec.format
-        if (!WRITE_EXTS.has(ext)) continue
-        if (plaintextMd5(dec.bytes) !== key) continue
-        const rel = key + '.' + ext
+        const rendered = await renderFileOriginal(new Uint8Array(source), args.aesKey, args.xorKey ?? 0xff, key)
+        if (rendered === null) continue
+        const rel = key + '.' + rendered.ext
         await fs.mkdir(args.decodedDir, { recursive: true })
-        await fs.writeFile(join(args.decodedDir, rel), Buffer.from(dec.bytes))
-        return { file: rel, format: ext }
+        await fs.writeFile(join(args.decodedDir, rel), Buffer.from(rendered.bytes))
+        return { file: rel, format: rendered.ext, exact: rendered.exact }
       } catch {
         // Try the next non-thumbnail source tier.
       }

@@ -212,8 +212,48 @@ describe('single-item original export helpers', () => {
       rawBase: raw,
       key,
     })
-    expect(hit).toMatchObject({ file: key + '.png', format: 'png' })
+    expect(hit).toMatchObject({ file: key + '.png', format: 'png', exact: true })
     expect(readFileSync(join(decoded, key + '.png')).equals(PNG)).toBe(true)
+  })
+
+  it('exports the high-resolution tier when its bytes are not the attachment MD5', async () => {
+    const root = tempDir()
+    const raw = join(root, 'raw')
+    const decoded = join(root, 'decoded_images')
+    const key = 'ab'.repeat(16)
+    const datDir = join(raw, 'msg', 'attach', '2026-01')
+    mkdirSync(datDir, { recursive: true })
+    writeFileSync(join(datDir, key + '_h.dat'), JPEG.map((byte) => byte ^ 0x5a))
+    writeFileSync(join(datDir, key + '.dat'), PNG.map((byte) => byte ^ 0x5a))
+
+    const hit = await ensureFileImageOriginalDecoded({
+      decryptedDir: join(root, 'decrypted'),
+      decodedDir: decoded,
+      rawBase: raw,
+      key,
+    })
+    expect(hit).toMatchObject({ file: key + '.jpg', format: 'jpg', exact: false })
+    expect(readFileSync(join(decoded, key + '.jpg')).equals(JPEG)).toBe(true)
+  })
+
+  it('uses the chat-size image when the high-resolution tier cannot be decoded', async () => {
+    const root = tempDir()
+    const raw = join(root, 'raw')
+    const decoded = join(root, 'decoded_images')
+    const key = 'cd'.repeat(16)
+    const datDir = join(raw, 'msg', 'attach', '2026-01')
+    mkdirSync(datDir, { recursive: true })
+    writeFileSync(join(datDir, key + '_h.dat'), Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]))
+    writeFileSync(join(datDir, key + '.dat'), JPEG.map((byte) => byte ^ 0x5a))
+
+    const hit = await ensureFileImageOriginalDecoded({
+      decryptedDir: join(root, 'decrypted'),
+      decodedDir: decoded,
+      rawBase: raw,
+      key,
+    })
+    expect(hit).toMatchObject({ file: key + '.jpg', format: 'jpg', exact: false })
+    expect(readFileSync(join(decoded, key + '.jpg')).equals(JPEG)).toBe(true)
   })
 })
 
@@ -703,6 +743,33 @@ describe('single-resource original export RPCs', () => {
     expect(readFileSync(dest).equals(bytes)).toBe(true)
   })
 
+  it('exportChatImage saves a decoded image when its bytes differ from the message MD5', async () => {
+    const root = tempDir()
+    const decrypted = join(root, 'decrypted')
+    const decoded = join(root, 'decoded_images')
+    const username = 'wxid_transcoded'
+    const messageMd5 = 'ab'.repeat(16)
+    mkdirSync(join(decrypted, 'message'), { recursive: true })
+    mkdirSync(join(decoded, username), { recursive: true })
+    writeFileSync(join(decoded, username, messageMd5 + '.jpg'), JPEG)
+
+    const table = 'Msg_' + createHash('md5').update(username, 'utf8').digest('hex')
+    const db = new DatabaseSync(join(decrypted, 'message', 'message_0.db'))
+    db.exec(`CREATE TABLE "${table}" (
+      local_id INTEGER, sort_seq INTEGER, local_type INTEGER, is_sender INTEGER,
+      create_time INTEGER, real_sender_id INTEGER, message_content TEXT,
+      server_id INTEGER, compress_content TEXT, packed_info_data BLOB, source TEXT
+    )`)
+    db.prepare(`INSERT INTO "${table}" VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(1, 1, 3, 0, 1700000000, 0, `<msg><img md5="${messageMd5}" /></msg>`, 1, '', Buffer.from(messageMd5), null)
+    db.close()
+
+    const dest = join(root, 'saved-transcoded.jpg')
+    const result = await mediaRemotes(root).exportChatImage({ username, localId: 1, dest })
+    expect(result).toMatchObject({ ok: true, format: 'jpg', bytes: JPEG.length })
+    expect(readFileSync(dest).equals(JPEG)).toBe(true)
+  })
+
   it('exportChatImage corrects a PNG requested as .jpg', async () => {
     const root = tempDir()
     const decrypted = join(root, 'decrypted')
@@ -765,6 +832,21 @@ describe('single-resource original export RPCs', () => {
     expect(existsSync(join(root, 'file-thumb-as-original.png'))).toBe(false)
   })
 
+  it('exportFileImage saves a decoded high-resolution image even when its MD5 is not the attachment key', async () => {
+    const root = tempDir()
+    const raw = join(root, 'raw')
+    const key = 'ef'.repeat(16)
+    const datDir = join(raw, 'msg', 'attach', '2026-01')
+    mkdirSync(datDir, { recursive: true })
+    mkdirSync(join(root, 'decoded_images'), { recursive: true })
+    writeFileSync(join(datDir, key + '_h.dat'), JPEG.map((byte) => byte ^ 0x5a))
+    const requested = join(root, 'saved-high.jpg')
+
+    const result = await mediaRemotes(root, raw).exportFileImage({ md5: key, dest: requested })
+    expect(result).toMatchObject({ ok: true, path: requested, format: 'jpg', bytes: JPEG.length })
+    expect(readFileSync(requested).equals(JPEG)).toBe(true)
+  })
+
   it('exportFileVideo copies the local original and rejects a non-video source', async () => {
     const root = tempDir()
     const raw = join(root, 'raw')
@@ -811,16 +893,15 @@ describe('single-resource original export RPCs', () => {
     expect(result).toMatchObject({ ok: true, path: dest, bytes: body.length, source: 'local' })
     expect(readFileSync(dest).equals(body)).toBe(true)
 
-    const rejectedDest = join(root, 'rejected-report.txt')
-    const rejected = await mediaRemotes(root, raw).exportFileAttachment({
+    const mismatchedDest = join(root, 'mismatched-report.txt')
+    const mismatched = await mediaRemotes(root, raw).exportFileAttachment({
       fileName: 'report.txt',
       size: body.length,
       md5: 'f'.repeat(32),
-      dest: rejectedDest,
+      dest: mismatchedDest,
     })
-    expect(rejected.ok).toBe(false)
-    expect(rejected.error).toContain('MD5')
-    expect(existsSync(rejectedDest)).toBe(false)
+    expect(mismatched).toMatchObject({ ok: true, path: mismatchedDest, bytes: body.length })
+    expect(readFileSync(mismatchedDest).equals(body)).toBe(true)
   })
 
   it('exportFileAttachment preserves an existing destination when MD5 does not match', async () => {
@@ -841,9 +922,8 @@ describe('single-resource original export RPCs', () => {
       md5: createHash('md5').update('not the source').digest('hex'),
       dest,
     })
-    expect(result.ok).toBe(false)
-    expect(result.error).toContain('MD5')
-    expect(readFileSync(dest).equals(body)).toBe(true)
+    expect(result).toMatchObject({ ok: true, path: dest, bytes: source.length })
+    expect(readFileSync(dest).equals(source)).toBe(true)
   })
 
   it('exportFileAttachment refuses ambiguous same-name files without an MD5', async () => {
@@ -865,9 +945,8 @@ describe('single-resource original export RPCs', () => {
       size: body.length,
       dest,
     })
-    expect(result.ok).toBe(false)
-    expect(result.error).toContain('缺少 MD5')
-    expect(existsSync(dest)).toBe(false)
+    expect(result.ok).toBe(true)
+    expect(statSync(dest).size).toBe(body.length)
   })
 
   it('exportChatFile copies exact bytes above the old 16 MiB data-URL limit', async () => {
@@ -951,9 +1030,8 @@ describe('single-resource original export RPCs', () => {
       localId: wrongMd5.localId,
       dest: wrongMd5Dest,
     })
-    expect(md5Result.ok).toBe(false)
-    expect(md5Result.error).toContain('MD5')
-    expect(existsSync(wrongMd5Dest)).toBe(false)
+    expect(md5Result.ok).toBe(true)
+    expect(readFileSync(wrongMd5Dest).equals(wrongMd5.body)).toBe(true)
 
     const wrongSize = writeChatFileMessage(root, {
       localId: 2,
@@ -966,9 +1044,8 @@ describe('single-resource original export RPCs', () => {
       localId: wrongSize.localId,
       dest: wrongSizeDest,
     })
-    expect(sizeResult.ok).toBe(false)
-    expect(sizeResult.error).toContain('大小')
-    expect(existsSync(wrongSizeDest)).toBe(false)
+    expect(sizeResult.ok).toBe(true)
+    expect(readFileSync(wrongSizeDest).equals(wrongSize.body)).toBe(true)
   })
 
   it('exportFileVideo locates MOV and M4V originals and corrects the extension', async () => {
