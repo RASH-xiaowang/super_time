@@ -721,6 +721,30 @@ bool claim_next(Job* out, DWORD* error) {
     return true;
 }
 
+bool next_queued_target(wchar_t* target, size_t capacity) {
+    if (!target || capacity == 0) {
+        return false;
+    }
+    target[0] = L'\0';
+    DbLock lock;
+    if (!g_db) {
+        return false;
+    }
+    sqlite3_stmt* select = nullptr;
+    const int prepared = sqlite3_prepare_v2(
+        g_db,
+        "SELECT target FROM jobs WHERE state = 'queued' ORDER BY id ASC LIMIT 1;",
+        -1, &select, nullptr);
+    if (prepared != SQLITE_OK) {
+        return false;
+    }
+    if (sqlite3_step(select) == SQLITE_ROW) {
+        read_text_column(select, 0, target, capacity);
+    }
+    sqlite3_finalize(select);
+    return target[0] != L'\0';
+}
+
 bool mark_delivery_attempted(const char* api_id, DWORD* error) {
     DbLock lock;
     if (error) {

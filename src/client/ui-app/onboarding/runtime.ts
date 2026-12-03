@@ -38,7 +38,7 @@ export interface RuntimeVersions {
  * （`src/backend/tests/version-consistency.spec.ts`）要求它**始终等于** package.json
  * 的版本 —— 那层保证兜底值不会静默漂移。
  */
-export const APP_VERSION = '1.5.0'
+export const APP_VERSION = '1.5.1'
 
 /** 账号配置站：检测账号、数据库密钥、图片密钥。介绍页之外，切换账号时也会单独打开。 */
 export const SETUP_STAGE = 'setup' as const

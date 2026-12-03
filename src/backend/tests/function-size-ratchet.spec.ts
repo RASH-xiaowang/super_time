@@ -173,7 +173,7 @@ const KNOWN_BIG: ReadonlyArray<string> = [
   // 不把 LIMIT 从 250 抬高。下一次改到这里应先拆分再回头改数字。
   'src/backend/wechat-data/src/query/ledger.ts  computeLedger  347',
   'src/backend/wechat-data/src/query/unified-search-assets.ts  searchRecords  288',
-  'src/backend/wechat-data/src/query/ai-reply/runner-pipeline.ts  dispatchChatAiReply  255',
+  // 2026-12-03：同一批分段改为连续提交后，dispatchChatAiReply 降到 250 行以内，按棘轮移出清单。
   // 2026-10-15：宿主 CommonJS 的七个巨型函数已全部拆成组合根/小型工厂，
   // 因此从本棘轮移除原七条登记；若后续再次逼近 250 行，要重新登记并继续拆小。
 ]

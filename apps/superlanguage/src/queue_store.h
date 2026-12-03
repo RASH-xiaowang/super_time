@@ -64,6 +64,9 @@ bool enqueue(const Job& input, Job* stored, DWORD* error);
 // On failure, error is ERROR_NOT_FOUND for an empty queue or the underlying
 // operational error otherwise. On success it is ERROR_SUCCESS.
 bool claim_next(Job* out, DWORD* error = nullptr);
+// Copies the target of the oldest queued job. Does not claim it.
+// False when the queue has no queued job or the target is empty.
+bool next_queued_target(wchar_t* target, size_t capacity);
 // Durably records intent immediately before an irreversible send. Returns true
 // only when this call changed a running job from unattempted to attempted and
 // committed; false means do not perform the send. Common false errors are

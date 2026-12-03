@@ -136,40 +136,25 @@ export async function dispatchChatAiReply(
     if (isCancelled()) return false
     const problem = segmentProblemOf(segments)
     if (problem !== null) return fail(problem)
-    const unfinished = segments.find((segment) => segment.status !== 'success')
-    if (unfinished === undefined) {
+    // 同一批按段号顺序连续提交。下游队列先进先出，不必等上一段在微信里发完。
+    const pending = segments.find((segment) => segment.status === 'pending')
+    if (pending === undefined) {
+      if (!segments.every((segment) => isAcceptedStatus(segment.status))) {
+        throw new Error('AI 回复分段返回了无法识别的状态')
+      }
+      const done = segments.every((segment) => segment.status === 'success')
       return await settleChatAiReplyRun(
         deps,
         state,
         run,
         'success',
         '',
-        'record=' + String(baseRecordId) + ' all segments dispatched',
+        'record=' + String(baseRecordId) + (done
+          ? ' all segments dispatched'
+          : ' downstream accepted all segments'),
       )
     }
-    if (segments.every((segment) => isAcceptedStatus(segment.status))) {
-      return await settleChatAiReplyRun(
-        deps,
-        state,
-        run,
-        'success',
-        '',
-        'record=' + String(baseRecordId) + ' downstream accepted all segments',
-      )
-    }
-    if (unfinished.status === 'queued' || unfinished.status === 'running') {
-      return await deferChatAiReplyRun(
-        deps,
-        state,
-        run,
-        '前一分段正在下游异步发送，后续分段等待其完成后再按顺序发送',
-        'record=' + String(baseRecordId) + ' waiting downstream segment order',
-        { stage: 'dispatching' },
-      )
-    }
-    if (unfinished.status !== 'pending') {
-      throw new Error('AI 回复分段返回了无法识别的状态')
-    }
+    const unfinished = pending
     if (unfinished.text.trim() === '') {
       throw new Error('AI 回复第 ' + String(unfinished.segmentIndex) + ' 段正文为空，拒绝投递')
     }
@@ -288,16 +273,6 @@ export async function dispatchChatAiReply(
       segments = segments.map((segment) => segment.id === unfinished.id
         ? { ...segment, status: nextStatus }
         : segment)
-      if (nextStatus === 'queued' || nextStatus === 'running') {
-        return await deferChatAiReplyRun(
-          deps,
-          state,
-          run,
-          '当前分段已提交下游异步任务，后续分段等待其完成后再发送',
-          'record=' + String(unfinished.id) + ' downstream accepted; ordering retained',
-          { stage: 'dispatching' },
-        )
-      }
       continue
     }
     if (latest.found && (latest.status === 'failed'
