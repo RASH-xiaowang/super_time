@@ -15,7 +15,7 @@
  * 成功后会广播 `TASK_CENTER_UPDATED_EVENT`（在 api 层），
  * 任务信息面板据此自动刷新，本弹窗不需要再手动通知。
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { GroupMember, TaskInfoMutationResult } from '@deepseek-ai/dsh-wechat-data/types'
 import { apiGetGroupInfo, apiSaveTaskInfo } from '../api.ts'
 import { desktopAction, desktopActionProps } from '../ui/desktop-only.tsx'
@@ -144,10 +144,8 @@ interface MemberPickerProps {
   members: readonly GroupMember[]
   loading: boolean
   error: string
-  query: string
   selected: readonly TaskCreateTarget[]
   disabled: boolean
-  onQueryChange: (query: string) => void
   onToggle: (member: GroupMember) => void
   onRetry: () => void
 }
@@ -162,7 +160,10 @@ interface MemberPickerProps {
  * @returns 选择器。
  */
 function MemberPicker(props: MemberPickerProps): React.JSX.Element {
-  const { members, loading, error, query, selected, disabled, onQueryChange, onToggle, onRetry } = props
+  const { members, loading, error, selected, disabled, onToggle, onRetry } = props
+  const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
+  const result = useMemo(() => pickMembers(members, deferredQuery), [members, deferredQuery])
   if (loading) return <LoadingState variant="compact" label="群成员加载中…" />
   if (error !== '') {
     return (
@@ -172,7 +173,6 @@ function MemberPicker(props: MemberPickerProps): React.JSX.Element {
       </div>
     )
   }
-  const result = pickMembers(members, query)
   const selectedSet = new Set(selected.map((target) => target.username))
   return (
     <>
@@ -182,7 +182,7 @@ function MemberPicker(props: MemberPickerProps): React.JSX.Element {
           type="text"
           placeholder="搜索昵称、微信号或企业名称"
           value={query}
-          onChange={(e) => { onQueryChange(e.target.value) }}
+          onChange={(e) => { setQuery(e.target.value) }}
         />
       </div>
       {result.items.length === 0 ? (
@@ -352,7 +352,6 @@ interface TaskCreateFormPanelProps {
   members: readonly GroupMember[]
   membersLoading: boolean
   membersError: string
-  memberQuery: string
   busy: boolean
   busyProgress: { done: number; total: number } | null
   error: string
@@ -368,7 +367,6 @@ interface TaskCreateFormPanelProps {
   onPhotoLimitChange: (value: number) => void
   onTextLimitChange: (value: number) => void
   onNameChange: (value: string) => void
-  onMemberQueryChange: (value: string) => void
   onToggleMember: (member: GroupMember) => void
   onRemoveTarget: (username: string) => void
   onClearTargets: () => void
@@ -409,10 +407,8 @@ function TaskCreateFormPanel(props: TaskCreateFormPanelProps): React.JSX.Element
                 members={props.members}
                 loading={props.membersLoading}
                 error={props.membersError}
-                query={props.memberQuery}
                 selected={props.targets}
                 disabled={props.busy}
-                onQueryChange={props.onMemberQueryChange}
                 onToggle={props.onToggleMember}
                 onRetry={props.onRetryMembers}
               />
@@ -531,7 +527,6 @@ export function TaskCreateDialog({ session, onClose, onCreated }: TaskCreateDial
   const [members, setMembers] = useState<GroupMember[]>([])
   const [membersLoading, setMembersLoading] = useState(isGroup)
   const [membersError, setMembersError] = useState('')
-  const [memberQuery, setMemberQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [busyProgress, setBusyProgress] = useState<{ done: number; total: number } | null>(null)
   const [error, setError] = useState('')
@@ -736,7 +731,6 @@ export function TaskCreateDialog({ session, onClose, onCreated }: TaskCreateDial
             members={members}
             membersLoading={membersLoading}
             membersError={membersError}
-            memberQuery={memberQuery}
             busy={busy}
             busyProgress={busyProgress}
             error={error}
@@ -752,7 +746,6 @@ export function TaskCreateDialog({ session, onClose, onCreated }: TaskCreateDial
             onPhotoLimitChange={(photoLimit) => { setForm((prev) => ({ ...prev, photoLimit })) }}
             onTextLimitChange={(textLimit) => { setForm((prev) => ({ ...prev, textLimit })) }}
             onNameChange={(name) => { setForm((prev) => ({ ...prev, name })) }}
-            onMemberQueryChange={setMemberQuery}
             onToggleMember={toggleMember}
             onRemoveTarget={(username) => {
               setForm((prev) => ({ ...prev, targets: removeTaskTarget(prev.targets, username) }))

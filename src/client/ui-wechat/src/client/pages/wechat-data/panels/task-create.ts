@@ -450,19 +450,45 @@ export interface MemberPickResult {
  * @param limit - 最多画多少行（默认 {@link MEMBER_RENDER_LIMIT}）。
  * @returns 渲染投影。
  */
+const memberSearchKeys = new WeakMap<readonly GroupMember[], readonly string[]>()
+
+/** 同一份成员数组只把昵称、微信号、企业名转成小写一次，后续按键不再重做。 */
+function searchKeysOf(members: readonly GroupMember[]): readonly string[] {
+  const cached = memberSearchKeys.get(members)
+  if (cached !== undefined) return cached
+  const keys = members.map((member) =>
+    (member.name + '\n' + member.username + '\n' + (member.enterpriseName ?? '')).toLowerCase())
+  memberSearchKeys.set(members, keys)
+  return keys
+}
+
 export function pickMembers(members: readonly GroupMember[], rawQuery: string, limit: number = MEMBER_RENDER_LIMIT): MemberPickResult {
+  const cap = Math.max(1, limit)
   const query = rawQuery.trim().toLowerCase()
-  const matched = query === ''
-    ? [...members]
-    : members.filter((m) =>
-      m.name.toLowerCase().includes(query)
-      || m.username.toLowerCase().includes(query)
-      || (m.enterpriseName ?? '').toLowerCase().includes(query))
-  const items = matched.slice(0, Math.max(1, limit))
+  if (query === '') {
+    const shown = Math.min(members.length, cap)
+    return {
+      items: members.slice(0, cap),
+      matched: members.length,
+      hidden: members.length - shown,
+      needQuery: members.length > MEMBER_FILTER_THRESHOLD,
+    }
+  }
+  const keys = searchKeysOf(members)
+  const items: GroupMember[] = []
+  let matched = 0
+  for (let i = 0; i < members.length; i += 1) {
+    const key = keys[i]
+    if (key === undefined || !key.includes(query)) continue
+    matched += 1
+    if (items.length >= cap) continue
+    const member = members[i]
+    if (member !== undefined) items.push(member)
+  }
   return {
     items,
-    matched: matched.length,
-    hidden: Math.max(0, matched.length - items.length),
-    needQuery: query === '' && members.length > MEMBER_FILTER_THRESHOLD,
+    matched,
+    hidden: Math.max(0, matched - items.length),
+    needQuery: false,
   }
 }

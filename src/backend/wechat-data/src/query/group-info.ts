@@ -96,6 +96,27 @@ export function parseChatRoomExtBuffer(raw: Buffer): ChatRoomSnapshotMember[] {
   return out
 }
 
+/** 快照里多出来的成员一次查回，避免每人一条 `SELECT`。 */
+function loadContactsByUsername(
+  db: DatabaseSync,
+  usernames: readonly string[],
+): Map<string, Record<string, unknown>> {
+  const found = new Map<string, Record<string, unknown>>()
+  const chunkSize = 400
+  for (let start = 0; start < usernames.length; start += chunkSize) {
+    const chunk = usernames.slice(start, start + chunkSize)
+    const marks = chunk.map(() => '?').join(',')
+    const rows = db.prepare(
+      'SELECT username, nick_name, remark, small_head_url, big_head_url, extra_buffer FROM contact WHERE username IN (' + marks + ')',
+    ).all(...chunk) as Array<Record<string, unknown>>
+    for (const row of rows) {
+      const username = cellText(row['username'])
+      if (username !== '') found.set(username, row)
+    }
+  }
+  return found
+}
+
 /**
  * Load group info for one chatroom.
  * @param decryptedDir - st_control decrypted data root.
@@ -203,12 +224,20 @@ export function queryGroupInfo(
     if (extBuf.length > 0) {
       const snap = parseChatRoomExtBuffer(extBuf)
       snapCount = snap.length
-      const contactStmt = db.prepare('SELECT username, nick_name, remark, small_head_url, big_head_url, extra_buffer FROM contact WHERE username=?')
+      const missing: string[] = []
+      const missingSeen = new Set<string>()
+      for (const s of snap) {
+        if (!s.username || seenMembers.has(s.username) || missingSeen.has(s.username)) continue
+        missingSeen.add(s.username)
+        missing.push(s.username)
+      }
+      let contacts = new Map<string, Record<string, unknown>>()
+      if (missing.length > 0) {
+        try { contacts = loadContactsByUsername(db, missing) } catch { contacts = new Map() }
+      }
       for (const s of snap) {
         if (!s.username || seenMembers.has(s.username)) continue
-        let c: Record<string, unknown> | undefined
-        try { c = contactStmt.get(s.username) } catch { c = undefined }
-        pushMember(s.username, c)
+        pushMember(s.username, contacts.get(s.username))
       }
     }
     totalMembers = Math.max(snapCount, seenMembers.size)

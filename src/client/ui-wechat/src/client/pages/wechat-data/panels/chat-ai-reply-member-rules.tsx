@@ -4,13 +4,15 @@
  * 交互对齐「新建任务」：搜索、多选、已选不随搜索词丢失。
  * 点一次「开启规则」，为每个显示名写入或启用一条消息列表规则。
  */
-import { useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import type { GroupMember } from '@deepseek-ai/dsh-wechat-data/types'
 import { apiAppsSaveRule } from '../api-apps.ts'
 import { apiListMessageListRules, apiSaveMessageListRule } from '../api-message-list.ts'
 import { apiGetGroupInfo } from '../api-search.ts'
 import { notifyMessageListUpdated } from '../message-list-events.ts'
 import { Button } from '../ui/kit.tsx'
+import { Avatar } from './chats-support.tsx'
+import { withEnterprise } from './enterprise-identity.ts'
 import { pickMembers } from './task-create.ts'
 import {
   applyGroupMemberRulePlan,
@@ -21,10 +23,8 @@ import {
 } from './chat-ai-reply-member-rules.ts'
 import css from './chat-ai-reply-settings.module.css'
 
-function peopleOf(members: readonly GroupMember[]): MemberRulePerson[] {
-  return members
-    .filter((member) => member.isSelf !== true && member.username.trim() !== '')
-    .map((member) => ({ username: member.username, name: member.name || member.username }))
+function peopleOf(members: readonly GroupMember[]): GroupMember[] {
+  return members.filter((member) => member.isSelf !== true && member.username.trim() !== '')
 }
 
 export function GroupAiReplyMemberRules(props: {
@@ -78,11 +78,9 @@ export function GroupAiReplyMemberRules(props: {
     return () => { alive = false }
   }, [props.chatUsername])
 
-  const people = peopleOf(members)
-  const picked = pickMembers(people.map((person) => ({
-    username: person.username,
-    name: person.name,
-  })), query)
+  const people = useMemo(() => peopleOf(members), [members])
+  const deferredQuery = useDeferredValue(query)
+  const picked = useMemo(() => pickMembers(people, deferredQuery), [people, deferredQuery])
   const selectedNames = new Set(selected.map((person) => person.name.trim() || person.username))
   const enabledNames = new Set(
     rules
@@ -192,7 +190,7 @@ export function GroupAiReplyMemberRules(props: {
             className={css.input}
             value={query}
             disabled={locked}
-            placeholder="搜索昵称或微信号"
+            placeholder="搜索昵称、微信号或企业名称"
             aria-label="搜索群成员"
             onChange={(event) => { setQuery(event.target.value) }}
           />
@@ -219,14 +217,16 @@ export function GroupAiReplyMemberRules(props: {
                     <span className={css.memberCheck} data-checked={checked || undefined} aria-hidden="true">
                       {checked ? '✓' : ''}
                     </span>
-                    <span className={css.memberName}>{member.name}</span>
+                    <Avatar name={member.name} username={member.username} avatarUrl={member.head} size={26} />
+                    <span className={css.memberName}>{withEnterprise(member.name, member.enterpriseName)}</span>
                     {enabledNames.has(key) && <span className={css.memberTag}>已开启</span>}
+                    <span className={css.memberUser}>{member.username}</span>
                   </button>
                 )
               })}
             </div>
           )}
-          {picked.needQuery && <p className={css.hint}>成员较多，输入昵称或微信号再选</p>}
+          {picked.needQuery && <p className={css.hint}>成员较多，输入昵称、微信号或企业名称再选</p>}
           {picked.hidden > 0 && <p className={css.hint}>还有 {picked.hidden} 人未显示，继续搜索可缩小范围</p>}
           <div className={css.memberActions}>
             <Button size="sm" variant="outline" disabled={locked || picked.items.length === 0} onClick={selectVisible}>

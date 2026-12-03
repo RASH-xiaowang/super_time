@@ -177,6 +177,7 @@ describe('群成员规则选择', () => {
           { username: 'wxid_self', name: '我', isSelf: true },
           { username: 'wxid_a', name: '张三' },
           { username: 'wxid_b', name: '李四' },
+          { username: 'wxid_c', name: '王国宁', enterpriseName: 'ST_Wechat', head: 'file:///avatar.png' },
         ],
       },
     })
@@ -206,6 +207,9 @@ describe('群成员规则选择', () => {
     })
     await act(async () => { await Promise.resolve() })
     expect(document.body.textContent).toContain('张三')
+    expect(document.body.textContent).toContain('王国宁（企业：ST_Wechat）')
+    expect(document.body.textContent).toContain('wxid_c')
+    expect(document.querySelector('img[src="file:///avatar.png"]')).not.toBeNull()
     expect(document.body.textContent).not.toContain('wxid_self')
 
     const zhang = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('张三'))
@@ -216,9 +220,9 @@ describe('群成员规则选择', () => {
     const open = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('开启规则'))
     await act(async () => { open?.click() })
     await act(async () => { await Promise.resolve() })
-    expect(saveRule).toHaveBeenCalledTimes(2)
+    expect(saveRule).toHaveBeenCalledTimes(3)
     const names = saveRule.mock.calls.map((call) => (call[0] as { targetName: string }).targetName)
-    expect(names.sort()).toEqual(['张三', '李四'])
-    expect(document.body.textContent).toContain('已开启 2 人')
+    expect(names.sort()).toEqual(['张三', '李四', '王国宁'])
+    expect(document.body.textContent).toContain('已开启 3 人')
   })
 })

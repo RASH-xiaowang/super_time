@@ -417,15 +417,26 @@
 }
 
 .memberName {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.memberUser {
+  flex: none;
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs);
+  font-family: var(--nm-font-mono, ui-monospace, monospace);
+}
+
 .memberTag {
   flex: none;
-  margin-left: auto;
   color: var(--nm-text-3);
   font-size: var(--nm-fs-xs);
 }
