@@ -136,6 +136,7 @@
 }
 .sugCard:hover { color: var(--nm-text-1); border-color: var(--nm-border-hover); background: var(--nm-bg-hover); }
 .sugText { min-width: 0; overflow-wrap: anywhere; }
+.sugActions { display: flex; flex-shrink: 0; gap: 4px; }
 .sugArrow { flex-shrink: 0; color: var(--nm-text-3); display: inline-flex; }
 
 /* ── 对话流 ── */

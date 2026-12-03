@@ -21,7 +21,7 @@ import { mkdir, readFile, rename, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getConfig } from './config.ts'
 import { IV_SZ, PAGE_SZ, RESERVE_SZ, SALT_SZ, SQLITE_HDR, decryptPage, deriveEncKey, readPrefix, reserveByteOf } from './sqlcipher-page.ts'
-import { decryptWalPatch, walFramesPatchable, WAL_FRAME_HEADER_SZ, WAL_HEADER_SZ } from './sqlcipher-wal.ts'
+import { decryptWalPatch, walFrameState, walFramesPatchable, WAL_HEADER_SZ } from './sqlcipher-wal.ts'
 export { decryptWalPatch, walFramesPatchable } from './sqlcipher-wal.ts'
 import { decryptTailAppend, schemaIntact, tailAppendPlan, tailQuickCheckOk } from './sync-tail-patch.ts'
 import { DIFF_MAX_CHANGED_RATIO, diffPageIndexes, pageHashesOf, pageHashesRange, patchChangedPages } from './sync-page-diff.ts'
@@ -303,14 +303,14 @@ async function stageWal(rawWal: string, stagingWal: string): Promise<void> {
  * @param mode - full or wal-incremental.
  * @param tail - 尾部增量计划（由调用方按新旧签名算出；mode='full' 时生效）。
  * @param diffIndexes - 页级差分的差异页下标（原地重写的检查点用；与 tail 互斥）。
- * @returns page counts for reporting.
+ * @returns page counts for reporting, or `deferred` if a WAL-only update must be retried.
  */
 export async function syncMessageShard(
   rawMsgDir: string, decMsgDir: string, file: string,
   rawKeyHex: string, keyFormat: string, mode: 'full' | 'wal' = 'full',
   tail?: { offset: number; pages: number },
   diffIndexes?: readonly number[],
-): Promise<{ fullPages: number; walPages: number; via: 'wal' | 'full' | 'tail' | 'diff'; rejected?: 'wal' | 'tail' | 'page-diff'; rejectReason?: string }> {
+): Promise<{ fullPages: number; walPages: number; via: 'wal' | 'full' | 'tail' | 'diff'; rejected?: 'wal' | 'tail' | 'page-diff'; rejectReason?: string; deferred?: true }> {
   const relKey = 'message/' + file
   const rawDb = join(rawMsgDir, file)
   const rawWal = join(rawMsgDir, file + '-wal')
@@ -324,9 +324,11 @@ export async function syncMessageShard(
   let rejected: 'wal' | 'tail' | 'page-diff' | undefined; let rejectReason = ''
 
   if (mode === 'wal') {
-    if (!(await walFramesPatchable(rawWal))) {
-      console.warn('[wechat-sync]', file, 'wal salt epoch mismatch, keeping snapshot')
-      return { fullPages: 0, walPages: 0, via: 'wal' }
+    const walState = await walFrameState(rawWal)
+    if (walState === 'empty') return { fullPages: 0, walPages: 0, via: 'wal' }
+    if (walState === 'deferred') {
+      console.warn('[wechat-sync]', file, 'wal salt epoch mismatch or incomplete frames, keeping snapshot')
+      return { fullPages: 0, walPages: 0, via: 'wal', deferred: true }
     }
     // Snapshot stays; patch only the WAL's changed frames into a staging copy.
     await stageCopyRetry(target, stagingDb)
@@ -448,7 +450,7 @@ export async function syncChangedShards(
     // 2026-10-18：目标快照 schema 坏了（历史版本把 dsh_sort 索引写进快照、又被补丁覆盖）⇒
     // 直接整库重解自愈；否则 WAL 补丁会在坏快照上继续写，界面一直读不到新消息。
     const targetUsable = prev !== undefined && existsSync(target) && schemaIntact(target)
-    const mode: 'full' | 'wal' = (prev === undefined || prev.main !== sig.main || !targetUsable) ? 'full' : 'wal'
+    let mode: 'full' | 'wal' = (prev === undefined || prev.main !== sig.main || !targetUsable) ? 'full' : 'wal'
     // 尾部增量计划：主库变大且为整页数时才可行（2026-10-13）。尾部路径**不占**冷却名额——
     // 它毫秒级；冷却继续只卡真·全量。
     const tailPlan = (mode === 'full' && prev !== undefined && existsSync(target))
@@ -473,13 +475,16 @@ export async function syncChangedShards(
     if (!diffSuppressed && hashEntry !== undefined && hashEntry.sig === prevMain) {
       const curHashes = await pageHashesOf(join(msgDir, f))
       const diff = diffPageIndexes(hashEntry.hashes, curHashes)
-      if (diff.length === 0) {
-        // 只有 mtime 变了、页一个没动：签名记账即可，不需要任何解密。
-        pageHashCache.set(f, { sig: sig.main, hashes: curHashes })
-        lastState.set(f, sig)
-        continue
-      }
-      if (diff.length / Math.max(1, curHashes.length) <= DIFF_MAX_CHANGED_RATIO) {
+      if (diff.length === 0 && targetUsable) {
+        // Main bytes match, but the WAL may have committed new messages independently.
+        if (prev?.wal === sig.wal) {
+          pageHashCache.set(f, { sig: sig.main, hashes: curHashes })
+          lastState.set(f, sig)
+          continue
+        }
+        mode = 'wal'
+        diffHashes = curHashes
+      } else if (diff.length > 0 && diff.length / Math.max(1, curHashes.length) <= DIFF_MAX_CHANGED_RATIO) {
         diffIndexes = diff
         diffHashes = curHashes
       }
@@ -493,6 +498,8 @@ export async function syncChangedShards(
     }
     try {
       const r = await syncMessageShard(msgDir, decMsgDir, f, fallbackKey, keyFormat, mode, tailPlan ?? undefined, diffIndexes)
+      // No publication: leave both the in-memory signature and the disk success set alone.
+      if (r.deferred) continue
       if (r.rejected === 'page-diff') {
         if (notePageDiffRejected(target)) {
           console.warn('[wechat-sync]', f, 'page-diff 连续被拒；' + String(DIFF_RETRY_AFTER_MS / 60000) + ' 分钟内不再尝试（省页指纹/补丁/校验），到期再探')
@@ -513,7 +520,8 @@ export async function syncChangedShards(
         } else {
           pageHashCache.set(f, { sig: sig.main, hashes: await pageHashesOf(join(msgDir, f)) })
         }
-      } else if (diffIndexes !== undefined && diffHashes !== undefined) {
+      // Reuse the scan for page diff and for an empty diff routed through WAL.
+      } else if (diffHashes !== undefined) {
         pageHashCache.set(f, { sig: sig.main, hashes: diffHashes })
       } else {
         pageHashCache.set(f, { sig: sig.main, hashes: await pageHashesOf(join(msgDir, f)) })

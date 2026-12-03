@@ -53,7 +53,7 @@ import csscards from './chats-cards.module.css'
 import { avatarColors, fmtBytes, fmtDateTimeSec, fmtMsgClockSec, fmtSessionTimeSec } from '../utils/format.ts'
 import type { AnalysisTargetState } from './analysis-selection.ts'
 import { ChatsSessionRow } from './chats-session-row.tsx'
-import { mergeSessionHead } from './session-list.ts'
+import { mergeSessionHead, sessionsWithActivePreview, type ChatWindowMode } from './session-list.ts'
 import { useChatsMessageVirtualizer } from './chats-message-virtualizer.ts'
 import { useChatsMessageLocate } from './chats-message-locate.ts'
 import { centeredWindow, VIEWER_MAX_SOURCES } from '../media-viewer/viewer-model.ts'
@@ -133,6 +133,7 @@ function useChatsPanelState(initialView: ChatView) {
   /** 单聊「聊天信息」抽屉（P2-6）：与 groupInfoOpen 对称的 private-only 状态。 */
   const [contactInfoOpen, setContactInfoOpen] = useState(false)
   const [messages, setMessages] = useState<readonly WechatMessage[]>([])
+  const [windowMode, setWindowMode] = useState<ChatWindowMode>('opening')
   const [msgLoading, setMsgLoading] = useState(false)
   const [msgError, setMsgError] = useState<string | null>(null)
   const [hasMore, setHasMore] = useState(false)
@@ -204,6 +205,10 @@ function useChatsPanelState(initialView: ChatView) {
   const onSessionBegin = useCallback((epoch: number): void => {
     messagesEpochRef.current = epoch
     setSessionEpoch(epoch)
+    setWindowMode('opening')
+  }, [])
+  const onSessionReady = useCallback((located: boolean): void => {
+    setWindowMode(located ? 'located' : 'latest')
   }, [])
 
   /** 当前消息列表是否属于正在显示的会话（身份 + 纪元；定义理由见 `messagesEpochRef`）。 */
@@ -257,7 +262,7 @@ function useChatsPanelState(initialView: ChatView) {
     msgLoading, setMsgLoading, msgError, setMsgError, hasMore, setHasMore, cursor, setCursor,
     cursorLocalId, setCursorLocalId, moreOpen, setMoreOpen, watermarkRef, watermarkLocalIdRef, inFlightRef,
     messagesMatchSession,
-    sessionEpochRef, sessionEpoch, setSessionEpoch, messagesTalkerRef, messagesEpochRef, onSessionBegin,
+    sessionEpochRef, sessionEpoch, setSessionEpoch, messagesTalkerRef, messagesEpochRef, onSessionBegin, onSessionReady, windowMode,
     analysisPaneOpen, setAnalysisPaneOpen, analysisTarget, setAnalysisTarget, aiOpen, setAiOpen,
     aiFull, setAiFull, pollStatus, setPollStatus, selfWxid, setSelfWxid, typeStats, setTypeStats,
     msgEndRef, viewer, setViewer, pinnedCollapsed, setPinnedCollapsed, setWatermarkFrom,
@@ -485,7 +490,7 @@ export function ChatsPanel({ initialView = 'chats', initialTarget, onInitialTarg
     msgLoading, setMsgLoading, msgError, setMsgError, hasMore, setHasMore, cursor, setCursor,
     cursorLocalId, setCursorLocalId, moreOpen, setMoreOpen, watermarkRef, watermarkLocalIdRef, inFlightRef,
     messagesMatchSession,
-    sessionEpochRef, sessionEpoch, messagesTalkerRef, messagesEpochRef, onSessionBegin,
+    sessionEpochRef, sessionEpoch, messagesTalkerRef, messagesEpochRef, onSessionBegin, onSessionReady, windowMode,
     analysisPaneOpen, setAnalysisPaneOpen, analysisTarget, setAnalysisTarget, aiOpen, setAiOpen,
     aiFull, setAiFull, pollStatus, setPollStatus, selfWxid, setSelfWxid, typeStats, setTypeStats,
     msgEndRef, viewer, setViewer, pinnedCollapsed, setPinnedCollapsed, setWatermarkFrom,
@@ -540,8 +545,13 @@ export function ChatsPanel({ initialView = 'chats', initialTarget, onInitialTarg
     alive: sessionAlive,
     onNotice: flashActionNotice,
   })
+  // Render both the active row and its message stream from the same committed messages.
+  const visibleSessions = useMemo(() => sessionsWithActivePreview(sessions, messagesMatchSession ? curSession : null, messages, windowMode, selfWxid),
+    [sessions, messagesMatchSession, curSession, messages, windowMode, selfWxid])
+  const previewTimestamp = sessions.find(session => session.username === curSession?.username)?.lastTimestamp ?? 0
+  const previewAhead = messagesMatchSession && windowMode === 'latest' && previewTimestamp > (messages.at(-1)?.createTime ?? 0)
   const { filtered, pinnedList, normalList, stats } = useChatsSessionDerived(
-    sessions,
+    visibleSessions,
     search,
     view,
     aiReplyControls.aiOnly,
@@ -638,7 +648,7 @@ export function ChatsPanel({ initialView = 'chats', initialTarget, onInitialTarg
   }, [setMsgMenu])
 
   /** 菜单项分发：把「声明式条目」落到具体的面板动作上。 */
-  const { changeView, jumpToLatest, loadMore, newMsgCount, openChatlog, openGroupInfo, openSession, openSessionAndLocate, renderMsgItem } = useChatsThread({ annExpanded, annRef, closeCurrentSession, curSession, cursor, cursorLocalId, editedIds, groupInfo, groupInfoOpen, hasMore, inFlightRef, initialTarget, initialView, locateMessage, messages, messagesTalkerRef, moreOpen, msgListRef: msgVirtualListRef, msgLoading, msgScrollRef, openMsgMenu, openViewer, selfWxid, sessionAlive, sessionEpochRef, sessions, setAnnCanExpand, setAnnExpanded, setChatlogStack, setCurSession, setCursor, setCursorLocalId, setGroupInfo, setGroupInfoErr, setGroupInfoLoading, setGroupInfoOpen, setHasMore, setMemberExpanded, setMemberSearch, setMessages, setMoreOpen, setMsgError, setMsgLoading, setMsgMenu, setPollStatus, setProfileMember, setSelfWxid, setTypeStats, setView, setWatermarkFrom, view, watermarkRef, watermarkLocalIdRef, onInitialTargetHandled, onSessionBegin })
+  const { changeView, jumpToLatest, loadMore, newMsgCount, openChatlog, openGroupInfo, openSession, openSessionAndLocate, renderMsgItem } = useChatsThread({ annExpanded, annRef, closeCurrentSession, curSession, cursor, cursorLocalId, editedIds, groupInfo, groupInfoOpen, hasMore, inFlightRef, initialTarget, initialView, locateMessage, messages, messagesTalkerRef, moreOpen, msgListRef: msgVirtualListRef, msgLoading, msgScrollRef, openMsgMenu, openViewer, selfWxid, sessionAlive, sessionEpochRef, sessions, setAnnCanExpand, setAnnExpanded, setChatlogStack, setCurSession, setCursor, setCursorLocalId, setGroupInfo, setGroupInfoErr, setGroupInfoLoading, setGroupInfoOpen, setHasMore, setMemberExpanded, setMemberSearch, setMessages, setMoreOpen, setMsgError, setMsgLoading, setMsgMenu, setPollStatus, setProfileMember, setSelfWxid, setTypeStats, setView, setWatermarkFrom, view, watermarkRef, watermarkLocalIdRef, onInitialTargetHandled, onSessionBegin, onSessionReady, previewAhead, windowMode })
 const {
     calActiveDays, calAvg, calCounts, calDays, calFirstDow, calHeat, calLoading, calMonth, calTop, calTotal, calYear,
     jumpToDay, openCalendar, refreshCurrentMonth, switchCalMonth,

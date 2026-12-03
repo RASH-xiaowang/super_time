@@ -20,6 +20,7 @@ const STAGE_LABEL: Record<string, string> = {
   reserved: '已预约台账',
   context: '上下文装配完成',
   generated: '模型已生成',
+  generate_retry: '生成失败，正在重试',
   generate_failed: '生成失败',
   saved: '已写入消息列表',
   success: '投递成功',

@@ -53,15 +53,16 @@ export async function decryptWalPatch(walPath: string, outPath: string, encKey: 
   return patched
 }
 
-/** True when at least one WAL frame's salt epoch matches the WAL header,
- * i.e. the frames can be decrypted with the current snapshot key. WeChat
- * rotates the salt on login/checkpoint; when it does, frames carry a different
- * epoch and cannot be patched — the next main-DB rewrite (mtime change)
- * triggers a clean full decrypt instead. */
+/** True when at least one complete WAL frame matches the header's salt epoch. */
 export async function walFramesPatchable(walPath: string): Promise<boolean> {
-  if (!existsSync(walPath)) return false
+  return (await walFrameState(walPath)) === 'patchable'
+}
+
+/** Missing/header-only WALs have no work; a nonempty stale or partial epoch needs a retry. */
+export async function walFrameState(walPath: string): Promise<'empty' | 'patchable' | 'deferred'> {
+  if (!existsSync(walPath)) return 'empty'
   const wal = await readFile(walPath)
-  if (wal.length <= WAL_HEADER_SZ) return false
+  if (wal.length <= WAL_HEADER_SZ) return 'empty'
   const frameSize = WAL_FRAME_HEADER_SZ + PAGE_SZ
   const walSalt1 = wal.readUInt32BE(16)
   const walSalt2 = wal.readUInt32BE(20)
@@ -69,8 +70,8 @@ export async function walFramesPatchable(walPath: string): Promise<boolean> {
   while (offset + frameSize <= wal.length) {
     const frameSalt1 = wal.readUInt32BE(offset + 8)
     const frameSalt2 = wal.readUInt32BE(offset + 12)
-    if (frameSalt1 === walSalt1 && frameSalt2 === walSalt2) return true
+    if (frameSalt1 === walSalt1 && frameSalt2 === walSalt2) return 'patchable'
     offset += frameSize
   }
-  return false
+  return 'deferred'
 }

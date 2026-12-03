@@ -529,8 +529,8 @@ export function messageListFailureCopy(
     case 'generation_failed':
       return {
         title: '没有生成正文',
-        detail: '模型没有返回内容',
-        hint: '重试只能重新发送已有正文',
+        detail: error !== '' ? error : '模型没有返回内容',
+        hint: '已自动重试；仍失败时可重新生成，重发不会发出内容',
       }
     case 'send_failed':
       return {
@@ -570,8 +570,8 @@ export function messageListFailureCopy(
   if (record.status === 'failed' && record.text.trim() === '') {
     return {
       title: '没有生成正文',
-      detail: '模型没有返回内容',
-      hint: '重试只能重新发送已有正文',
+      detail: error !== '' ? error : '模型没有返回内容',
+      hint: '已自动重试；仍失败时可重新生成，重发不会发出内容',
     }
   }
   if (record.status === 'sent_unconfirmed' || UNCONFIRMED_SEND_ERROR.test(error)) {

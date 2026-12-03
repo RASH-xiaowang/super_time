@@ -112,7 +112,7 @@ describe('legacy hash chat navigation', () => {
 
     await openChatSession(h.runtime, provisional)
 
-    expect(api.apiGetMessages).toHaveBeenCalledWith({ talker: HASH, limit: 100 })
+    expect(api.apiGetMessages).toHaveBeenCalledWith({ talker: HASH, limit: 100, fresh: true })
     expect(api.readRenderCache).not.toHaveBeenCalled()
     expect(h.runtime.messagesTalkerRef.current).toBe(ROOM)
     expect(h.current()).toMatchObject({
@@ -190,6 +190,7 @@ describe('legacy hash chat navigation', () => {
       talker: 'wxid_talker',
       limit: 100,
       beforeLocalId: 42,
+      fresh: true,
     })
     expect(h.runtime.setMsgError).not.toHaveBeenCalledWith(expect.stringMatching(/未找到|失败|无法/))
     expect(h.locate).toHaveBeenCalledWith(

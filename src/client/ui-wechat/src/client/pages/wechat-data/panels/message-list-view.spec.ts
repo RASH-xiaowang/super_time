@@ -507,8 +507,8 @@ describe('失败文案分层', () => {
     const noText = failedRecord({ text: '', error: '模型调用失败' })
     expect(messageListFailureCopy(noText)).toMatchObject({
       title: '没有生成正文',
-      detail: '模型没有返回内容',
-      hint: '重试只能重新发送已有正文',
+      detail: '模型调用失败',
+      hint: '已自动重试；仍失败时可重新生成，重发不会发出内容',
     })
 
     const unconfirmed = failedRecord({

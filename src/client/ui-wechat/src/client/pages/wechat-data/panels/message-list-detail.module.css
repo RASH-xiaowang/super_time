@@ -419,9 +419,24 @@
 
 .traceToolElapsed {
   margin-left: auto;
-  flex: none;
   color: var(--nm-text-3);
   font-variant-numeric: tabular-nums;
+}
+
+.traceToolDetail {
+  flex: 1 0 100%;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--nm-text-2);
+  background: var(--nm-bg-sunken, transparent);
+  border-radius: var(--nm-r-sm, 6px);
+  font-family: var(--nm-font-mono, ui-monospace, monospace);
+  font-size: var(--nm-fs-xs);
+  line-height: 1.45;
 }
 
 .traceSummary {

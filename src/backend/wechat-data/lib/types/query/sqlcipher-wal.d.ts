@@ -8,9 +8,7 @@ export declare const WAL_FRAME_HEADER_SZ = 24;
  * @returns the number of frames patched.
  */
 export declare function decryptWalPatch(walPath: string, outPath: string, encKey: Buffer): Promise<number>;
-/** True when at least one WAL frame's salt epoch matches the WAL header,
- * i.e. the frames can be decrypted with the current snapshot key. WeChat
- * rotates the salt on login/checkpoint; when it does, frames carry a different
- * epoch and cannot be patched — the next main-DB rewrite (mtime change)
- * triggers a clean full decrypt instead. */
+/** True when at least one complete WAL frame matches the header's salt epoch. */
 export declare function walFramesPatchable(walPath: string): Promise<boolean>;
+/** Missing/header-only WALs have no work; a nonempty stale or partial epoch needs a retry. */
+export declare function walFrameState(walPath: string): Promise<'empty' | 'patchable' | 'deferred'>;

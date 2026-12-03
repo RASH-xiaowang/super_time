@@ -19,6 +19,7 @@ export interface SessionRuntime {
   msgScrollRef: MutableRefObject<HTMLDivElement | null>
   watermarkRef: MutableRefObject<number>
   onSessionBegin?: (epoch: number) => void
+  onSessionReady?: (located: boolean) => void
   setCurSession: Dispatch<SetStateAction<WechatSession | null>>
   setMessages: Dispatch<SetStateAction<readonly WechatMessage[]>>
   setCursor: Dispatch<SetStateAction<number>>
@@ -142,7 +143,8 @@ export async function openChatSession(runtime: OpenSessionRuntime, session: Wech
       runtime.setMsgLoading(false)
     }
 
-    const env = await apiGetMessages({ talker: requestedUsername, limit: 100 })
+    // The render cache is already the fast first paint; do not overwrite it with a second, stale SWR snapshot.
+    const env = await apiGetMessages({ talker: requestedUsername, limit: 100, fresh: true })
     if (!runtime.sessionAlive(epoch, activeUsername)) return
     const canonical = canonicalChatId(activeUsername, env.canonicalUsername)
     if (canonical === '') throw new Error('无法解析该会话身份，请重新同步微信数据后再试')
@@ -167,7 +169,10 @@ export async function openChatSession(runtime: OpenSessionRuntime, session: Wech
   } catch (error) {
     if (runtime.sessionAlive(epoch, activeUsername)) runtime.setMsgError((error as Error).message)
   } finally {
-    if (runtime.sessionAlive(epoch, activeUsername)) runtime.setMsgLoading(false)
+    if (runtime.sessionAlive(epoch, activeUsername)) {
+      runtime.setMsgLoading(false)
+      runtime.onSessionReady?.(false)
+    }
   }
 }
 
@@ -248,7 +253,8 @@ export async function openChatSessionAndLocate(
       talker: string
       limit: number
       beforeLocalId?: number
-    } = { talker: requestedUsername, limit: 100 }
+      fresh: true
+    } = { talker: requestedUsername, limit: 100, fresh: true }
     // A known local id can be read directly from a bounded window ending at
     // that message. This avoids walking hundreds of pages for old quotes/cites.
     if (localId !== undefined) initialOptions.beforeLocalId = localId
@@ -276,7 +282,7 @@ export async function openChatSessionAndLocate(
     // Older backends may ignore beforeLocalId. Fall back to the latest page +
     // bounded backwards paging so navigation still works during upgrades.
     if (localId !== undefined && hit < 0) {
-      env = await apiGetMessages({ talker: activeUsername, limit: 100 })
+      env = await apiGetMessages({ talker: activeUsername, limit: 100, fresh: true })
       if (!runtime.sessionAlive(epoch, activeUsername)) return
       adoptSnapshot(env)
       list = env.messages
@@ -319,6 +325,9 @@ export async function openChatSessionAndLocate(
   } catch (error) {
     if (runtime.sessionAlive(epoch, activeUsername)) runtime.setMsgError((error as Error).message)
   } finally {
-    if (runtime.sessionAlive(epoch, activeUsername)) runtime.setMsgLoading(false)
+    if (runtime.sessionAlive(epoch, activeUsername)) {
+      runtime.setMsgLoading(false)
+      runtime.onSessionReady?.(localId !== undefined || dayStart !== undefined)
+    }
   }
 }

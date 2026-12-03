@@ -18,7 +18,8 @@ import { useKeepAliveActive } from './keep-alive.tsx'
 import type { DataRevision, WechatMessage, WechatSession } from '@deepseek-ai/dsh-wechat-data/types'
 import { canCacheChatId, canonicalChatId } from '../utils/chat-identity.ts'
 import { CHAT_RENDER_CACHE_MAX_MESSAGES, writeChatRenderCache } from './chat-render-cache.ts'
-import { mergeLatestWindow } from './message-identity.ts'
+import { compareMessageOrder, insertInMessageOrder, mergeLatestWindow, messageIdentity } from './message-identity.ts'
+import type { ChatWindowMode } from './session-list.ts'
 
 export { CHAT_RENDER_CACHE_MAX_MESSAGES }
 
@@ -50,8 +51,7 @@ export function isNearBottom(box: HTMLDivElement | null | undefined): boolean {
  */
 export function pinScrollToBottom(box: HTMLDivElement | null | undefined, frames = 6): void {
   if (!box) return
-  const previous = scrollPinGenerations.get(box)
-  const generation = (previous ?? 0) + 1
+  const generation = Symbol()
   scrollPinGenerations.set(box, generation)
   let left = frames
   const step = (): void => {
@@ -64,7 +64,7 @@ export function pinScrollToBottom(box: HTMLDivElement | null | undefined, frames
   requestAnimationFrame(step)
 }
 
-const scrollPinGenerations = new WeakMap<HTMLDivElement, number>()
+const scrollPinGenerations = new WeakMap<HTMLDivElement, symbol>()
 
 export interface ChatsPollingInputs {
   curSession: WechatSession | null
@@ -74,6 +74,9 @@ export interface ChatsPollingInputs {
   msgScrollRef: React.MutableRefObject<HTMLDivElement | null>
   /** 已加载消息条数：变化时若用户贴底就把视口钉回最新（虚拟列表逐帧测高）。 */
   messagesLen: number
+  messages?: readonly WechatMessage[]
+  windowMode?: ChatWindowMode
+  previewAhead?: boolean
   /** 虚拟消息列表节点：高度变化比滚动容器更直接，避免观察整棵子节点树。 */
   msgListRef?: React.MutableRefObject<HTMLDivElement | null>
   sessionAlive: (epoch: number, talker: string) => boolean
@@ -109,6 +112,15 @@ function revisionDetailOf(event: Event): DataRevision | null {
   }
 }
 
+interface LiveDelta {
+  count: number
+  complete: boolean
+  ok: boolean
+}
+
+const NO_DELTA: LiveDelta = { count: 0, complete: true, ok: true }
+const RETRY_DELTA: LiveDelta = { count: 0, complete: false, ok: false }
+
 /**
  * 起定时器、接宿主推送，并把两个取数函数交回去。
  * @returns pollNew（增量轮询一次）、reconcileRecent（最近 50 条就地改对账），
@@ -116,6 +128,15 @@ function revisionDetailOf(event: Event): DataRevision | null {
  */
 export function useChatsPolling(inputs: ChatsPollingInputs): { pollNew: () => Promise<number>; reconcileRecent: () => Promise<void>; newMsgCount: number; jumpToLatest: () => void } {
   const { curSession, inFlightRef, messagesLen, msgListRef, msgScrollRef, sessionAlive, sessionEpochRef, setMessages, setPollStatus, setWatermarkFrom, watermarkRef, watermarkLocalIdRef } = inputs
+  const talker = curSession?.username ?? ''
+  const windowMode = inputs.windowMode ?? 'latest'
+  const currentMessages = useRef(inputs.messages)
+  currentMessages.current = inputs.messages
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   /** 用户正在翻历史时收到、还没看的新消息条数（0 = 不显示浮标）。 */
   const [newMsgCount, setNewMsgCount] = useState(0)
   /** 是否贴着底部（用户滚进历史即 false）：布局继续长高时只有贴底才继续钉。 */
@@ -189,279 +210,262 @@ export function useChatsPolling(inputs: ChatsPollingInputs): { pollNew: () => Pr
     pinScrollToBottom(msgScrollRef.current, 8)
   }, [msgScrollRef])
 
-  /**
-   * 增量轮询一次；返回「本拍候选新消息条数」（0 = 没有新消息）。
-   *
-   * 后端按 `(sort_seq, local_id)` 复合游标返回；`hasMore` 为真时继续排空，
-   * 直到这一拍没有下一页或触到页数上限。`sort_seq` 重复的边界因此不会漏行。
-   */
-  const pollNew = useCallback(async (): Promise<number> => {
-    if (!curSession || inFlightRef.current) return 0
-    const talker = curSession.username
+  // Count only genuine arrivals, including the first message found by reconciliation.
+  // A delta and its following head read can complete before React has rendered either.
+  const notifiedRef = useRef<{ epoch: number; message: WechatMessage } | null>(null)
+  const announce = useCallback((rows: readonly WechatMessage[], epoch: number, catchup: boolean): number => {
+    const visible = currentMessages.current
+    const seen = new Set(visible?.map(messageIdentity))
+    const last = notifiedRef.current
+    const floor = last?.epoch === epoch ? last.message : catchup ? visible?.at(-1) : undefined
+    const fresh = rows.filter(row => !seen.has(messageIdentity(row)) && (!floor || compareMessageOrder(row, floor) > 0))
+    if (fresh.length === 0) return 0
+    if (visible !== undefined) notifiedRef.current = { epoch, message: fresh[fresh.length - 1]! }
+    const box = msgScrollRef.current
+    if (windowMode === 'located' || (box && !isNearBottom(box))) {
+      stickRef.current = false
+      setNewMsgCount(previous => previous + fresh.length)
+    } else {
+      stickRef.current = true
+      pinScrollToBottom(box)
+    }
+    return fresh.length
+  }, [msgScrollRef, windowMode])
+
+  /** Drain bounded delta pages before reconciling so the head cannot skip a gap. */
+  const pollDelta = useCallback(async (): Promise<LiveDelta> => {
+    if (!talker || windowMode === 'opening') return NO_DELTA
+    if (inFlightRef.current) return RETRY_DELTA
     const epoch = sessionEpochRef.current
     const after = watermarkRef.current
-    if (!after) return 0
+    if (!after) return NO_DELTA
+    const alive = (): boolean => mounted.current && sessionAlive(epoch, talker)
     inFlightRef.current = true
     try {
       let cursorAfter = after
       let cursorLocalId = watermarkLocalIdRef.current > 0 ? watermarkLocalIdRef.current : undefined
       const fresh: WechatMessage[] = []
-      let canonicalUsername: string | undefined
-      // 上限只是防异常后端无限返回；正常一拍最多 200 条。
+      let complete = false
       for (let page = 0; page < 20; page += 1) {
         const env = await apiGetNewMessages({
-          talker,
-          after: cursorAfter,
-          ...(cursorLocalId === undefined ? {} : { afterLocalId: cursorLocalId }),
-          limit: 200,
+          talker, after: cursorAfter,
+          ...(cursorLocalId === undefined ? {} : { afterLocalId: cursorLocalId }), limit: 200,
         })
-        // 切走之后到达的响应必须丢弃：否则会把上一个会话的新消息追加进当前会话，
-        // 并且写进**上一个会话**的渲染缓存（缓存被污染后重开也还是错的）。
-        if (!sessionAlive(epoch, talker)) return 0
+        if (!alive()) return NO_DELTA
+        if (canonicalChatId(talker, env.canonicalUsername) !== talker) return RETRY_DELTA
         fresh.push(...env.messages)
-        canonicalUsername = env.canonicalUsername ?? canonicalUsername
-        if (env.hasMore !== true) break
+        if (env.hasMore !== true) { complete = true; break }
         const nextAfter = env.cursor
         const nextLocalId = env.cursorLocalId
-        if (nextAfter === undefined || nextLocalId === undefined) break
-        // 同一游标再次返回 ⇒ 后端没有前进；宁可停一拍，也不能死循环。
-        if (nextAfter === cursorAfter && nextLocalId === cursorLocalId) break
+        if (nextAfter === undefined || nextLocalId === undefined || nextAfter < cursorAfter
+          || (nextAfter === cursorAfter && nextLocalId <= (cursorLocalId ?? 0))) break
         cursorAfter = nextAfter
         cursorLocalId = nextLocalId
       }
-      if (!sessionAlive(epoch, talker)) return 0
-      // 先判空、再写状态栏（顺序不能反）：1s 一拍里绝大多数拍子没有新消息，
-      // 而文案带**时间戳** ⇒ 先写的话每一拍都是新字符串，聊天面板整块 commit 一次。
-      if (fresh.length === 0) return 0
-      const cacheTalker = canonicalChatId(talker, canonicalUsername)
-      const nextStatus = `✓ ${new Date().toLocaleTimeString()} · ${fresh.length} 条新消息`
-      // 文案真的变了才写（同一秒内的两拍、同一批 N 条重复到达）：ref 记的是
-      // 「上一次真正写进 state 的那一条」，相同就整个跳过，连 dispatch 都不发。
-      if (lastPollStatusRef.current !== nextStatus) {
-        lastPollStatusRef.current = nextStatus
-        setPollStatus(nextStatus)
+      if (!alive() || fresh.length === 0) return { count: 0, complete, ok: complete }
+      const count = announce(fresh, epoch, false)
+      if (count > 0) {
+        const nextStatus = `✓ ${new Date().toLocaleTimeString()} · ${count} 条新消息`
+        if (lastPollStatusRef.current !== nextStatus) {
+          lastPollStatusRef.current = nextStatus
+          setPollStatus(nextStatus)
+        }
       }
       setMessages((prev) => {
-        if (!sessionAlive(epoch, talker)) return prev
-        const key = (m: WechatMessage): string => `${m.localId}:${m.sortSeq ?? 0}`
-        const seen = new Set(prev.map(m => key(m)))
-        const add = fresh.filter(m => !seen.has(key(m)))
+        if (!alive()) return prev
+        const seen = new Set(prev.map(messageIdentity))
+        const add = fresh.filter(message => {
+          const key = messageIdentity(message)
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
         if (add.length === 0) return prev
-        let nextWatermark = watermarkRef.current
-        let nextLocalId = watermarkLocalIdRef.current
+        // Keep the composite cursor and the rendered window in step, even on old hosts.
         for (const message of add) {
           const seq = message.sortSeq ?? 0
-          if (seq > nextWatermark) {
-            nextWatermark = seq
-            nextLocalId = message.localId
-          } else if (seq === nextWatermark) {
-            nextLocalId = Math.max(nextLocalId, message.localId)
+          if (seq > watermarkRef.current) {
+            watermarkRef.current = seq
+            watermarkLocalIdRef.current = message.localId
+          } else if (seq === watermarkRef.current) {
+            watermarkLocalIdRef.current = Math.max(watermarkLocalIdRef.current, message.localId)
           }
         }
-        watermarkRef.current = nextWatermark
-        watermarkLocalIdRef.current = nextLocalId
         setWatermarkFrom(add)
-        // Keep the render cache current so a session reopen paints the same
-        // newest messages before the authoritative fetch returns.
-        const merged = [...prev, ...add]
-        if (canCacheChatId(cacheTalker)) writeChatRenderCache(cacheTalker, merged)
+        const merged = insertInMessageOrder(prev, add)
+        if (canCacheChatId(talker)) writeChatRenderCache(talker, merged)
         return merged
       })
-      // 用户就在底部附近 ⇒ 跟随到最新消息；正在翻历史 ⇒ 只在窗口里提示，不抢滚动。
-      const box = msgScrollRef.current
-      if (box && !isNearBottom(box)) {
-        setNewMsgCount(prev => prev + fresh.length)
-      } else {
-        pinScrollToBottom(box)
-      }
-      return fresh.length
-    } catch (e) {
-      // 失败文案也要记账：否则「成功 → 失败 → 同一秒内又成功且条数相同」会以为
-      // 状态栏还停在上一条成功文案上而跳过写入，界面上就一直挂着那条 ✗。
-      if (sessionAlive(epoch, talker)) {
-        const nextStatus = '✗ ' + ((e as Error).message || '轮询失败').slice(0, 60)
+      return { count, complete, ok: true }
+    } catch (error) {
+      if (alive()) {
+        const nextStatus = '✗ ' + ((error as Error).message || '轮询失败').slice(0, 60)
+        if (lastPollStatusRef.current !== nextStatus) setPollStatus(nextStatus)
         lastPollStatusRef.current = nextStatus
-        setPollStatus(nextStatus)
       }
-      return 0
+      return RETRY_DELTA
     } finally {
-      inFlightRef.current = false
+      // A's late response must not clear B's in-flight gate after a switch.
+      if (sessionAlive(epoch, talker)) inFlightRef.current = false
     }
-  }, [curSession])
+  }, [talker, windowMode, announce, inFlightRef, sessionAlive, sessionEpochRef, setMessages, setPollStatus, setWatermarkFrom, watermarkRef, watermarkLocalIdRef])
 
-  /** 与快照最近窗口对账：撤回(10002)/删除等就地修改保留原 sort_seq，
-   *  增量轮询按 sort_seq 水位看不到它们；宿主推送后拉一次最近 50 条，
-   *  按复合身份（sort_seq + local_id）用新行替换发生变化的行，界面与库保持一致（有界查询）。 */
-  const reconcileRef = useRef(false)
-  const reconcileRecent = useCallback(async (): Promise<void> => {
-    if (!curSession || reconcileRef.current) return
-    const talker = curSession.username
+  const reconcileRef = useRef<number | null>(null)
+  const refreshHead = useCallback(async (): Promise<boolean> => {
+    if (!talker || windowMode === 'opening') return true
     const epoch = sessionEpochRef.current
-    reconcileRef.current = true
+    if (reconcileRef.current === epoch) return false
+    const alive = (): boolean => mounted.current && sessionAlive(epoch, talker)
+    reconcileRef.current = epoch
     try {
-      // 事件驱动对账必须绕过 5s SWR：撤回/编辑不会推进 sort_seq，
-      // 命中旧缓存会让界面继续挂着上一版内容。
       const env = await apiGetMessages({ talker, limit: 50, fresh: true })
-      // 归属令牌：切走后到达的窗口整条丢掉 —— 拿另一个会话的行去替换当前会话的行，
-      // 等于按编号把别人的消息安到这个会话上。
-      if (!sessionAlive(epoch, talker)) return
-      if (env.messages.length === 0) return
-      setMessages((prev) => {
-        if (!sessionAlive(epoch, talker)) return prev
+      if (!alive()) return true
+      if (canonicalChatId(talker, env.canonicalUsername) !== talker) return false
+      if (env.messages.length === 0) return true
+      announce(env.messages, epoch, true)
+      setMessages(prev => {
+        if (!alive()) return prev
         const merge = mergeLatestWindow(prev, env.messages)
-        // 最新窗口里出现 prev 没有的行 ⇒ 追加。
-        // 空会话（水位 0）永远进不了 pollNew 的增量分支；只替换不追加的话，
-        // 对方发来的第一条消息只能靠切走再点回来才看得见。
-        if (merge.added.length === 0 && !merge.changed) return prev
+        if (merge.next === prev) return prev
         if (merge.added.length > 0) setWatermarkFrom(merge.added)
-        const cacheTalker = canonicalChatId(talker, env.canonicalUsername)
-        if (canCacheChatId(cacheTalker)) writeChatRenderCache(cacheTalker, merge.next)
+        if (canCacheChatId(talker)) writeChatRenderCache(talker, merge.next)
         return merge.next
       })
-    } catch { /* 保持当前视图，等待下一次推送对账 */ } finally {
-      reconcileRef.current = false
+      return true
+    } catch {
+      return false
+    } finally {
+      if (reconcileRef.current === epoch) reconcileRef.current = null
     }
-  }, [curSession])
+  }, [talker, windowMode, announce, sessionAlive, sessionEpochRef, setMessages, setWatermarkFrom])
 
-  useChatsLiveRefresh(curSession, pollNew, reconcileRecent)
+  useChatsLiveRefresh({
+    talker, epoch: sessionEpochRef.current, sessionAlive, pollDelta, refreshHead, windowMode,
+    previewAhead: inputs.previewAhead === true, catchUpOnReady: inputs.windowMode !== undefined,
+  })
 
-  return { jumpToLatest, newMsgCount, pollNew, reconcileRecent }
+  return {
+    jumpToLatest, newMsgCount,
+    pollNew: async () => (await pollDelta()).count,
+    reconcileRecent: async () => { await refreshHead() },
+  }
 }
 
-/** 把定时器、宿主推送与 SWR 广播三条入口接到增量与对账上。 */
-function useChatsLiveRefresh(
-  curSession: WechatSession | null,
-  pollNew: () => Promise<number>,
-  reconcileRecent: () => Promise<void>,
-): void {
-  const active = useKeepAliveActive()
-  const activeRef = useRef(active)
-  activeRef.current = active
-  const wasActiveRef = useRef(active)
+interface ChatsLiveOptions {
+  talker: string
+  epoch: number
+  sessionAlive: ChatsPollingInputs['sessionAlive']
+  pollDelta: () => Promise<LiveDelta>
+  refreshHead: () => Promise<boolean>
+  windowMode: ChatWindowMode
+  previewAhead: boolean
+  catchUpOnReady: boolean
+}
 
-  /** 最近一次已处理的后端修订（纯内存读，见后端 `getDataRevision`）。 */
-  const revisionRef = useRef(0)
-  /** 修订对应的时间戳：后端重启后 revision 会归零，靠它识别“同一编号的新进程”。 */
-  const revisionAtRef = useRef(0)
-  /** 最近一次对账时刻（对账限频用）。 */
-  const lastReconcileAtRef = useRef(0)
-  /** 续订闸门：宿主推送与定时器可能同时到达，只允许一个 refresh 在途。 */
-  const refreshingRef = useRef(false)
-  /** 在途期间又来了一拍：结束后必须补跑，不能直接丢。 */
-  const pendingRefreshRef = useRef(false)
-  /**
-   * 修订闸门：先读一次后端「实时同步修订」，只有 `revision` 真的变了、且这一拍
-   * 动了消息分片（`messageChanged`）才拉增量与对账。
-   *
-   * 为什么值得多一次 RPC：修订是后端进程内存里的一个整数（零 SQL），而 `pollNew`
-   * 每秒查一次消息分片、`reconcileRecent` 每次推送再查 50 条 —— 原来这两件事
-   * 不管数据有没有变都在跑；现在「没变」的绝大多数节拍只花一次内存读。
-   */
-  const refresh = useCallback(async (detail?: DataRevision | null): Promise<void> => {
-    if (!curSession) return
-    if (refreshingRef.current) {
-      pendingRefreshRef.current = true
-      return
-    }
-    refreshingRef.current = true
-    try {
-      let revision = 0
-      let messageChanged = false
-      let updatedAt = 0
-      if (detail !== null && detail !== undefined) {
-        // 宿主事件已经把同一拍的 revision 带过来了，省掉一次 RPC。
-        revision = detail.revision
-        messageChanged = detail.messageChanged
-        updatedAt = detail.updatedAt
-      } else {
-        try {
-          const r = await apiGetDataRevision()
-          revision = r.revision
-          messageChanged = r.messageChanged
-          updatedAt = r.updatedAt
-        } catch {
-          // 修订读不到只说明这次判断做不了，保持当前视图，等下一次推送/轮询。
-          return
+interface LiveWakeup { detail?: DataRevision; force?: boolean; head?: boolean }
+
+/** Keep the newest push, but do not discard an earlier message tick behind a session-only tick. */
+function queueLiveWakeup(previous: LiveWakeup | null, next: LiveWakeup): LiveWakeup {
+  const detail = next.detail ?? previous?.detail
+  return {
+    ...(detail ? { detail } : {}),
+    force: previous?.force || next.force || previous?.detail?.messageChanged === true,
+    head: previous?.head || next.head || false,
+  }
+}
+
+const LIVE_RETRY_LIMIT = 3
+
+/** One serialized consumer per selected conversation; switches dispose the old queue. */
+function useChatsLiveRefresh(options: ChatsLiveOptions): void {
+  const { talker, epoch, windowMode, previewAhead, catchUpOnReady } = options
+  const active = useKeepAliveActive()
+  const latest = useRef({ ...options, active })
+  latest.current = { ...options, active }
+  const scheduleRef = useRef<((wake: LiveWakeup) => void) | null>(null)
+  const wasActive = useRef(active)
+
+  useEffect(() => {
+    const resumed = active && !wasActive.current
+    wasActive.current = active
+    if (!active || !talker || windowMode === 'opening') return
+    let disposed = false
+    let busy = false
+    let pending: LiveWakeup | null = null
+    let previous: DataRevision | undefined
+    let lastHeadAt = -Infinity
+    let retry = 0
+    let retryHead = false
+    const alive = (): boolean => !disposed && latest.current.active && latest.current.sessionAlive(epoch, talker)
+
+    const run = async (wake: LiveWakeup = {}): Promise<void> => {
+      if (!alive()) return
+      if (busy) { pending = queueLiveWakeup(pending, wake); return }
+      busy = true
+      try {
+        const revision = wake.detail ?? (wake.head ? undefined : await apiGetDataRevision().catch(() => undefined))
+        if (!alive()) return
+        const changed = revision !== undefined && (revision.revision !== (previous?.revision ?? 0)
+          || revision.updatedAt !== (previous?.updatedAt ?? 0))
+        const gap = changed && previous !== undefined && revision !== undefined
+          && (revision.revision !== previous.revision + 1)
+        if (changed) previous = revision
+        const needed = wake.force || wake.head || (changed && (revision?.messageChanged || gap))
+        if (needed) { retry = LIVE_RETRY_LIMIT; retryHead = retryHead || wake.head === true }
+        if (!needed && retry <= 0) return
+        const delta = await latest.current.pollDelta()
+        if (!alive()) return
+        const at = Date.now()
+        const shouldReadHead = delta.complete && (retryHead || delta.count === 0 || at - lastHeadAt >= RECONCILE_MIN_GAP_MS)
+        if (shouldReadHead) lastHeadAt = at
+        const headOk = !shouldReadHead || await latest.current.refreshHead()
+        if (!alive()) return
+        retryHead = !headOk
+        // An unavailable shard may return an empty window, not an error. Retry a
+        // bounded number of times if its session metadata is still ahead.
+        if (delta.ok && delta.complete && headOk && (!latest.current.previewAhead || delta.count > 0)) retry = 0
+        else if (delta.ok && !delta.complete && delta.count > 0) retry = LIVE_RETRY_LIMIT
+        else retry = Math.max(0, retry - 1)
+      } finally {
+        busy = false
+        if (pending && alive()) {
+          const next = pending
+          pending = null
+          queueMicrotask(() => { void run(next) })
         }
       }
-      const previousRevision = revisionRef.current
-      const previousUpdatedAt = revisionAtRef.current
-      const rewound = revision < previousRevision
-        || (revision === previousRevision && updatedAt > previousUpdatedAt)
-      if (revision === previousRevision && !rewound) return
-      // 事件丢失（revision 跳号）时不能相信这一拍的 messageChanged：
-      // 漏掉的那拍可能正好动了消息库，保守补一次增量。
-      const gap = rewound || (previousRevision > 0 && revision > previousRevision + 1)
-      revisionRef.current = revision
-      revisionAtRef.current = Math.max(previousUpdatedAt, updatedAt)
-      // 只动了会话/通讯录/朋友圈等库时不必拉消息增量（各自的推送会刷新各自的界面）。
-      if (!messageChanged && !gap) return
-      const added = await pollNew()
-      const at = Date.now()
-      // 对账要拉最近 50 条（冷跑要扫统计）；新消息不靠它显示。
-      // 口径：没有新消息时立刻对一次（撤回/编辑类变更），有新消息时最多每 2s 一次。
-      if (added === 0 || at - lastReconcileAtRef.current >= RECONCILE_MIN_GAP_MS) {
-        lastReconcileAtRef.current = at
-        await reconcileRecent()
-      }
-    } finally {
-      refreshingRef.current = false
-      if (pendingRefreshRef.current) {
-        pendingRefreshRef.current = false
-        if (activeRef.current) queueMicrotask(() => { void refresh() })
-      }
     }
-  }, [curSession, pollNew, reconcileRecent])
 
-  useEffect(() => {
-    if (!curSession || !active) return
-    let timer: ReturnType<typeof setInterval> | null = null
+    const schedule = (wake: LiveWakeup): void => { void run(wake) }
+    scheduleRef.current = schedule
+    let timer: ReturnType<typeof setInterval>
     const start = (): void => {
-      if (timer !== null) clearInterval(timer)
+      clearInterval(timer)
       const ms = document.visibilityState === 'visible' ? POLL_VISIBLE_MS : POLL_HIDDEN_MS
-      timer = setInterval(() => { void refresh() }, ms)
+      timer = setInterval(() => { void run() }, ms)
     }
-    start()
-    const onVis = (): void => { void refresh(); start() }
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      document.removeEventListener('visibilitychange', onVis)
-      if (timer !== null) clearInterval(timer)
-    }
-  }, [curSession, refresh, active])
-
-  // keep-alive 隐藏期间不轮询；重新显示时先补一拍，再恢复定时器。
-  useEffect(() => {
-    const resumed = active && !wasActiveRef.current
-    wasActiveRef.current = active
-    if (resumed) void refresh()
-  }, [active, refresh])
-
-  // Host push: a WAL increment was decrypted into the snapshot — refresh the
-  // open chat immediately, reconcile in-place edits (revoke/delete), and
-  // coalesce the session-list refresh.
-  useEffect(() => {
+    const onVis = (): void => { void run(); start() }
     const onUpdated = (event: Event): void => {
-      if (!activeRef.current) return
-      void refresh(revisionDetailOf(event))
-      // 会话列表**不在这里刷**：`usePagedList` 内部已订阅同一事件并做非破坏性 refresh，
-      // 这里再刷一次只会重复取数；而原先这里走的是 `reset()`，每约 10 秒把列表清空重画，
-      // 表现就是「有新消息时会话列表跳动一次」。
+      const detail = revisionDetailOf(event)
+      void run(detail ? { detail } : {})
     }
+    const onSnapshot = (): void => { void run({ head: true }) }
+    start()
+    document.addEventListener('visibilitychange', onVis)
     window.addEventListener('dsh-wechat-data-updated', onUpdated)
-    // SWR 的另一半（P0-3）：`apiGetMessages` 命中缓存时先画旧快照、后台才刷新，
-    // 新值落地后按接口族广播 —— 不订阅它，界面就会一直停在「上一次打开时的那份」。
-    // 这一路是「同一份快照重放」而不是「又有新数据」，所以直接增量+对账，不经过修订闸门。
-    const onSnapshot = (): void => {
-      if (!activeRef.current) return
-      void pollNew()
-      void reconcileRecent()
-    }
     window.addEventListener(`${SNAPSHOT_REFRESHED_EVENT}:messages`, onSnapshot)
+    if (resumed || catchUpOnReady) void run()
     return () => {
+      disposed = true
+      scheduleRef.current = null
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('dsh-wechat-data-updated', onUpdated)
       window.removeEventListener(`${SNAPSHOT_REFRESHED_EVENT}:messages`, onSnapshot)
     }
-  }, [refresh, pollNew, reconcileRecent])
+  }, [active, talker, epoch, windowMode, catchUpOnReady])
 
+  useEffect(() => {
+    if (previewAhead) scheduleRef.current?.({ head: true })
+  }, [active, talker, epoch, previewAhead])
 }

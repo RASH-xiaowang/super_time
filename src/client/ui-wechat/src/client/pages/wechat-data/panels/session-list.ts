@@ -1,4 +1,4 @@
-import type { WechatSession } from '@deepseek-ai/dsh-wechat-data/types'
+import type { WechatMessage, WechatSession } from '@deepseek-ai/dsh-wechat-data/types'
 
 /** 会话列表排序口径：置顶优先，其次按最后消息时间倒序；同时间用 username 稳定排序。 */
 export function compareSessions(a: WechatSession, b: WechatSession): number {
@@ -179,6 +179,50 @@ export function sessionPreviewText(session: WechatSession, selfUsername = ''): s
   const sender = senderNameOf(session, selfUsername)
   if (sender === '') return body
   return `${sender}: ${withoutKnownSenderPrefix(body, session, sender)}`
+}
+
+export type ChatWindowMode = 'opening' | 'latest' | 'located'
+
+function previewFields(session: WechatSession, message: WechatMessage | undefined, selfUsername: string): WechatSession {
+  if (!message) return {
+    ...session, lastTimestamp: 0, summary: '', lastMsgType: 0, lastMsgSubType: 0, lastMsgSender: '', lastMsgSenderName: '',
+  }
+  const system = message.type === 10000 || message.type === 10002 || message.renderType === 'revoke'
+  const own = !system && message.isSender === 1
+  return {
+    ...session,
+    lastTimestamp: message.createTime,
+    summary: message.displayText?.trim() || (message.type === 1 ? message.msgContent?.trim() : '') || '',
+    lastMsgType: message.type,
+    lastMsgSubType: message.subType ?? 0,
+    lastMsgSender: system ? '' : own ? selfUsername : message.sender ?? '',
+    lastMsgSenderName: system ? '' : own ? '我' : message.senderName?.trim() || (session.type === 'group' ? '群成员' : ''),
+  }
+}
+
+/** Render the selected preview and its thread from the same confirmed window, not two independent RPCs. */
+export function sessionsWithActivePreview(
+  sessions: readonly WechatSession[], active: WechatSession | null, messages: readonly WechatMessage[],
+  mode: ChatWindowMode, selfUsername: string,
+): readonly WechatSession[] {
+  if (!active) return sessions
+  const index = sessions.findIndex(session => session.username === active.username)
+  const session = sessions[index]
+  if (!session) return sessions
+  const last = messages.at(-1)
+  // A deep link intentionally opens an older window. Until a latest row is
+  // read, freeze the opening preview rather than replace it with old history.
+  const historical = mode === 'located' && (!last || last.createTime < active.lastTimestamp)
+  const preview = historical ? {
+    ...session, lastTimestamp: active.lastTimestamp, summary: active.summary,
+    lastMsgType: active.lastMsgType, lastMsgSubType: active.lastMsgSubType,
+    lastMsgSender: active.lastMsgSender, lastMsgSenderName: active.lastMsgSenderName,
+  } : previewFields(session, last, selfUsername)
+  if (sameSessionRow(session, preview)) return sessions
+  const next = sessions.slice()
+  next[index] = preview
+  // Do not move an unread/list-selected row merely because the opening window is empty.
+  return last && preview.lastTimestamp !== session.lastTimestamp ? next.sort(compareSessions) : next
 }
 
 /** 企业微信群聊不在会话名称旁显示“企微”徽标；单聊仍保留。 */

@@ -14,6 +14,7 @@ import { useDialogFocus, useEscapeToClose } from '../ui/kit.tsx'
 import type { ChatTarget } from './Chats.tsx'
 import { ChatView } from './chats-support.tsx'
 import { useChatsPolling } from './chats-polling.ts'
+import type { ChatWindowMode } from './session-list.ts'
 import { makeMsgRow } from './chats-msg-row.tsx'
 import type { MsgMenuAnchor } from './chats-msg-menu.tsx'
 import { useChatTargetNavigation } from './chats-target.ts'
@@ -49,6 +50,9 @@ export interface useChatsThreadInputs {
   onInitialTargetHandled?: (nonce: number) => void
   /** 会话令牌变化后的通知；用于让依赖该令牌的 UI 状态立即刷新。 */
   onSessionBegin?: (epoch: number) => void
+  onSessionReady: (located: boolean) => void
+  previewAhead: boolean
+  windowMode: ChatWindowMode
   initialView: ChatView | undefined
   locateMessage: (localId: number, scopeKey?: string) => void
   messages: readonly WechatMessage[]
@@ -127,7 +131,7 @@ useLayoutEffect(() => {
 }, [messages.length])
 
 
-const polling = useChatsPolling({ curSession, inFlightRef, messagesLen: messages.length, msgListRef, msgScrollRef, sessionAlive, sessionEpochRef, setMessages, setPollStatus, setWatermarkFrom, watermarkRef, watermarkLocalIdRef })
+const polling = useChatsPolling({ curSession, inFlightRef, messages, messagesLen: messages.length, msgListRef, msgScrollRef, sessionAlive, sessionEpochRef, setMessages, setPollStatus, setWatermarkFrom, watermarkRef, watermarkLocalIdRef, windowMode: inputs.windowMode, previewAhead: inputs.previewAhead })
 
 
 // Close the group-info drawer and drop the in-chat search scope on session switch.

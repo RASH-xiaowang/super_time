@@ -416,7 +416,7 @@ describe('定时器：可见与隐藏两套周期，卸载要清干净', () => {
 
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
     act(() => { document.dispatchEvent(new Event('visibilitychange')) })
-    await Promise.resolve()
+    await settle()
     const atSwitch = calls()
     expect(atSwitch, '切到后台没立刻补一次轮询（切回前台之前那段是空的）').toBe(3)
     await tick(POLL_VISIBLE_MS)

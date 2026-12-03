@@ -102,8 +102,10 @@ describe('推荐回复的接线', () => {
     expect(/kbOverride \?\? scopeKbId/.test(panel), '未显式选择时应跟随应用当前选中的库').toBe(true)
   })
 
-  it('面板说明「只读、不代发」——本应用没有发送路径', () => {
-    expect(panel.includes('不会替你发消息'), '面板应写明只读、需手动粘贴（避免用户以为它能直接发）').toBe(true)
+  it('发送使用当前会话已经配置的消息列表地址', () => {
+    expect(panel.includes('apiInsertMessageListRecord'), '发送必须走消息列表，复用已配置的地址').toBe(true)
+    expect(panel.includes('chatUsername: input.username'), '发送身份必须是当前会话').toBe(true)
+    expect(panel.includes('aria-label={`发送第'), '每条候选都要有发送按钮').toBe(true)
   })
 
   it('复制走共享剪贴板助手，且拿到真实结果之前不改口径', () => {

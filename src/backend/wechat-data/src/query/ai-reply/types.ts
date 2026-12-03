@@ -484,6 +484,7 @@ export type ChatAiReplyTraceStageName =
   | 'reserved'
   | 'context'
   | 'generated'
+  | 'generate_retry'
   | 'generate_failed'
   | 'saved'
   | 'success'

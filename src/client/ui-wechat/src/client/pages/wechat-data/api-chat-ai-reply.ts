@@ -271,7 +271,7 @@ export interface ChatAiReplyTraceView {
   redacted: boolean
   stages: Array<{ name: string; at: number; detail?: string }>
   /** 本轮实际发生的工具调用（后端留痕里的 `tools`）。 */
-  tools: Array<{ name: string; ok: boolean; code?: string; elapsedMs: number }>
+  tools: Array<{ name: string; ok: boolean; code?: string; elapsedMs: number; arguments?: string; detail?: string }>
   updatedAt: number
 }
 

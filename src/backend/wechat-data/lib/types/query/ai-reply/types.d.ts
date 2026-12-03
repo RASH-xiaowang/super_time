@@ -456,7 +456,7 @@ export interface ChatAiReplyScanDeps {
     }>;
 }
 /** 一次自动回复的阶段名（详情抽屉按顺序展示）。 */
-export type ChatAiReplyTraceStageName = 'reserved' | 'context' | 'generated' | 'generate_failed' | 'saved' | 'success' | 'failed';
+export type ChatAiReplyTraceStageName = 'reserved' | 'context' | 'generated' | 'generate_retry' | 'generate_failed' | 'saved' | 'success' | 'failed';
 /** 阶段留痕：发生时间与一句话说明（说明里只放数字/原因码，不放聊天正文）。 */
 export interface ChatAiReplyTraceStage {
     name: ChatAiReplyTraceStageName;

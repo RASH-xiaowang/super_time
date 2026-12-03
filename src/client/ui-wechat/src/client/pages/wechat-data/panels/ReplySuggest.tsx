@@ -10,17 +10,53 @@
  * 不跨会话取别处的聊天。
  *
  * 与问答的区别：这里是**一次生成、一次呈现**（不做多轮、不流式），产出物是「可以照着发
- * 的句子」。本应用只读、没有发送微信消息的代码路径，所以唯一的动作是**复制**。
+ * 的句子」。复制仍然可用；发送走当前会话已经配置好的消息列表地址，不另填一套。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReplyTrace } from '@deepseek-ai/dsh-wechat-data/types'
+import type { MessageListRecordResult, ReplyTrace } from '@deepseek-ai/dsh-wechat-data/types'
 import { apiSuggestReplies } from '../api.ts'
+import { apiInsertMessageListRecord } from '../api-message-list.ts'
 import { copyTextToClipboard } from '../utils/misc.ts'
 import { ErrorState, Select } from '../ui/kit.tsx'
 import { useKbScope } from './kb-scope.ts'
 import { withEnterprise } from './enterprise-identity.ts'
 import { IdentityName } from './identity.tsx'
 import css from './session-ask.module.css'
+
+/** 发送结果里需要告诉用户的那一句。成功返回 null。 */
+function sendProblem(result: MessageListRecordResult): string | null {
+  const missing = result.record?.webhookUrl.trim() === ''
+    || /未匹配到 Webhook/.test(result.error ?? '')
+  if (!result.ok) {
+    return missing
+      ? '已写入消息列表，但当前会话还没有发送地址'
+      : (result.error ?? '发送失败')
+  }
+  const record = result.record
+  if (record === undefined) return null
+  if (missing) return '已写入消息列表，但当前会话还没有发送地址'
+  if (record.status === 'failed' || record.status === 'sent_unconfirmed') {
+    return record.error.trim() || '发送失败'
+  }
+  return null
+}
+
+/** 按当前会话身份写入消息列表，地址由已有规则匹配。 */
+function sendSuggestedReply(input: {
+  text: string
+  displayName?: string
+  username: string
+}): Promise<MessageListRecordResult> {
+  const name = input.displayName?.trim() || input.username
+  return apiInsertMessageListRecord({
+    chatName: name,
+    chatUsername: input.username,
+    targetName: name,
+    targetUsername: input.username,
+    text: input.text,
+    note: '推荐回复',
+  })
+}
 
 /** 面板所需的最小会话信息（与 `WechatSession` 的前缀兼容）。 */
 export interface ReplyTarget {
@@ -75,6 +111,9 @@ export function ReplySuggest(props: ReplySuggestProps): React.JSX.Element {
   const [toolInfo, setToolInfo] = useState<Pick<ReplyTrace, 'toolCalls' | 'toolSources' | 'toolDegraded'>>({})
   const [copied, setCopied] = useState<number | null>(null)
   const [copyFailed, setCopyFailed] = useState(false)
+  const [sending, setSending] = useState<number | null>(null)
+  const [sent, setSent] = useState<number | null>(null)
+  const [sendError, setSendError] = useState<string | null>(null)
 
   const kbName = kbs.find(k => k.id === kbId)?.name ?? ''
   const kbOptions = [
@@ -128,6 +167,9 @@ export function ReplySuggest(props: ReplySuggestProps): React.JSX.Element {
     setError(null)
     setCopied(null)
     setCopyFailed(false)
+    setSending(null)
+    setSent(null)
+    setSendError(null)
     setToolInfo({})
     void apiSuggestReplies({
       username: target.username,
@@ -174,6 +216,26 @@ export function ReplySuggest(props: ReplySuggestProps): React.JSX.Element {
       if (seq !== seqRef.current) return
       if (ok) setCopied(index)
       else setCopyFailed(true)
+    })
+  }
+
+  const send = (text: string, index: number): void => {
+    const seq = seqRef.current
+    setSendError(null)
+    setSending(index)
+    void sendSuggestedReply({
+      text,
+      displayName: target.displayName,
+      username: target.username,
+    }).then((result) => {
+      if (seq !== seqRef.current) return
+      const problem = sendProblem(result)
+      if (problem !== null) setSendError(problem)
+      else setSent(index)
+    }).catch((e: unknown) => {
+      if (seq === seqRef.current) setSendError((e as Error).message)
+    }).finally(() => {
+      if (seq === seqRef.current) setSending(null)
     })
   }
 
@@ -231,10 +293,18 @@ export function ReplySuggest(props: ReplySuggestProps): React.JSX.Element {
               {replies.map((r, i) => (
                 <div key={`${String(i)}:${r.slice(0, 12)}`} className={css.sugCard}>
                   <span className={css.sugText}>{r}</span>
-                  <button type="button" className={css.iconBtn} title="复制这条回复"
-                    aria-label={`复制第 ${String(i + 1)} 条回复`} onClick={() => { copy(r, i) }}>
-                    {copied === i ? '已复制' : '复制'}
-                  </button>
+                  <span className={css.sugActions}>
+                    <button type="button" className={css.iconBtn} title="复制这条回复"
+                      aria-label={`复制第 ${String(i + 1)} 条回复`} onClick={() => { copy(r, i) }}>
+                      {copied === i ? '已复制' : '复制'}
+                    </button>
+                    <button type="button" className={css.iconBtn} title="用当前会话已配置的地址发送"
+                      aria-label={`发送第 ${String(i + 1)} 条回复`}
+                      disabled={sending !== null}
+                      onClick={() => { send(r, i) }}>
+                      {sending === i ? '发送中…' : sent === i ? '已发送' : '发送'}
+                    </button>
+                  </span>
                 </div>
               ))}
             </div>
@@ -248,9 +318,10 @@ export function ReplySuggest(props: ReplySuggestProps): React.JSX.Element {
             {toolInfo.toolSources?.slice(0, 3).map((s, i) => <div key={i} className={css.introSub} aria-label="回复公开来源">
               {s.title} · {s.date ?? ''} {s.timezone ?? ''} · {s.url} · {s.fetchedAt}
             </div>)}
+            {sendError !== null && <ErrorState message={sendError} />}
             <div className={css.introSub}>
               {basis?.degraded ? `${basis.degraded}。` : ''}
-              本应用只读，不会替你发消息 —— 复制后到微信里粘贴。
+              发送使用当前会话已经配置的地址。没有地址时会留在消息列表，复制后仍可到微信里粘贴。
             </div>
           </>
         )}

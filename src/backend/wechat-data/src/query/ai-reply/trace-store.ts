@@ -94,12 +94,19 @@ function toolsOf(raw: unknown): ChatAiReplyTraceTool[] {
         ok: row['ok'] === true,
         ...(typeof row['code'] === 'string' && row['code'] !== '' ? { code: row['code'].slice(0, 80) } : {}),
         elapsedMs: numOf(row['elapsedMs']),
+        ...(optionalToolText('arguments', row['arguments'])),
+        ...(optionalToolText('detail', row['detail'])),
       })
     }
     return out.slice(-24)
   } catch {
     return []
   }
+}
+
+function optionalToolText(key: 'arguments' | 'detail', raw: unknown): { arguments?: string; detail?: string } {
+  if (typeof raw !== 'string' || raw.trim() === '') return {}
+  return { [key]: raw.slice(0, 800) }
 }
 
 function stagesOf(raw: unknown): ChatAiReplyTraceStage[] {

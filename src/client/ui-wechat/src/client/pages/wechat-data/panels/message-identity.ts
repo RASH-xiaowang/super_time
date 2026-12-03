@@ -78,6 +78,21 @@ export function sameMessageRow(a: WechatMessage, b: WechatMessage): boolean {
     && sameJson(a.atUsers, b.atUsers)
 }
 
+export function compareMessageOrder(a: WechatMessage, b: WechatMessage): number {
+  const left = a.sortSeq ?? 0
+  const right = b.sortSeq ?? 0
+  return (left > 0 && right > 0 ? left - right : a.createTime - b.createTime) || a.localId - b.localId
+}
+
+/** The normal path appends. A late shard can instead fill a hole below the current watermark. */
+export function insertInMessageOrder(previous: readonly WechatMessage[], added: readonly WechatMessage[]): readonly WechatMessage[] {
+  if (added.length === 0) return previous
+  const first = added[0]
+  const last = previous.at(-1)
+  const next = [...previous, ...added]
+  return !first || !last || compareMessageOrder(last, first) <= 0 ? next : next.sort(compareMessageOrder)
+}
+
 /** 对账合并的结果：新窗口、真正追加的行、是否发生了替换。 */
 export interface LatestWindowMerge {
   /** 合并后的整列表（没有任何变化时就是 `prev` 本身）。 */
@@ -120,7 +135,7 @@ export function mergeLatestWindow(
     added.push(m)
   }
   if (!changed && added.length === 0) return { next: prev, added, changed }
-  return { next: added.length === 0 ? replaced : [...replaced, ...added], added, changed }
+  return { next: insertInMessageOrder(replaced, added), added, changed }
 }
 
 /**

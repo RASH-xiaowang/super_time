@@ -33,8 +33,9 @@ const TRACE: ChatAiReplyTraceRead = {
     redacted: false,
     stages: [{ name: 'generated', at: 11_000, detail: 'chars=20 tools=weather:tool_network' }],
     tools: [
-      { name: 'weather', ok: false, code: 'tool_network', elapsedMs: 6500 },
+      { name: 'weather', ok: false, code: 'tool_network', elapsedMs: 6500, arguments: 'city: 南宁' },
       { name: 'current_datetime', ok: true, elapsedMs: 1 },
+      { name: 'hunan_etc', ok: true, elapsedMs: 2643, arguments: 'vehiclePlate: 湘A12345\nvehiclePlateColor: BLUE', detail: 'value: 0\nlabel: 可办理（具备开通ETC资格）' },
     ],
     updatedAt: 12_000,
   },
@@ -83,6 +84,10 @@ describe('回复过程：工具调用块', () => {
     // 成功的调用同样列出（否则看不出「到底调没调」）
     expect(text).toContain('current_datetime')
     expect(text).toContain('成功')
+    expect(text).toContain('参数')
+    expect(text).toContain('vehiclePlate: 湘A12345')
+    expect(text).toContain('结果')
+    expect(text).toContain('可办理（具备开通ETC资格）')
   })
 
   it('没有工具调用时不渲染这一块（不留一个空标题）', async () => {

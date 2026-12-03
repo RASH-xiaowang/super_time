@@ -113,6 +113,26 @@ describe('AI 回复过程留痕', () => {
     ])
   })
 
+  it('工具调用的参数和结果摘要会一起读回', () => {
+    writeChatAiReplyTrace(decrypted, {
+      recordId: 15,
+      tools: [{
+        name: 'hunan_etc',
+        ok: true,
+        elapsedMs: 2643,
+        arguments: 'vehiclePlate: 湘A12345\nvehiclePlateColor: BLUE',
+        detail: 'value: 0\nlabel: 可办理（具备开通ETC资格）',
+      }],
+    })
+    const read = readChatAiReplyTrace(decrypted, 15)
+    expect(read.ok).toBe(true)
+    if (!read.ok) return
+    expect(read.trace.tools[0]).toMatchObject({
+      arguments: 'vehiclePlate: 湘A12345\nvehiclePlateColor: BLUE',
+      detail: 'value: 0\nlabel: 可办理（具备开通ETC资格）',
+    })
+  })
+
   it('老库缺 tools 列时自动补上（不补的话详情里永远看不到工具调用）', () => {
     // 手工造一张没有 tools 列的老表
     withWritableDb(taskDbPath(decrypted), (db) => {

@@ -110,7 +110,7 @@ export declare function deriveEncKeyCached(decryptedDir: string, relKey: string,
  * @param mode - full or wal-incremental.
  * @param tail - 尾部增量计划（由调用方按新旧签名算出；mode='full' 时生效）。
  * @param diffIndexes - 页级差分的差异页下标（原地重写的检查点用；与 tail 互斥）。
- * @returns page counts for reporting.
+ * @returns page counts for reporting, or `deferred` if a WAL-only update must be retried.
  */
 export declare function syncMessageShard(rawMsgDir: string, decMsgDir: string, file: string, rawKeyHex: string, keyFormat: string, mode?: 'full' | 'wal', tail?: {
     offset: number;
@@ -121,6 +121,7 @@ export declare function syncMessageShard(rawMsgDir: string, decMsgDir: string, f
     via: 'wal' | 'full' | 'tail' | 'diff';
     rejected?: 'wal' | 'tail' | 'page-diff';
     rejectReason?: string;
+    deferred?: true;
 }>;
 /**
  * Scan raw shards and sync every changed one. The main file changing forces a

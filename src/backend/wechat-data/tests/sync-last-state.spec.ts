@@ -12,34 +12,39 @@
  * @vitest-environment node
  */
 import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { forgetFullDecryptCooldown, syncChangedShards } from '../src/query/sync.ts'
-import { forgetSyncFailures } from '../src/query/sync-pacing.ts'
-import { statSigStr } from '../src/query/sync-signatures.ts'
+import { forgetFullDecryptCooldown, syncChangedShards, walFramesPatchable } from '../src/query/sync.ts'
+import { forgetSyncFailures, takeSyncSuccesses } from '../src/query/sync-pacing.ts'
+import { shardSig, statSigStr } from '../src/query/sync-signatures.ts'
 
 const PAGE_SZ = 4096
 const SALT_SZ = 16
 const RESERVE_SZ = 80
+const WAL_HEADER_SZ = 32
+const FRAME_HEADER_SZ = 24
 const RAW_KEY_HEX = '4304020f3020400d967181c0f2f68a45ae9eb6e806f442a2a96c470e7fb62e34'
 const SHARD = 'message_0.db'
+const TABLE = 'Msg_wxid_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+const MTIME = 1_700_000_000
 
 const scratch: string[] = []
 afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true })
   forgetSyncFailures()
   forgetFullDecryptCooldown()
+  takeSyncSuccesses()
 })
 
 /** 与 `db-integrity-repair.spec.ts` 同口径：把普通库改成 reserved=80 的真机形状。 */
-function toReservedLayout(plain: Buffer): Buffer {
+function toReservedLayout(plain: Buffer, firstPage = 1): Buffer {
   const buf = Buffer.from(plain)
-  buf[20] = 80
+  if (firstPage === 1) buf[20] = RESERVE_SZ
   for (let base = 0; base + PAGE_SZ <= buf.length; base += PAGE_SZ) {
-    const hdr = base + (base === 0 ? 100 : 0)
+    const hdr = base + (base === 0 && firstPage === 1 ? 100 : 0)
     const nCells = buf.readUInt16BE(hdr + 3)
     const cs = buf.readUInt16BE(hdr + 5)
     if (cs === 0) continue
@@ -55,17 +60,16 @@ function toReservedLayout(plain: Buffer): Buffer {
 }
 
 /** 按 SQLCipher-4 布局加密一个真库（布局与 `sync.ts#decryptPage` 逐字段对齐）。 */
-function encryptSqliteFile(plain: Buffer): Buffer {
+function encryptSqliteFile(plain: Buffer, salt = randomBytes(SALT_SZ), firstPage = 1): Buffer {
   const pages = Math.ceil(plain.length / PAGE_SZ)
   const out = Buffer.alloc(pages * PAGE_SZ)
   plain.copy(out, 0)
-  const salt = randomBytes(SALT_SZ)
-  salt.copy(out, 0)
+  if (firstPage === 1) salt.copy(out, 0)
   const encKey = pbkdf2Sync(Buffer.from(RAW_KEY_HEX, 'hex'), salt, 256000, 32, 'sha512')
-  for (let pgno = 1; pgno <= pages; pgno += 1) {
-    const base = (pgno - 1) * PAGE_SZ
+  for (let i = 0; i < pages; i += 1) {
+    const base = i * PAGE_SZ
     const iv = randomBytes(16)
-    const from = base + (pgno === 1 ? SALT_SZ : 0)
+    const from = base + (firstPage + i === 1 ? SALT_SZ : 0)
     const to = base + PAGE_SZ - RESERVE_SZ
     const cipher = createCipheriv('aes-256-cbc', encKey, iv)
     cipher.setAutoPadding(false)
@@ -106,8 +110,8 @@ function writeRawShard(root: string, rawFile: string, rows: number): void {
   rmSync(plainPath, { force: true })
   const db = new DatabaseSync(plainPath)
   try {
-    db.exec('CREATE TABLE Msg_wxid_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa (create_time INTEGER, local_type INTEGER, message_content TEXT)')
-    const ins = db.prepare('INSERT INTO Msg_wxid_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa VALUES (?, ?, ?)')
+    db.exec(`CREATE TABLE ${TABLE} (create_time INTEGER, local_type INTEGER, message_content TEXT)`)
+    const ins = db.prepare(`INSERT INTO ${TABLE} VALUES (?, ?, ?)`)
     for (let i = 0; i < rows; i += 1) ins.run(1700000000 + i, 1, `消息 ${i}`)
   } finally {
     db.close()
@@ -116,11 +120,39 @@ function writeRawShard(root: string, rawFile: string, rows: number): void {
   writeFileSync(rawFile, encryptSqliteFile(toReservedLayout(readFileSync(plainPath))))
 }
 
+/** Capture a real committed frame before the last SQLite connection checkpoints it. */
+function makeWalFixture() {
+  const f = makeFixture()
+  const plain = join(f.root, 'plain.db')
+  const db = new DatabaseSync(plain)
+  const salt = Buffer.alloc(SALT_SZ, 0xa1)
+  let wal: Buffer
+  try {
+    db.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0')
+    db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').all()
+    writeFileSync(f.rawFile, encryptSqliteFile(toReservedLayout(readFileSync(plain)), salt))
+    // Same create_time as the last row; this commit exists only in the WAL.
+    db.prepare(`INSERT INTO ${TABLE} VALUES (?, ?, ?)`).run(1700000004, 1, 'new message')
+    wal = readFileSync(plain + '-wal')
+  } finally { db.close() }
+  const frameSize = FRAME_HEADER_SZ + PAGE_SZ
+  expect(wal.length).toBeGreaterThanOrEqual(WAL_HEADER_SZ + frameSize)
+  expect(wal.readUInt32BE(wal.length - frameSize + 4)).toBeGreaterThan(0)
+  for (let offset = WAL_HEADER_SZ; offset + frameSize <= wal.length; offset += frameSize) {
+    const pageNo = wal.readUInt32BE(offset)
+    const start = offset + FRAME_HEADER_SZ
+    const page = toReservedLayout(wal.subarray(start, offset + frameSize), pageNo)
+    encryptSqliteFile(page, salt, pageNo).copy(wal, start)
+  }
+  utimesSync(f.rawFile, MTIME, MTIME)
+  return { ...f, wal, walPath: f.rawFile + '-wal', sig: () => shardSig(dirname(f.rawFile), SHARD) }
+}
+
 /** 读快照里的消息行数（同时证明它不是 malformed）。 */
 function rowCount(file: string): number {
   const db = new DatabaseSync(file, { readOnly: true })
   try {
-    const row = db.prepare('SELECT COUNT(*) AS n FROM Msg_wxid_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa').get() as { n: number }
+    const row = db.prepare(`SELECT COUNT(*) AS n FROM ${TABLE}`).get() as { n: number }
     return Number(row.n)
   } finally {
     db.close()
@@ -163,5 +195,68 @@ describe('同步状态只在发布成功后记账', () => {
     await syncChangedShards(f.rawDbDir, f.decryptedDir, state)
     expect(state.get(SHARD)?.main, '成功发布后才记录新签名').toBe(newSig)
     expect(rowCount(f.decFile), '新数据必须读得到').toBe(8)
+  })
+
+  it('applies WAL-only messages when a main-file touch yields an empty page diff', async () => {
+    const f = makeWalFixture()
+    const state = new Map<string, { main: string; wal: string }>()
+    const tick = () => syncChangedShards(f.rawDbDir, f.decryptedDir, state)
+    expect((await tick()).synced).toEqual([`${SHARD}:full(2p/w0)`])
+    expect(rowCount(f.decFile)).toBe(5)
+    const before = f.sig()
+    const main = readFileSync(f.rawFile)
+
+    utimesSync(f.rawFile, MTIME + 1, MTIME + 1)
+    writeFileSync(f.walPath, f.wal)
+    const after = f.sig()
+    expect(after.main).not.toBe(before.main)
+    expect(after.wal).not.toBe(before.wal)
+    expect(readFileSync(f.rawFile)).toEqual(main)
+    expect(await walFramesPatchable(f.walPath)).toBe(true)
+
+    const applied = await tick()
+    expect(rowCount(f.decFile)).toBe(6)
+    expect(applied).toEqual({ synced: [expect.stringMatching(/:wal\(0p\/w[1-9]/)], errors: [] })
+    expect(state.get(SHARD)).toEqual(after)
+    expect(await tick()).toEqual({ synced: [], errors: [] })
+
+    // Control: another main-only metadata touch must not republish the old WAL.
+    takeSyncSuccesses()
+    utimesSync(f.rawFile, MTIME + 2, MTIME + 2)
+    expect(await tick()).toEqual({ synced: [], errors: [] })
+    expect(state.get(SHARD)).toEqual(f.sig())
+    expect(takeSyncSuccesses()).toEqual([])
+  })
+
+  it('does not checkpoint a salt-mismatched WAL and retries it at the same signature', async () => {
+    const f = makeWalFixture()
+    const state = new Map<string, { main: string; wal: string }>()
+    const tick = () => syncChangedShards(f.rawDbDir, f.decryptedDir, state)
+    expect((await tick()).synced).toEqual([`${SHARD}:full(2p/w0)`])
+    expect(rowCount(f.decFile)).toBe(5)
+    expect(takeSyncSuccesses()).toEqual([SHARD])
+    const before = f.sig()
+    const mismatched = Buffer.from(f.wal)
+    mismatched[16] = mismatched[16]! ^ 1 // Only the WAL header salt, not the frames.
+    writeFileSync(f.walPath, mismatched)
+    utimesSync(f.walPath, MTIME, MTIME)
+    const deferred = f.sig()
+    expect(deferred.main).toBe(before.main)
+    expect(deferred.wal).not.toBe(before.wal)
+    expect(await walFramesPatchable(f.walPath)).toBe(false)
+
+    expect(await tick()).toEqual({ synced: [], errors: [] })
+    expect(rowCount(f.decFile)).toBe(5)
+    expect.soft(state.get(SHARD)).toEqual(before)
+    expect.soft(takeSyncSuccesses()).toEqual([]) // The disk ledger consumes this set.
+
+    writeFileSync(f.walPath, f.wal)
+    utimesSync(f.walPath, MTIME, MTIME)
+    expect(f.sig()).toEqual(deferred) // A metadata-only gate cannot detect the repair.
+    const applied = await tick()
+    expect(rowCount(f.decFile)).toBe(6)
+    expect(applied).toEqual({ synced: [expect.stringMatching(/:wal\(0p\/w[1-9]/)], errors: [] })
+    expect(state.get(SHARD)).toEqual(deferred)
+    expect(takeSyncSuccesses()).toEqual([SHARD])
   })
 })

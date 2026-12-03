@@ -13,6 +13,7 @@ import type { ChatAiReplyContextImage } from './context.ts'
 import { buildChatAiReplySystemPrompt } from './persona.ts'
 import { decideChatAiReplySafety } from './safety.ts'
 import { errorText } from './runner-recovery.ts'
+import { generateReplyWithRetry } from './runner-generate-retry.ts'
 import type { ChatAiReplyRunRef } from './runner-state.ts'
 import type {
   ChatAiReplyGenerationResult,
@@ -242,7 +243,7 @@ export async function generateChatAiReply(
   const generateAt = Date.now()
   let generated: ChatAiReplyGenerationResult
   try {
-    generated = await deps.generate({
+    generated = await generateReplyWithRetry(deps.generate, {
       system: sentSystem,
       publicText: context.latestPeer,
       prompt: sentPrompt,
@@ -250,6 +251,15 @@ export async function generateChatAiReply(
       accountKey: state.accountKey,
       chatUsername: state.chatUsername,
       ...(run.signal === undefined ? {} : { signal: run.signal }),
+    }, {
+      onRetry: (attempt, reason) => {
+        deps.op('chat_ai_reply', false, 'record=' + String(run.recordId ?? 0) + ' generate retry ' + String(attempt))
+        deps.writeTrace?.({
+          recordId: run.recordId ?? 0,
+          error: reason,
+          stage: { name: 'generate_retry', at: Date.now(), detail: 'attempt=' + String(attempt) },
+        })
+      },
     })
   } catch (e) {
     const error = errorText(e)
