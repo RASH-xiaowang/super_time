@@ -17,7 +17,7 @@ function decrypted(): string {
 const base: ScheduledJob = {
   id: 1, name: '早报', enabled: true, kind: 'message', repeat: 'daily', timeHm: '09:30',
   onceDate: '', weekdays: [], chatUsername: 'wxid_a', chatName: '小王', targetUsername: 'wxid_a', targetName: '小王',
-  contentSource: 'custom', body: '早', apiUrl: '', taskId: 0, lastRunAt: 0, lastStatus: '', lastError: '',
+  contentSource: 'custom', body: '早', apiUrl: '', webhookUrl: 'https://down.example/hook', appInstanceId: '', taskId: 0, lastRunAt: 0, lastStatus: '', lastError: '',
   createdAt: 1, updatedAt: 1,
 }
 
@@ -26,6 +26,15 @@ describe('定时任务到期', () => {
     const now = new Date(2026, 10, 27, 9, 30, 10)
     expect(dueScheduledJobs([base], now).map((job) => job.id)).toEqual([1])
     expect(dueScheduledJobs([{ ...base, lastRunAt: now.getTime() - 10_000 }], now)).toEqual([])
+  })
+
+  it('晚于设定时刻几十秒仍然算这一轮，早一分钟或超过宽限则不到期', () => {
+    const early = new Date(2026, 10, 27, 9, 29, 50)
+    const late = new Date(2026, 10, 27, 9, 31, 20)
+    const missed = new Date(2026, 10, 27, 9, 32, 0)
+    expect(dueScheduledJobs([base], early)).toEqual([])
+    expect(dueScheduledJobs([base], late).map((job) => job.id)).toEqual([1])
+    expect(dueScheduledJobs([base], missed)).toEqual([])
   })
 
   it('只一次必须对上日期，每周必须对上星期', () => {
@@ -44,5 +53,13 @@ describe('定时任务保存', () => {
     const saved = saveScheduledJob(dir, { ...base, id: undefined, chatUsername: 'wxid_a' })
     expect(saved.ok).toBe(true)
     expect(listScheduledJobs(dir).items[0]?.name).toBe('早报')
+    expect(listScheduledJobs(dir).items[0]?.webhookUrl).toBe('https://down.example/hook')
+  })
+
+  it('没有发送地址也没有托管应用时不能保存', () => {
+    const dir = decrypted()
+    const saved = saveScheduledJob(dir, { ...base, id: undefined, webhookUrl: '', appInstanceId: '' })
+    expect(saved.ok).toBe(false)
+    expect(saved.error).toContain('发送地址或托管应用')
   })
 })

@@ -743,6 +743,13 @@
   background: var(--nm-bg-card);
 }
 
+.ruleCheck {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
 .ruleRow[data-disabled] {
   opacity: 0.66;
 }

@@ -2,7 +2,7 @@
  * 主动提醒条的判定口径。
  *
  * 守的是「该说的时候一定说、不该说的时候一个字都别乱说」：
- * 更新只在已下载/下载中提示（available 不单列，autoDownload 恒真会立刻转 downloading）；
+ * 更新在发现新版本时就提示，并把更新说明直接展开（available / 下载中 / 已下载）；
  * 许可证在 ≤30 天 / ≤7 天 / 已过期三档各有不同强度的文案，永久证一个字都不提。
  *
  * @vitest-environment node
@@ -35,8 +35,19 @@ describe('新版本提示', () => {
     expect(n?.detail).not.toContain('NaN')
   })
 
+  it('发现新版本就提示，并带上更新说明', () => {
+    const n = noticeForUpdate({
+      phase: 'available',
+      version: '1.4.7',
+      releaseNotes: '## 改进\n\n- 更新说明直接出现在主界面',
+    })
+    expect(n?.title).toContain('v1.4.7')
+    expect(n?.notes).toContain('更新说明直接出现在主界面')
+    expect(n?.actions).toEqual([])
+  })
+
   it('其余阶段一律不提醒', () => {
-    for (const phase of ['idle', 'unsupported', 'checking', 'available', 'up-to-date', 'error']) {
+    for (const phase of ['idle', 'unsupported', 'checking', 'up-to-date', 'error']) {
       expect(noticeForUpdate({ phase }), `phase=${phase} 不该提醒`).toBeNull()
     }
   })

@@ -18,6 +18,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { buildNotices } from './notice.ts'
+import { UpdateReleaseNotes } from './update-release-notes.tsx'
 import { runtimeCapabilities } from '../api.ts'
 import type { LicenseFacts, Notice, NoticeAction, UpdateFacts } from './notice.ts'
 import css from './notice.module.css'
@@ -69,6 +70,7 @@ export function NoticeList({
             </button>
           </div>
           <p className={css.detail}>{n.detail}</p>
+          {n.notes ? <UpdateReleaseNotes notes={n.notes} /> : null}
           {n.actions.length > 0 && (
             <div className={css.actions}>
               {n.actions.map((a, i) => (

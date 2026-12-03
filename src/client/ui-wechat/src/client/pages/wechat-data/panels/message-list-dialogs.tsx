@@ -1,9 +1,16 @@
 /** 手动新增消息记录与 Webhook 规则编辑弹窗。 */
 import { useEffect, useState } from 'react'
+import type { MessageListRule } from '@deepseek-ai/dsh-wechat-data/types'
 import { Button, Dialog } from '../ui/kit.tsx'
 import type { AppsWebhookTarget } from '../../../electron-api.ts'
 import { apiAppsWebhookTargets } from '../api-apps.ts'
 import type { RecordForm, RuleForm } from './message-list-view.ts'
+import {
+  ruleBatchError,
+  type RuleBatchAddress,
+  type RuleBatchEnabled,
+  type RuleBatchPatch,
+} from './message-list-rule-batch.ts'
 import css from './message-list.module.css'
 
 /**
@@ -268,6 +275,120 @@ export function RuleFormDialog(props: {
           <p className={css.formHint}>同一「会话名 + 触发对象」只能有一条规则，重复组合请直接编辑现有规则。</p>
         </div>
       )}
+    </Dialog>
+  )
+}
+
+export function RuleBatchDialog(props: {
+  rules: MessageListRule[] | null
+  saving: boolean
+  onClose: () => void
+  onSubmit: (patch: RuleBatchPatch) => void
+}): React.JSX.Element {
+  const open = props.rules !== null && props.rules.length > 0
+  const targets = useWebhookTargets(open)
+  const [addressKind, setAddressKind] = useState<'keep' | 'manual' | 'instance'>('keep')
+  const [webhookUrl, setWebhookUrl] = useState('')
+  const [appInstanceId, setAppInstanceId] = useState('')
+  const [enabled, setEnabled] = useState<RuleBatchEnabled>('keep')
+  useEffect(() => {
+    if (!open) return
+    setAddressKind('keep')
+    setWebhookUrl('')
+    setAppInstanceId('')
+    setEnabled('keep')
+  }, [open, props.rules])
+  const selected = appInstanceId === '' ? undefined : targets.find((item) => item.id === appInstanceId)
+  const address: RuleBatchAddress = addressKind === 'manual'
+    ? { kind: 'manual', webhookUrl }
+    : addressKind === 'instance'
+      ? { kind: 'instance', appInstanceId }
+      : { kind: 'keep' }
+  const patch: RuleBatchPatch = { address, enabled }
+  const error = open ? ruleBatchError(patch) : ''
+  const count = props.rules?.length ?? 0
+  return (
+    <Dialog
+      open={open}
+      onClose={() => { if (!props.saving) props.onClose() }}
+      title={'批量修改 ' + String(count) + ' 条规则'}
+      className={css.dialogWide}
+      footer={(
+        <div className={css.dialogActions}>
+          <Button size="sm" variant="ghost" onClick={props.onClose} disabled={props.saving}>取消</Button>
+          <Button size="sm" variant="primary" onClick={() => { props.onSubmit(patch) }} disabled={props.saving || error !== ''}>
+            {props.saving ? '保存中…' : '应用到选中规则'}
+          </Button>
+        </div>
+      )}
+    >
+      <div className={css.form}>
+        <label className={css.field}>
+          <span>下游 Webhook 地址</span>
+          <select
+            className={css.input}
+            value={addressKind}
+            onChange={(e) => {
+              const next = e.target.value === 'manual' || e.target.value === 'instance' ? e.target.value : 'keep'
+              setAddressKind(next)
+              if (next !== 'instance') setAppInstanceId('')
+              if (next !== 'manual') setWebhookUrl('')
+            }}
+          >
+            <option value="keep">不修改</option>
+            <option value="manual">手填新地址</option>
+            <option value="instance">改用托管应用</option>
+          </select>
+        </label>
+        {addressKind === 'manual' && (
+          <label className={css.field}>
+            <span>新的 Webhook 地址 <b className={css.required}>*</b></span>
+            <input
+              className={css.input}
+              value={webhookUrl}
+              onChange={(e) => { setWebhookUrl(e.target.value) }}
+              placeholder="http://192.168.1.20:8080/reply"
+            />
+          </label>
+        )}
+        {addressKind === 'instance' && (
+          <label className={css.field}>
+            <span>托管应用环境 <b className={css.required}>*</b></span>
+            <select className={css.input} value={appInstanceId} onChange={(e) => { setAppInstanceId(e.target.value) }}>
+              <option value="">选择一个已启动的实例</option>
+              {targets.map((target) => (
+                <option key={target.id} value={target.id} disabled={!target.usable}>
+                  {targetLabel(target)}
+                </option>
+              ))}
+            </select>
+            <span className={css.formHint}>
+              {selected === undefined
+                ? '选中的规则都会改用这个实例的地址；令牌只在主进程里，实例重启换端口后会自动同步。'
+                : '将写入 ' + selected.maskedUrl}
+            </span>
+          </label>
+        )}
+        <label className={css.field}>
+          <span>启用与否</span>
+          <select
+            className={css.input}
+            value={enabled}
+            onChange={(e) => {
+              const next = e.target.value
+              setEnabled(next === 'on' || next === 'off' ? next : 'keep')
+            }}
+          >
+            <option value="keep">不修改</option>
+            <option value="on">全部启用</option>
+            <option value="off">全部停用</option>
+          </select>
+        </label>
+        <p className={css.formHint}>
+          只改你选中的项。会话名和触发对象保持不变。
+          {(addressKind !== 'keep' || enabled !== 'keep') && error !== '' ? ' ' + error : ''}
+        </p>
+      </div>
     </Dialog>
   )
 }

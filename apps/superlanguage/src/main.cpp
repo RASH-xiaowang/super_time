@@ -75,8 +75,9 @@ constexpr wchar_t kShortcutTipText[] =
 
 constexpr DWORD kWindowStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU
     | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-constexpr int kClientWidth = 600;
-constexpr int kClientHeight = 740;
+constexpr int kClientWidth = 260;
+// 主窗口是一张机器人的脸：左眼开日志，右眼开队列，不再放按钮。
+constexpr int kClientHeight = 300;
 
 constexpr int kHelpClientWidth = 700;
 constexpr int kHelpClientHeight = 816;
@@ -148,6 +149,9 @@ constexpr COLORREF kInk = RGB(7, 20, 15);
 constexpr COLORREF kButton = RGB(20, 27, 35);
 constexpr COLORREF kButtonHover = RGB(28, 37, 47);
 constexpr COLORREF kButtonPressed = RGB(24, 31, 40);
+constexpr COLORREF kEye = RGB(255, 248, 240);
+constexpr COLORREF kPupil = RGB(42, 54, 70);
+constexpr COLORREF kCheek = RGB(255, 176, 168);
 
 enum class Hot {
     None,
@@ -207,6 +211,9 @@ struct Brushes {
     HBRUSH button{};
     HBRUSH buttonHover{};
     HBRUSH buttonPressed{};
+    HBRUSH eye{};
+    HBRUSH pupil{};
+    HBRUSH cheek{};
 };
 
 struct App {
@@ -434,110 +441,34 @@ void draw_text(HDC dc, HFONT font, COLORREF color, const wchar_t* value,
     SelectObject(dc, previousFont);
 }
 
+void fill_ellipse(HDC dc, const RECT& rect, HBRUSH brush) {
+    HGDIOBJ previousPen = SelectObject(dc, GetStockObject(NULL_PEN));
+    HGDIOBJ previousBrush = SelectObject(dc, brush);
+    Ellipse(dc, rect.left, rect.top, rect.right, rect.bottom);
+    SelectObject(dc, previousBrush);
+    SelectObject(dc, previousPen);
+}
+
+bool point_in_ellipse(POINT point, const RECT& rect) {
+    const double rx = (rect.right - rect.left) / 2.0;
+    const double ry = (rect.bottom - rect.top) / 2.0;
+    if (rx < 1.0 || ry < 1.0) {
+        return false;
+    }
+    const double dx = point.x - (rect.left + rect.right) / 2.0;
+    const double dy = point.y - (rect.top + rect.bottom) / 2.0;
+    return (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1.0;
+}
+
 Layout make_layout(int width, int height) {
     Layout layout{};
-    const int pad = scale(28);
-    const int icon_size = scale(38);
-
-    layout.icon = {pad, scale(18), pad + icon_size, scale(18) + icon_size};
-    layout.help = {width - pad - scale(64), scale(21), width - pad, scale(53)};
-    layout.title = {layout.icon.right + scale(12), scale(8),
-                    layout.help.left - scale(18), scale(41)};
-    layout.subtitle = {layout.icon.right + scale(12), scale(40),
-                       layout.help.left - scale(18), scale(60)};
-    layout.divider = {pad, scale(74), width - pad, scale(75)};
-
-    layout.status = {pad, scale(88), width - pad, scale(156)};
-    layout.composer = {pad, scale(166), width - pad, scale(388)};
-    layout.composerTitle = {
-        layout.composer.left + scale(18), layout.composer.top + scale(12),
-        layout.composer.left + scale(160), layout.composer.top + scale(32)};
-    layout.composerHint = {
-        layout.composer.right - scale(290), layout.composer.top + scale(12),
-        layout.composer.right - scale(18), layout.composer.top + scale(32)};
-
-    const int row_left = layout.composer.left + scale(18);
-    const int row_right = layout.composer.right - scale(18);
-    const int label_width = scale(62);
-    const int field_left = row_left + label_width + scale(8);
-    const int row_height = scale(34);
-    const int button_width = scale(72);
-    const int input_top = layout.composer.top + scale(44);
-    const int row_gap = scale(42);
-
-    layout.searchLabel = {row_left, input_top, row_left + label_width,
-                          input_top + row_height};
-    layout.searchButton = {row_right - button_width, input_top, row_right,
-                           input_top + row_height};
-    layout.searchField = {field_left, input_top,
-                          layout.searchButton.left - scale(8),
-                          input_top + row_height};
-
-    const int message_top = input_top + row_gap;
-    layout.messageLabel = {row_left, message_top, row_left + label_width,
-                           message_top + row_height};
-    layout.messageButton = {row_right - button_width, message_top, row_right,
-                            message_top + row_height};
-    layout.messageField = {field_left, message_top,
-                           layout.messageButton.left - scale(8),
-                           message_top + row_height};
-
-    const int attachment_top = input_top + row_gap * 2;
-    layout.attachmentLabel = {row_left, attachment_top,
-                              row_left + label_width,
-                              attachment_top + row_height};
-    layout.attachmentButton = {row_right - button_width, attachment_top,
-                               row_right, attachment_top + row_height};
-    layout.attachmentField = {field_left, attachment_top,
-                              layout.attachmentButton.left - scale(8),
-                              attachment_top + row_height};
-
-    const int mention_top = input_top + row_gap * 3;
-    layout.mentionLabel = {row_left, mention_top, row_left + label_width,
-                           mention_top + row_height};
-    const int mention_check_width = scale(146);
-    layout.mentionField = {field_left, mention_top,
-                           row_right - mention_check_width - scale(8),
-                           mention_top + row_height};
-    layout.mentionNewlineCheck = {row_right - mention_check_width, mention_top,
-                                  row_right, mention_top + row_height};
-
-    layout.stats = {pad, scale(400), width - pad, scale(478)};
-    layout.api = {pad, scale(490), width - pad, scale(562)};
-    layout.apiToggle = {layout.api.right - scale(60), layout.api.top + scale(9),
-                        layout.api.right - scale(18),
-                        layout.api.top + scale(31)};
-    layout.apiRefreshButton = {
-        layout.api.right - scale(18) - scale(52), layout.api.top + scale(40),
-        layout.api.right - scale(18), layout.api.top + scale(64)};
-    layout.apiCopy = {
-        layout.apiRefreshButton.left - scale(8) - scale(58),
-        layout.apiRefreshButton.top, layout.apiRefreshButton.left - scale(8),
-        layout.apiRefreshButton.bottom};
-
-    layout.activity = {pad, scale(574), width - pad, scale(644)};
-    const int tab_height = scale(28);
-    const int tab_top = layout.activity.top + scale(10);
-    layout.tabQueue = {layout.activity.right - scale(18) - scale(76), tab_top,
-                       layout.activity.right - scale(18), tab_top + tab_height};
-    layout.tabLog = {layout.tabQueue.left - scale(8) - scale(76), tab_top,
-                     layout.tabQueue.left - scale(8), tab_top + tab_height};
-
-    const int hint_bottom = height - scale(14);
-    layout.hintLeft = {pad, hint_bottom - scale(18),
-                       width - pad - scale(210), hint_bottom};
-    layout.hintRight = {width - pad - scale(200), hint_bottom - scale(18),
-                        width - pad, hint_bottom};
-
-    const int button_height = scale(40);
-    const int button_top = layout.hintLeft.top - scale(12) - button_height;
-    layout.primary = {pad, button_top, pad + scale(174),
-                      button_top + button_height};
-    layout.secondary = {layout.primary.right + scale(10), button_top,
-                        layout.primary.right + scale(10) + scale(128),
-                        button_top + button_height};
-    layout.exit = {width - pad - scale(52), button_top, width - pad,
-                   button_top + button_height};
+    const int eye = scale(74);
+    const int gap = scale(34);
+    const int left = (width - (eye * 2 + gap)) / 2;
+    const int top = height / 2 - eye / 2 - scale(18);
+    layout.tabLog = {left, top, left + eye, top + eye};
+    layout.tabQueue = {layout.tabLog.right + gap, top,
+                       layout.tabLog.right + gap + eye, top + eye};
     return layout;
 }
 
@@ -1925,11 +1856,11 @@ void start_http_api() {
     add_log(L"HTTP API 已开启 · %ls:%u", g.apiListen,
             static_cast<unsigned>(g.apiPort));
     if (result.lan_exposed) {
-        add_log(L"局域网 Webhook 地址 · %ls · 完整地址请在帮助窗口复制",
+        add_log(L"局域网 Webhook 地址 · %ls · 令牌用主界面的「复制」",
                 webhook_url(true).c_str());
         add_log(L"局域网监听 · 端口由系统自动分配 · 其他电脑无法连接时请在 Windows 防火墙放行本程序");
     } else {
-        add_log(L"Webhook 地址 · %ls · 完整地址请在帮助窗口复制",
+        add_log(L"Webhook 地址 · %ls · 令牌用主界面的「复制」",
                 webhook_url(true).c_str());
     }
     if (result.listen_fallback) {
@@ -2052,6 +1983,9 @@ void create_brushes() {
     g.brushes.button = CreateSolidBrush(kButton);
     g.brushes.buttonHover = CreateSolidBrush(kButtonHover);
     g.brushes.buttonPressed = CreateSolidBrush(kButtonPressed);
+    g.brushes.eye = CreateSolidBrush(kEye);
+    g.brushes.pupil = CreateSolidBrush(kPupil);
+    g.brushes.cheek = CreateSolidBrush(kCheek);
 }
 
 void destroy_brushes() {
@@ -2071,6 +2005,9 @@ void destroy_brushes() {
     destroy_gdi_handle(g.brushes.button);
     destroy_gdi_handle(g.brushes.buttonHover);
     destroy_gdi_handle(g.brushes.buttonPressed);
+    destroy_gdi_handle(g.brushes.eye);
+    destroy_gdi_handle(g.brushes.pupil);
+    destroy_gdi_handle(g.brushes.cheek);
 }
 
 HICON load_app_icon(int size) {
@@ -2457,44 +2394,11 @@ Hot hit_test(POINT point) {
     RECT client{};
     GetClientRect(g.hwnd, &client);
     const Layout layout = make_layout(client.right, client.bottom);
-    if (PtInRect(&layout.primary, point)) {
-        return Hot::Primary;
-    }
-    if (PtInRect(&layout.secondary, point)) {
-        return Hot::Secondary;
-    }
-    if (PtInRect(&layout.searchButton, point)) {
-        return Hot::Search;
-    }
-    if (PtInRect(&layout.messageButton, point)) {
-        return Hot::Send;
-    }
-    if (PtInRect(&layout.attachmentButton, point)) {
-        return Hot::SendAttachment;
-    }
-    if (PtInRect(&layout.mentionNewlineCheck, point)) {
-        return Hot::MentionNewline;
-    }
-    if (PtInRect(&layout.apiCopy, point)) {
-        return Hot::ApiCopy;
-    }
-    if (PtInRect(&layout.apiRefreshButton, point)) {
-        return Hot::ApiRefresh;
-    }
-    if (PtInRect(&layout.apiToggle, point)) {
-        return Hot::ApiToggle;
-    }
-    if (PtInRect(&layout.tabQueue, point)) {
-        return Hot::TabQueue;
-    }
-    if (PtInRect(&layout.tabLog, point)) {
+    if (point_in_ellipse(point, layout.tabLog)) {
         return Hot::TabLog;
     }
-    if (PtInRect(&layout.help, point)) {
-        return Hot::Help;
-    }
-    if (PtInRect(&layout.exit, point)) {
-        return Hot::Exit;
+    if (point_in_ellipse(point, layout.tabQueue)) {
+        return Hot::TabQueue;
     }
     return Hot::None;
 }
@@ -2551,102 +2455,41 @@ void activate_hot(Hot hot) {
 }
 
 void paint_header(HDC dc, const Layout& layout) {
-    if (g.iconHeader) {
-        DrawIconEx(dc, layout.icon.left, layout.icon.top, g.iconHeader,
-                   layout.icon.right - layout.icon.left,
-                   layout.icon.bottom - layout.icon.top, 0, nullptr, DI_NORMAL);
-    }
-
-    draw_text(dc, g.fonts.title, kText, kAppName, layout.title,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    const int previousExtra = SetTextCharacterExtra(dc, scale(1));
-    draw_text(dc, g.fonts.subtitle, kMuted,
-              L"微信消息自动化 · 本地运行 · Win32 原生",
-              layout.subtitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    SetTextCharacterExtra(dc, previousExtra);
-
-    const bool helpHot = g.hot == Hot::Help || g.pressed == Hot::Help;
-    fill(dc, layout.help, helpHot ? g.brushes.buttonHover : g.brushes.cardAlt);
-    outline(dc, layout.help, helpHot ? g.brushes.accent : g.brushes.border);
-    draw_text(dc, g.fonts.smallText, helpHot ? kText : kMuted, L"帮助",
-              layout.help, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    fill(dc, layout.divider, g.brushes.borderSoft);
-
     fill(dc, layout.status, g.brushes.cardAlt);
     outline(dc, layout.status, g.brushes.border);
 
-    HBRUSH stateBrush = wechat_state_brush(g.wechatState);
-    RECT stateBar{layout.status.left + scale(1), layout.status.top + scale(12),
+    RECT stateBar{layout.status.left + scale(1), layout.status.top + scale(8),
                   layout.status.left + scale(4),
-                  layout.status.bottom - scale(12)};
-    fill(dc, stateBar, stateBrush);
+                  layout.status.bottom - scale(8)};
+    fill(dc, stateBar, wechat_state_brush(g.wechatState));
 
     const int dot = scale(7);
-    const int centerY = layout.status.top + scale(20);
+    const int centerY = (layout.status.top + layout.status.bottom) / 2;
     HGDIOBJ previousBrush = SelectObject(dc, wechat_state_brush(g.wechatState));
-    Ellipse(dc, layout.status.left + scale(16), centerY - dot / 2,
-            layout.status.left + scale(16) + dot, centerY - dot / 2 + dot);
+    Ellipse(dc, layout.status.left + scale(14), centerY - dot / 2,
+            layout.status.left + scale(14) + dot, centerY - dot / 2 + dot);
     SelectObject(dc, previousBrush);
 
-    const int split = layout.status.right - scale(216);
-    RECT statusText{layout.status.left + scale(30), layout.status.top + scale(4),
-                    split - scale(12), layout.status.top + scale(35)};
-    draw_text(dc, g.fonts.status, wechat_state_color(g.wechatState),
-              wechat_state_label(g.wechatState), statusText,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    RECT statusDetail{layout.status.left + scale(30),
-                      layout.status.top + scale(35),
-                      split - scale(12), layout.status.top + scale(58)};
     const ULONGLONG backoffMs = queue_backoff_remaining_ms();
-    wchar_t backoffText[96]{};
-    if (backoffMs > 0) {
-        swprintf_s(backoffText, ARRAYSIZE(backoffText),
-                   L"队列等待微信 · %llu 秒后重试，或点击“检查微信状态”",
-                   (backoffMs + 999) / 1000);
-    }
-    draw_text(dc, g.fonts.smallText, backoffMs > 0 ? kAmber : kMuted,
-              backoffMs > 0 ? backoffText
-                            : wechat_state_description(g.wechatState),
-              statusDetail,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
-                  | DT_NOPREFIX);
-
-    RECT splitLine{split, layout.status.top + scale(12), split + scale(1),
-                  layout.status.bottom - scale(12)};
-    fill(dc, splitLine, g.brushes.borderSoft);
-
-    const int labelLeft = split + scale(14);
-    const int valueLeft = labelLeft + scale(56);
-    RECT apiLabel{labelLeft, layout.status.top + scale(8), valueLeft,
-                  layout.status.top + scale(31)};
-    RECT apiValue{valueLeft, apiLabel.top, layout.status.right - scale(16),
-                  apiLabel.bottom};
-    draw_text(dc, g.fonts.smallText, kFaint, L"本地接口", apiLabel,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    draw_text(dc, g.fonts.smallText, g.apiRunning ? kAccent : kMuted,
-              g.apiRunning ? L"已开启" : L"未开启", apiValue,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    RECT queueLabel{labelLeft, layout.status.top + scale(31), valueLeft,
-                    layout.status.top + scale(54)};
-    RECT queueValue{valueLeft, queueLabel.top, layout.status.right - scale(16),
-                    queueLabel.bottom};
     wchar_t queueLine[64]{};
     if (backoffMs > 0) {
-        swprintf_s(queueLine, ARRAYSIZE(queueLine), L"%d 待发 · 等待微信",
-                   g.queueStats.queued);
+        swprintf_s(queueLine, ARRAYSIZE(queueLine), L"等待微信 %llu 秒",
+                   (backoffMs + 999) / 1000);
     } else {
         swprintf_s(queueLine, ARRAYSIZE(queueLine), L"%d 待发 · %d 执行中",
                    g.queueStats.queued, g.queueStats.running);
     }
-    draw_text(dc, g.fonts.smallText, kFaint, L"发送队列", queueLabel,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    RECT queueValue{layout.status.right - scale(150), layout.status.top,
+                    layout.status.right - scale(12), layout.status.bottom};
+    RECT statusText{layout.status.left + scale(28), layout.status.top,
+                    queueValue.left - scale(8), layout.status.bottom};
+    draw_text(dc, g.fonts.status, wechat_state_color(g.wechatState),
+              wechat_state_label(g.wechatState), statusText,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
+                  | DT_NOPREFIX);
     draw_text(dc, g.fonts.smallText, backoffMs > 0 ? kAmber : kTextSoft,
               queueLine, queueValue,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+              DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
 }
 
 void paint_search_row(HDC dc, const Layout& layout) {
@@ -2774,22 +2617,14 @@ void paint_api_card(HDC dc, const Layout& layout) {
     fill(dc, layout.api, g.brushes.card);
     outline(dc, layout.api, g.brushes.border);
 
-    RECT titleBar{layout.api.left + scale(1), layout.api.top + scale(13),
-                  layout.api.left + scale(4), layout.api.top + scale(30)};
+    RECT titleBar{layout.api.left + scale(1), layout.api.top + scale(8),
+                  layout.api.left + scale(4), layout.api.top + scale(28)};
     fill(dc, titleBar, g.brushes.accent);
 
-    RECT title{layout.api.left + scale(17), layout.api.top + scale(8),
-               layout.api.left + scale(103), layout.api.top + scale(32)};
-    draw_text(dc, g.fonts.bodyBold, kText, L"本地接口", title,
+    RECT title{layout.api.left + scale(14), layout.api.top + scale(4),
+               layout.apiToggle.left - scale(8), layout.api.top + scale(30)};
+    draw_text(dc, g.fonts.bodyBold, kText, enabled ? L"接口" : L"接口未开", title,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    RECT apiStatus{title.right, title.top, layout.apiToggle.left - scale(12),
-                   title.bottom};
-    draw_text(dc, g.fonts.smallText, enabled ? kAccent : kMuted,
-              enabled ? L"运行中 · 供 AI Agent 调用"
-                      : L"未开启 · 开启后供 AI Agent 调用",
-              apiStatus, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
-                             | DT_NOPREFIX);
 
     const bool toggleHot = g.hot == Hot::ApiToggle
         || g.pressed == Hot::ApiToggle;
@@ -2812,16 +2647,12 @@ void paint_api_card(HDC dc, const Layout& layout) {
     SelectObject(dc, previousPen);
     SelectObject(dc, previousBrush);
 
-    RECT divider{layout.api.left + scale(18), layout.api.top + scale(34),
-                 layout.api.right - scale(18), layout.api.top + scale(35)};
-    fill(dc, divider, g.brushes.borderSoft);
-
     wchar_t address[80]{};
     if (enabled) {
         swprintf_s(address, ARRAYSIZE(address), L"%ls:%u", g.apiHost,
                    static_cast<unsigned>(g.apiPort));
     } else {
-        wcscpy_s(address, L"启动后显示地址");
+        wcscpy_s(address, L"—");
     }
 
     wchar_t tokenText[48]{};
@@ -2831,27 +2662,13 @@ void paint_api_card(HDC dc, const Layout& layout) {
         wcscpy_s(tokenText, L"—");
     }
 
-    const int textLeft = layout.api.left + scale(18);
-    const int textRight = layout.apiCopy.left - scale(12);
-    RECT addressLabel{textLeft, layout.api.top + scale(36),
-                      textLeft + scale(34), layout.api.top + scale(53)};
-    RECT addressValue{addressLabel.right, addressLabel.top, textRight,
-                      addressLabel.bottom};
-    draw_text(dc, g.fonts.smallText, kFaint, L"地址", addressLabel,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    draw_text(dc, g.fonts.log, enabled ? kAccent : kFaint, address,
-              addressValue,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
-                  | DT_NOPREFIX);
-
-    RECT tokenLabel{textLeft, layout.api.top + scale(52),
-                    textLeft + scale(34), layout.api.top + scale(69)};
-    RECT tokenValue{tokenLabel.right, tokenLabel.top, textRight,
-                    tokenLabel.bottom};
-    draw_text(dc, g.fonts.smallText, kFaint, L"令牌", tokenLabel,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    draw_text(dc, g.fonts.log, enabled ? kTextSoft : kFaint, tokenText,
-              tokenValue,
+    const int textLeft = layout.api.left + scale(14);
+    const int textRight = layout.apiCopy.left - scale(8);
+    RECT line{textLeft, layout.api.top + scale(32), textRight,
+              layout.api.bottom - scale(4)};
+    wchar_t endpoint[128]{};
+    swprintf_s(endpoint, ARRAYSIZE(endpoint), L"%ls  ·  %ls", address, tokenText);
+    draw_text(dc, g.fonts.log, enabled ? kTextSoft : kFaint, endpoint, line,
               DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
                   | DT_NOPREFIX);
 
@@ -2872,7 +2689,7 @@ void paint_api_card(HDC dc, const Layout& layout) {
         draw_text(dc, g.fonts.smallText, color, label, rect,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     };
-    paint_action(layout.apiCopy, L"复制令牌", Hot::ApiCopy);
+    paint_action(layout.apiCopy, L"复制", Hot::ApiCopy);
     paint_action(layout.apiRefreshButton, L"刷新", Hot::ApiRefresh);
 }
 
@@ -2880,58 +2697,18 @@ void paint_stats(HDC dc, const Layout& layout) {
     fill(dc, layout.stats, g.brushes.card);
     outline(dc, layout.stats, g.brushes.border);
 
-    RECT titleBar{layout.stats.left + scale(1), layout.stats.top + scale(13),
-                  layout.stats.left + scale(4), layout.stats.top + scale(29)};
-    fill(dc, titleBar, g.brushes.accent);
-
-    const int inset = scale(18);
-    RECT title{layout.stats.left + scale(17), layout.stats.top + scale(7),
-               layout.stats.right - inset, layout.stats.top + scale(27)};
-    draw_text(dc, g.fonts.bodyBold, kText, L"本次运行", title,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    wchar_t scopeText[80]{};
-    swprintf_s(scopeText, ARRAYSIZE(scopeText), L"附件文件 %d · 队列失败 %d",
-               g.statsFiles, g.queueStats.failed);
-    RECT scope{title.left, title.top, layout.stats.right - inset, title.bottom};
-    draw_text(dc, g.fonts.smallText, kFaint, scopeText, scope,
-              DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    RECT divider{layout.stats.left + inset, layout.stats.top + scale(28),
-                 layout.stats.right - inset, layout.stats.top + scale(29)};
-    fill(dc, divider, g.brushes.borderSoft);
-
     const int pendingJobs = g.queueStats.queued + g.queueStats.running;
-    wchar_t values[5][16]{};
-    swprintf_s(values[0], ARRAYSIZE(values[0]), L"%d",
-               g.statsMessages + g.statsAttachments);
-    swprintf_s(values[1], ARRAYSIZE(values[1]), L"%d", g.statsMessages);
-    swprintf_s(values[2], ARRAYSIZE(values[2]), L"%d", g.statsAttachments);
-    swprintf_s(values[3], ARRAYSIZE(values[3]), L"%d", g.statsUnverified);
-    swprintf_s(values[4], ARRAYSIZE(values[4]), L"%d", pendingJobs);
-
-    const wchar_t* labels[] = {
-        L"已处理", L"文字消息", L"附件任务", L"待确认", L"队列中"};
-    const COLORREF colors[] = {
-        kAccent, kText, kText,
-        g.statsUnverified > 0 ? kAmber : kFaint,
-        pendingJobs > 0 ? kAccent : kFaint};
-
-    const int left = layout.stats.left + inset;
-    const int right = layout.stats.right - inset;
-    const int gap = scale(10);
-    const int column_width = (right - left - gap * 4) / 5;
-    for (int index = 0; index < 5; ++index) {
-        const int x = left + (column_width + gap) * index;
-        RECT value{x, layout.stats.top + scale(30),
-                   x + column_width, layout.stats.top + scale(54)};
-        RECT label{x, layout.stats.top + scale(55),
-                   x + column_width, layout.stats.top + scale(73)};
-        draw_text(dc, g.fonts.metric, colors[index], values[index], value,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-        draw_text(dc, g.fonts.smallText, kMuted, labels[index], label,
-                  DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    }
+    wchar_t line[160]{};
+    swprintf_s(line, ARRAYSIZE(line),
+               L"已处理 %d · 文字 %d · 附件 %d · 待确认 %d · 队列 %d",
+               g.statsMessages + g.statsAttachments, g.statsMessages,
+               g.statsAttachments, g.statsUnverified, pendingJobs);
+    RECT text{layout.stats.left + scale(12), layout.stats.top,
+              layout.stats.right - scale(12), layout.stats.bottom};
+    draw_text(dc, g.fonts.smallText,
+              g.statsUnverified > 0 ? kAmber : kTextSoft, line, text,
+              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
+                  | DT_NOPREFIX);
 }
 
 const wchar_t* job_state_label(feather::queue::JobState state) {
@@ -2975,29 +2752,6 @@ void paint_activity(HDC dc, const Layout& layout) {
     fill(dc, layout.activity, g.brushes.log);
     outline(dc, layout.activity, g.brushes.border);
 
-    RECT titleBar{layout.activity.left + scale(1),
-                  layout.activity.top + scale(16),
-                  layout.activity.left + scale(4),
-                  layout.activity.top + scale(32)};
-    fill(dc, titleBar, g.brushes.accent);
-
-    RECT title{layout.activity.left + scale(17),
-               layout.activity.top + scale(10),
-               layout.activity.left + scale(103),
-               layout.activity.top + scale(38)};
-    draw_text(dc, g.fonts.bodyBold, kText, L"最近动态", title,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-
-    wchar_t counts[96]{};
-    swprintf_s(counts, ARRAYSIZE(counts), L"待发 %d · 执行 %d · 失败 %d",
-               g.queueStats.queued, g.queueStats.running,
-               g.queueStats.failed);
-    RECT counter{title.right, title.top, layout.tabLog.left - scale(10),
-                 title.bottom};
-    draw_text(dc, g.fonts.smallText, kMuted, counts, counter,
-              DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS
-                  | DT_NOPREFIX);
-
     auto paint_open_button = [&](const RECT& rect, const wchar_t* label,
                                  Hot hot) {
         const bool isHot = g.hot == hot;
@@ -3009,19 +2763,11 @@ void paint_activity(HDC dc, const Layout& layout) {
         draw_text(dc, g.fonts.smallText, isHot ? kText : kAccent, label, rect,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     };
-    paint_open_button(layout.tabLog, L"运行日志", Hot::TabLog);
-    paint_open_button(layout.tabQueue, L"发送队列", Hot::TabQueue);
+    paint_open_button(layout.tabLog, L"日志", Hot::TabLog);
+    paint_open_button(layout.tabQueue, L"队列", Hot::TabQueue);
 
-    RECT divider{layout.activity.left + scale(18),
-                 layout.activity.top + scale(40),
-                 layout.activity.right - scale(18),
-                 layout.activity.top + scale(41)};
-    fill(dc, divider, g.brushes.borderSoft);
-
-    RECT latest{layout.activity.left + scale(18),
-                layout.activity.top + scale(43),
-                layout.activity.right - scale(18),
-                layout.activity.bottom - scale(3)};
+    RECT latest{layout.activity.left + scale(12), layout.activity.top,
+                layout.tabLog.left - scale(8), layout.activity.bottom};
     const wchar_t* latestText =
         g.logCount > 0 ? g.logLines[g.logCount - 1] : L"暂无动态";
     draw_text(dc, g.fonts.log, g.logCount > 0 ? kTextSoft : kFaint,
@@ -3055,7 +2801,7 @@ void paint_buttons(HDC dc, const Layout& layout) {
 
         RECT label{layout.primary.left + scale(38), layout.primary.top,
                    layout.primary.right - scale(10), layout.primary.bottom};
-        draw_text(dc, g.fonts.bodyBold, kInk, L"检查微信状态", label,
+        draw_text(dc, g.fonts.bodyBold, kInk, L"检查微信", label,
                   DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
 
@@ -3070,7 +2816,7 @@ void paint_buttons(HDC dc, const Layout& layout) {
         outline(dc, layout.secondary, g.brushes.border);
 
         const COLORREF color = g.hot == Hot::Secondary ? kText : kMuted;
-        draw_text(dc, g.fonts.body, color, L"隐藏到托盘", layout.secondary,
+        draw_text(dc, g.fonts.body, color, L"托盘", layout.secondary,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     }
 
@@ -4401,6 +4147,146 @@ void open_queue_window() {
     feather::automation::force_foreground(hwnd);
 }
 
+void paint_eye(HDC dc, const RECT& eye, bool hot, bool pressed, bool lookLeft) {
+    if (pressed) {
+        RECT lid{eye.left + scale(8), (eye.top + eye.bottom) / 2 - scale(4),
+                 eye.right - scale(8), (eye.top + eye.bottom) / 2 + scale(4)};
+        fill_ellipse(dc, lid, hot ? g.brushes.accentHover : g.brushes.accent);
+        return;
+    }
+    if (hot) {
+        RECT glow{eye.left - scale(4), eye.top - scale(4),
+                  eye.right + scale(4), eye.bottom + scale(4)};
+        fill_ellipse(dc, glow, g.brushes.accent);
+    }
+    fill_ellipse(dc, eye, g.brushes.eye);
+    const int pupil = scale(28);
+    const int shift = lookLeft ? scale(6) : -scale(6);
+    const int cx = (eye.left + eye.right - pupil) / 2 + shift;
+    const int cy = (eye.top + eye.bottom - pupil) / 2 + scale(4);
+    RECT pupilRect{cx, cy, cx + pupil, cy + pupil};
+    fill_ellipse(dc, pupilRect, g.brushes.pupil);
+    const int shine = scale(8);
+    RECT shineRect{pupilRect.left + scale(5), pupilRect.top + scale(4),
+                   pupilRect.left + scale(5) + shine,
+                   pupilRect.top + scale(4) + shine};
+    fill_ellipse(dc, shineRect, g.brushes.eye);
+}
+
+void paint_eye_tip(HDC dc, const RECT& eye, int width, const wchar_t* text) {
+    SIZE size{};
+    HGDIOBJ previousFont = SelectObject(dc, g.fonts.smallText);
+    GetTextExtentPoint32W(dc, text, lstrlenW(text), &size);
+    SelectObject(dc, previousFont);
+    const int padX = scale(10);
+    const int padY = scale(5);
+    const int bubbleW = size.cx + padX * 2;
+    const int bubbleH = size.cy + padY * 2;
+    int left = (eye.left + eye.right - bubbleW) / 2;
+    const int margin = scale(8);
+    if (left < margin) {
+        left = margin;
+    }
+    if (left + bubbleW > width - margin) {
+        left = width - margin - bubbleW;
+    }
+    int top = eye.top - bubbleH - scale(8);
+    if (top < margin) {
+        top = eye.bottom + scale(8);
+    }
+    RECT bubble{left, top, left + bubbleW, top + bubbleH};
+    HPEN pen = CreatePen(PS_SOLID, scale(1), kAccent);
+    HGDIOBJ previousPen = SelectObject(dc, pen);
+    HGDIOBJ previousBrush = SelectObject(dc, g.brushes.ink);
+    RoundRect(dc, bubble.left, bubble.top, bubble.right, bubble.bottom,
+              scale(10), scale(10));
+    SelectObject(dc, previousBrush);
+    SelectObject(dc, previousPen);
+    DeleteObject(pen);
+    draw_text(dc, g.fonts.smallText, kText, text, bubble,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+}
+
+void paint_robot(HDC dc, const Layout& layout, int width, int height) {
+    const int cx = width / 2;
+    RECT head{scale(18), scale(34), width - scale(18), height - scale(22)};
+    RECT shadow{head.left + scale(6), head.top + scale(8),
+                head.right + scale(4), head.bottom + scale(6)};
+    fill_ellipse(dc, shadow, g.brushes.borderSoft);
+    fill_ellipse(dc, head, g.brushes.card);
+    RECT rim{head.left - scale(3), head.top - scale(3),
+             head.right + scale(3), head.bottom + scale(3)};
+    // 外圈用描边椭圆：先画一圈略大的边，再盖回脸。
+    fill_ellipse(dc, rim, g.brushes.border);
+    fill_ellipse(dc, head, g.brushes.card);
+
+    const int ear = scale(28);
+    const int earY = (layout.tabLog.top + layout.tabLog.bottom - ear) / 2;
+    RECT leftEar{head.left - scale(8), earY, head.left - scale(8) + ear, earY + ear};
+    RECT rightEar{head.right + scale(8) - ear, earY, head.right + scale(8), earY + ear};
+    fill_ellipse(dc, leftEar, g.brushes.cardAlt);
+    fill_ellipse(dc, rightEar, g.brushes.cardAlt);
+
+    const int ball = scale(16);
+    RECT antenna{cx - ball / 2, scale(8), cx + ball / 2, scale(8) + ball};
+    HPEN stemPen = CreatePen(PS_SOLID, scale(3), kAccent);
+    HGDIOBJ previousPen = SelectObject(dc, stemPen);
+    MoveToEx(dc, cx, antenna.bottom, nullptr);
+    LineTo(dc, cx, head.top + scale(8));
+    SelectObject(dc, previousPen);
+    DeleteObject(stemPen);
+    fill_ellipse(dc, antenna, g.brushes.accent);
+
+    paint_eye(dc, layout.tabLog, g.hot == Hot::TabLog, g.pressed == Hot::TabLog, true);
+    paint_eye(dc, layout.tabQueue, g.hot == Hot::TabQueue, g.pressed == Hot::TabQueue, false);
+
+    const int cheek = scale(16);
+    const int cheekY = layout.tabLog.bottom - scale(6);
+    RECT leftCheek{layout.tabLog.left - scale(2), cheekY,
+                   layout.tabLog.left - scale(2) + cheek, cheekY + cheek};
+    RECT rightCheek{layout.tabQueue.right + scale(2) - cheek, cheekY,
+                    layout.tabQueue.right + scale(2), cheekY + cheek};
+    fill_ellipse(dc, leftCheek, g.brushes.cheek);
+    fill_ellipse(dc, rightCheek, g.brushes.cheek);
+
+    const bool happy = g.wechatState == WeChatUiState::LoggedIn && queue_backoff_remaining_ms() == 0;
+    const int mouthY = layout.tabLog.bottom + scale(18);
+    HPEN mouthPen = CreatePen(PS_SOLID, scale(3), happy ? kAccent : kAmber);
+    previousPen = SelectObject(dc, mouthPen);
+    if (happy) {
+        Arc(dc, cx - scale(22), mouthY - scale(10), cx + scale(22), mouthY + scale(18),
+            cx + scale(18), mouthY, cx - scale(18), mouthY);
+    } else {
+        MoveToEx(dc, cx - scale(16), mouthY + scale(4), nullptr);
+        LineTo(dc, cx + scale(16), mouthY + scale(4));
+    }
+    SelectObject(dc, previousPen);
+    DeleteObject(mouthPen);
+
+    wchar_t queueLine[64]{};
+    const ULONGLONG backoffMs = queue_backoff_remaining_ms();
+    if (backoffMs > 0) {
+        swprintf_s(queueLine, ARRAYSIZE(queueLine), L"等待微信 %llu 秒",
+                   (backoffMs + 999) / 1000);
+    } else {
+        swprintf_s(queueLine, ARRAYSIZE(queueLine), L"%d 待发 · %d 执行中",
+                   g.queueStats.queued, g.queueStats.running);
+    }
+    RECT status{head.left + scale(16), mouthY + scale(16),
+                head.right - scale(16), mouthY + scale(38)};
+    draw_text(dc, g.fonts.smallText, wechat_state_color(g.wechatState),
+              wechat_state_label(g.wechatState), status,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    RECT counts{status.left, status.bottom - scale(2), status.right, status.bottom + scale(16)};
+    draw_text(dc, g.fonts.smallText, backoffMs > 0 ? kAmber : kMuted, queueLine, counts,
+              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    if (g.hot == Hot::TabLog || g.pressed == Hot::TabLog) {
+        paint_eye_tip(dc, layout.tabLog, width, L"打开运行日志");
+    } else if (g.hot == Hot::TabQueue || g.pressed == Hot::TabQueue) {
+        paint_eye_tip(dc, layout.tabQueue, width, L"打开发送队列");
+    }
+}
+
 void paint(HWND hwnd) {
     PAINTSTRUCT paintStruct{};
     HDC target = BeginPaint(hwnd, &paintStruct);
@@ -4438,17 +4324,7 @@ void paint(HWND hwnd) {
     }
 
     const Layout layout = make_layout(width, height);
-    paint_header(buffer, layout);
-    paint_search_row(buffer, layout);
-    paint_message_row(buffer, layout);
-    paint_attachment_row(buffer, layout);
-    paint_mention_row(buffer, layout);
-    paint_mention_option(buffer, layout);
-    paint_api_card(buffer, layout);
-    paint_stats(buffer, layout);
-    paint_activity(buffer, layout);
-    paint_buttons(buffer, layout);
-    paint_footer(buffer, layout);
+    paint_robot(buffer, layout, width, height);
 
     BitBlt(target, 0, 0, width, height, buffer, 0, 0, SRCCOPY);
 
@@ -4920,7 +4796,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     }
 
     create_fonts();
-    create_input_edits(hwnd);
+    // 「新建任务」面板已从主窗口移除，不再创建会话/正文/附件输入框。
     refresh_icons();
     apply_dwm_style();
     center_window();

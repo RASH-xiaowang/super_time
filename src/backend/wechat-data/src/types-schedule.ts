@@ -28,6 +28,10 @@ export interface ScheduledJob {
   /** 自定义正文，或大模型的生成要求。 */
   body: string
   apiUrl: string
+  /** 消息从哪发出。手填的 http(s) 地址；选了托管应用时可以是脱敏展示。 */
+  webhookUrl: string
+  /** 托管应用实例 id。非空时以实例地址为准。 */
+  appInstanceId: string
   taskId: number
   lastRunAt: number
   lastStatus: string
@@ -52,6 +56,8 @@ export interface ScheduledJobInput {
   contentSource?: ScheduleContentSource
   body?: string
   apiUrl?: string
+  webhookUrl?: string
+  appInstanceId?: string
   taskId?: number
 }
 

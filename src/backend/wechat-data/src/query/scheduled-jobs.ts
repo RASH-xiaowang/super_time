@@ -55,6 +55,8 @@ function ensure(decryptedDir: string): void {
       content_source TEXT NOT NULL DEFAULT 'custom',
       body TEXT NOT NULL DEFAULT '',
       api_url TEXT NOT NULL DEFAULT '',
+      webhook_url TEXT NOT NULL DEFAULT '',
+      app_instance_id TEXT NOT NULL DEFAULT '',
       task_id INTEGER NOT NULL DEFAULT 0,
       last_run_at INTEGER NOT NULL DEFAULT 0,
       last_status TEXT NOT NULL DEFAULT '',
@@ -62,6 +64,14 @@ function ensure(decryptedDir: string): void {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     )`)
+    const columns = new Set((db.prepare('PRAGMA table_info(scheduled_jobs)').all() as { name?: string }[])
+      .map((column) => column.name ?? ''))
+    if (!columns.has('webhook_url')) {
+      db.exec("ALTER TABLE scheduled_jobs ADD COLUMN webhook_url TEXT NOT NULL DEFAULT ''")
+    }
+    if (!columns.has('app_instance_id')) {
+      db.exec("ALTER TABLE scheduled_jobs ADD COLUMN app_instance_id TEXT NOT NULL DEFAULT ''")
+    }
   })
 }
 
@@ -82,6 +92,8 @@ function rowOf(row: Record<string, unknown>): ScheduledJob {
     contentSource: (SOURCES.has(text(row['content_source'], 16) as ScheduleContentSource) ? text(row['content_source'], 16) : 'custom') as ScheduleContentSource,
     body: text(row['body'], 800),
     apiUrl: text(row['api_url'], 500),
+    webhookUrl: text(row['webhook_url'], 500),
+    appInstanceId: text(row['app_instance_id'], 64),
     taskId: num(row['task_id']),
     lastRunAt: num(row['last_run_at']),
     lastStatus: text(row['last_status'], 16),
@@ -140,6 +152,10 @@ function validate(input: ScheduledJobInput): { error?: string; job?: Omit<Schedu
   }
   const taskId = num(input.taskId)
   if (kind === 'task' && taskId <= 0) return { error: '请选择一条任务信息' }
+  const webhookUrl = text(input.webhookUrl, 500)
+  const appInstanceId = text(input.appInstanceId, 64)
+  const hasAddress = appInstanceId !== '' || /^https?:\/\/\S+$/i.test(webhookUrl)
+  if (!hasAddress) return { error: '请选择发送地址或托管应用' }
   return {
     job: {
       name, enabled: input.enabled !== false, kind, repeat, timeHm, onceDate, weekdays,
@@ -147,6 +163,8 @@ function validate(input: ScheduledJobInput): { error?: string; job?: Omit<Schedu
       contentSource: kind === 'message' ? (input.contentSource as ScheduleContentSource) : 'custom',
       body: text(input.body, 800),
       apiUrl: text(input.apiUrl, 500),
+      webhookUrl,
+      appInstanceId,
       taskId,
     },
   }
@@ -167,11 +185,11 @@ export function saveScheduledJob(decryptedDir: string, input: ScheduledJobInput 
         const info = db.prepare(`UPDATE scheduled_jobs SET
           name=?, enabled=?, kind=?, repeat_kind=?, time_hm=?, once_date=?, weekdays=?,
           chat_username=?, chat_name=?, target_username=?, target_name=?,
-          content_source=?, body=?, api_url=?, task_id=?, updated_at=?
+          content_source=?, body=?, api_url=?, webhook_url=?, app_instance_id=?, task_id=?, updated_at=?
           WHERE id=?`).run(
           job.name, job.enabled ? 1 : 0, job.kind, job.repeat, job.timeHm, job.onceDate, days,
           job.chatUsername, job.chatName, job.targetUsername, job.targetName,
-          job.contentSource, job.body, job.apiUrl, job.taskId, now, id,
+          job.contentSource, job.body, job.apiUrl, job.webhookUrl, job.appInstanceId, job.taskId, now, id,
         )
         if (Number(info.changes) <= 0) return { ok: false, error: '这条定时任务已经不在了' }
         return { ok: true, id }
@@ -179,11 +197,11 @@ export function saveScheduledJob(decryptedDir: string, input: ScheduledJobInput 
       const info = db.prepare(`INSERT INTO scheduled_jobs (
         name, enabled, kind, repeat_kind, time_hm, once_date, weekdays,
         chat_username, chat_name, target_username, target_name,
-        content_source, body, api_url, task_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        content_source, body, api_url, webhook_url, app_instance_id, task_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         job.name, job.enabled ? 1 : 0, job.kind, job.repeat, job.timeHm, job.onceDate, days,
         job.chatUsername, job.chatName, job.targetUsername, job.targetName,
-        job.contentSource, job.body, job.apiUrl, job.taskId, now, now,
+        job.contentSource, job.body, job.apiUrl, job.webhookUrl, job.appInstanceId, job.taskId, now, now,
       )
       return { ok: true, id: num(info.lastInsertRowid) }
     })
@@ -213,16 +231,44 @@ export function markScheduledJobRun(decryptedDir: string, id: number, status: st
   })
 }
 
-/** 这一分钟该跑的任务。缺过的 lastRunAt 按 0，避免新任务永远等不到第一次。 */
+/** 过了设定时刻之后还认这一轮的宽限。事件循环忙过整分钟时，不会直接拖到第二天。 */
+export const SCHEDULE_GRACE_MS = 90_000
+
+function dateKey(now: Date): string {
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+}
+
+/** 今天这个 HH:mm 的起点。格式不对时返回 null，调用方当作不到期。 */
+function slotStartMs(now: Date, timeHm: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(timeHm)
+  if (match === null) return null
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), Number(match[1]), Number(match[2]), 0, 0).getTime()
+}
+
+/**
+ * 这一轮该跑的任务。
+ *
+ * 从设定时刻起的 90 秒内都算这一轮，同一轮用 lastRunAt 挡住重复。
+ * 只认「当前这一分钟」会让检查晚几秒就整段错过，下一次要等到明天。
+ */
 export function dueScheduledJobs(jobs: readonly ScheduledJob[], now: Date): ScheduledJob[] {
-  const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0')
   const weekday = now.getDay() === 0 ? 7 : now.getDay()
-  const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+  const today = dateKey(now)
   return jobs.filter((job) => {
-    if (!job.enabled || job.timeHm !== hm) return false
-    if (job.lastRunAt > 0 && now.getTime() - job.lastRunAt <= 60_000) return false
+    if (!job.enabled) return false
+    const start = slotStartMs(now, job.timeHm)
+    if (start === null) return false
+    const late = now.getTime() - start
+    if (late < 0 || late > SCHEDULE_GRACE_MS) return false
+    if (job.lastRunAt >= start) return false
     if (job.repeat === 'once') return job.onceDate === today
     if (job.repeat === 'weekly') return job.weekdays.includes(weekday)
     return true
   })
+}
+
+/** 距离下一个本地分钟 0 秒还有多久。已经卡在 0 秒时等到下一分钟，避免 0 延时连着触发。 */
+export function msUntilNextLocalMinute(now: Date): number {
+  const remain = ((60 - now.getSeconds()) * 1000) - now.getMilliseconds()
+  return remain > 0 ? remain : 60_000
 }

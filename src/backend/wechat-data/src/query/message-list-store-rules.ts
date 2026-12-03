@@ -111,6 +111,73 @@ export function matchMessageListRuleAt(
   return row === undefined ? undefined : rowToMessageListRule(row)
 }
 
+/**
+ * 给一条即将发出的消息找可用地址。
+ *
+ * 空地址的占位规则不算数：它常常是建任务时先占的坑，排在前面会把真正的地址挡住。
+ * 会话 id 对得上的规则优先于只按显示名匹配的规则，避免同名联系人串到别人的地址。
+ */
+export function outboundWebhookAt(
+  db: DatabaseSync,
+  chatName: string,
+  targetName: string,
+  chatUsername: string,
+): string {
+  ensureMessageListSchema(db)
+  const chat = textOf(chatName, NAME_MAX)
+  const target = textOf(targetName, NAME_MAX)
+  const username = textOf(chatUsername, USERNAME_MAX)
+  const names = target !== '' && target !== chat ? [target, chat] : [target]
+  for (const name of names) {
+    const row = db.prepare(`SELECT webhook_url FROM message_list_rules
+      WHERE enabled = 1 AND trim(webhook_url) <> ''
+        AND (
+          (chat_name = ? AND target_name = ?)
+          OR (chat_name = ? AND target_name = '')
+          OR (chat_name = '' AND target_name = ?)
+          OR (chat_name = '' AND target_name = '')
+          OR (? <> '' AND chat_username = ?)
+        )
+      ORDER BY CASE
+        WHEN ? <> '' AND chat_username = ? AND chat_name = ? AND target_name = ? THEN 0
+        WHEN chat_name = ? AND target_name = ? THEN 1
+        WHEN ? <> '' AND chat_username = ? THEN 2
+        WHEN chat_name = ? AND target_name = '' THEN 3
+        WHEN chat_name = '' AND target_name = ? THEN 4
+        ELSE 5
+      END,
+      updated_at DESC, id DESC
+      LIMIT 1`).get(
+      chat, name, chat, name, username, username,
+      username, username, chat, name,
+      chat, name,
+      username, username,
+      chat, name,
+    ) as { webhook_url?: unknown } | undefined
+    const url = textOf(row?.webhook_url, 2000)
+    if (url !== '') return url
+  }
+  return ''
+}
+
+/** 打开规则库找发送地址。库不存在或读失败时返回空串，调用方保持待发送。 */
+export function outboundWebhookFor(
+  decryptedDir: string,
+  chatName: string,
+  targetName: string,
+  chatUsername: string,
+): string {
+  if (!storeExists(decryptedDir)) return ''
+  try {
+    return withWritableDb(
+      taskDbPath(decryptedDir),
+      (db) => outboundWebhookAt(db, chatName, targetName, chatUsername),
+    )
+  } catch {
+    return ''
+  }
+}
+
 /** 按当前规则表匹配一条规则；库不存在/读失败时返回 undefined。 */
 export function matchMessageListRule(
   decryptedDir: string,

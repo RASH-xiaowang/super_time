@@ -50,4 +50,10 @@ describe('定时任务 → 消息列表投递的接线', () => {
     expect(body, '投递只在发消息这一类上叫，触发任务走它自己的回调')
       .toContain("job.kind === 'message'")
   })
+
+  it('生成正文读宿主上下文上的模型，不读网关实例自己', () => {
+    const body = methodBody(source, 'private scheduleRunDeps()')
+    expect(body, '模型选择必须来自 this._ctx，否则已配置的大模型也会被报成没有').toContain('this._ctx')
+    expect(body, '不能再从网关实例上取 agentDefaultModel').not.toContain('host.agentDefaultModel')
+  })
 })

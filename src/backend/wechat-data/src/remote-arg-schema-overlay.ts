@@ -330,6 +330,8 @@ export const REMOTE_ARG_SCHEMA_OVERLAY: readonly RemoteArgSchemaOverlayEntry[] =
     contentSource: z.enum(['custom', 'llm', 'api', 'todos']).optional(),
     body: z.string().optional(),
     apiUrl: z.string().optional(),
+    webhookUrl: z.string().optional(),
+    appInstanceId: z.string().optional(),
     taskId: z.number().optional(),
   })),
   remote('deleteScheduledJob', z.object({ id: z.number() })),

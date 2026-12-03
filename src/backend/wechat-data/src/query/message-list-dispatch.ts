@@ -12,13 +12,13 @@ import {
   claimMessageListRecordForDispatch,
   getMessageListRecord,
   messageListRecordCanBeClaimed,
-  matchMessageListRule,
+  outboundWebhookFor,
   pendingMessageListRecordIds,
   recoverInterruptedMessageListDispatches,
   holdAiReplyMessageListDraft,
   saveMessageListDispatchResult,
 } from './message-list-store.ts'
-import type { MessageListDispatchIntent, MessageListRuleScope } from './message-list-store.ts'
+import type { MessageListDispatchIntent } from './message-list-store.ts'
 import { messageListImagesError } from './message-list-store-schema.ts'
 import { sendRequest } from './rpa/dispatch.ts'
 import {
@@ -48,8 +48,6 @@ import {
 } from './message-list-webhook-probe.ts'
 import type { RetryFetch } from '../net/fetch-retry.ts'
 import type { ChatAiReplyDispatchReason } from './ai-reply/types.ts'
-import { parseChatAiReplySourceRef } from './ai-reply/segments.ts'
-import { canonicalChatReference } from './message-identity.ts'
 import type { MessageListBatchResendResult, MessageListDispatchBatchResult, MessageListRecord, MessageListRecordResult, MessageListStatus } from '../types.ts'
 
 export { probeMessageListWebhook, queryMessageListWebhookJob, redactWebhookEndpoint, safeWebhookJobId } from './message-list-webhook-probe.ts'
@@ -62,22 +60,6 @@ const RETIRED_DEDICATED_SOURCE_REF_PREFIX = 'clawbot:'
 /** 历史专用台账记录仍按来源前缀 fail-closed。 */
 function isRetiredDedicatedSourceRef(sourceRef: string | undefined): boolean {
   return sourceRef?.trim().startsWith(RETIRED_DEDICATED_SOURCE_REF_PREFIX) === true
-}
-
-/** AI 默认规则按 sourceRef 的账号/会话作用域匹配，避免同名联系人跨账号串用。 */
-function aiReplyRuleScope(decryptedDir: string, record: MessageListRecord): MessageListRuleScope {
-  if (record.source !== 'ai_reply' || record.sourceRef === undefined) return {}
-  const parsed = parseChatAiReplySourceRef(record.sourceRef)
-  return parsed === null
-    ? {}
-    : {
-        accountKey: parsed.accountKey,
-        chatUsername: canonicalChatReference(
-          decryptedDir,
-          parsed.chatUsername,
-          'AI 回复会话',
-        ).username,
-      }
 }
 
 /** 消息列表投递结果，带 AI 回复运行器可分支处理的稳定原因。 */
@@ -499,20 +481,8 @@ async function dispatchMessageListRecordUnlocked(
   }
   let webhookUrl = existing.webhookUrl
   if (webhookUrl === '') {
-    const scope = aiReplyRuleScope(decryptedDir, existing)
-    // 群聊的 `targetName` 是「提问者」（投递时作为 mention @ 他），而规则里的
-    // 触发对象通常写的是会话名。先按提问者精确匹配人工成员规则，再退回按
-    // 会话名匹配群规则，否则群聊 AI 回复永远匹配不到默认 Webhook。
-    const targets = isGroupMessageListRecord(existing) && existing.targetName !== existing.chatName
-      ? [existing.targetName, existing.chatName]
-      : [existing.targetName]
-    for (const target of targets) {
-      if (target === '') continue
-      const rule = matchMessageListRule(decryptedDir, existing.chatName, target, scope)
-      if (rule === undefined) continue
-      webhookUrl = rule.webhookUrl
-      break
-    }
+    // 记录上没带地址时再查一次：空地址的占位规则会被跳过，会话 id 对得上的规则优先。
+    webhookUrl = outboundWebhookFor(decryptedDir, existing.chatName, existing.targetName, existing.chatUsername)
   }
   if (webhookUrl === '') {
     const latest = saveMessageListDispatchResult(decryptedDir, existing.id, {

@@ -23,6 +23,8 @@ export {
   listMessageListRules,
   matchMessageListRule,
   matchMessageListRuleAt,
+  outboundWebhookAt,
+  outboundWebhookFor,
   saveMessageListRule,
 } from './message-list-store-rules.ts'
 export {

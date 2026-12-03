@@ -257,7 +257,10 @@ export abstract class GatewayTaskCenter extends GatewayChatAiReply {
    */
   @Remote('saveScheduledJob')
   saveScheduledJob(options: ScheduledJobInput): ScheduledJobMutation {
-    return writeScheduledJob(this._dirs.decrypted, options)
+    const saved = writeScheduledJob(this._dirs.decrypted, options)
+    // 设成「这一分钟」时不必再等下一分钟的整点；不到点的任务在这里会被到期判断跳过。
+    if (saved.ok) void this.runScheduledJobsBackground()
+    return saved
   }
 
   /**
@@ -296,30 +299,31 @@ export abstract class GatewayTaskCenter extends GatewayChatAiReply {
   }
 
   /**
-   * 后台到点执行（由 `GatewayCore` 的 10s tick 驱动，不对外暴露）。
+   * 后台到点执行（对齐到本地分钟的 0 秒，不对外暴露）。
    *
-   * 每一次跑完都补推一次消息列表投递：定时任务只负责把内容**写进**消息列表，
-   * 真正的出网由已配置的 Webhook / 托管应用完成。不在这里推，用户就得等到
-   * 下一次有人手动重发才看得到消息发出去。
+   * 跑完新任务后补推一次消息列表投递。没有新任务时也推一次：之前因为没匹配到
+   * 地址而停在待发送的记录，规则补上之后不用等用户手动重发。
    */
   protected override async runScheduledJobsBackground(): Promise<void> {
     const ran = await runDueScheduledJobs(this._dirs.decrypted, this.scheduleRunDeps())
-    if (ran <= 0) return
-    this.emitMessageListUpdated(ran, 0)
-    // 单飞 + 合并：tick 每 10s 来一次，这里不会堆出第二条并发投递。
+    if (ran > 0) this.emitMessageListUpdated(ran, 0)
     void this.scheduleMessageListDispatch()
   }
 
   private scheduleRunDeps(): { generateText: (prompt: string) => Promise<string>; dispatchTrigger: (triggerId: number) => Promise<{ ok: boolean; error?: string }> } {
     return {
       generateText: async (prompt: string) => {
-        const host = this as unknown as {
-          llm: { stream: (options: unknown) => AsyncIterable<unknown> }
-          agentDefaultModel?: { currentSelection?: () => { provider?: string; model?: string } }
+        // 模型在宿主上下文上，不在网关实例自己身上。读 this 会一直得到空选择，
+        // 于是已配置的大模型也被报成「还没有可用的大模型」。
+        const ctx = this._ctx as unknown as {
+          llm: { stream: (options: unknown) => AsyncIterable<unknown>; config?: { provider?: string; model?: string } }
+          agentDefaultModel?: { currentSelection?: () => { provider?: string; model?: string } | undefined }
         }
-        const sel = host.agentDefaultModel?.currentSelection?.()
-        const selection = sel?.provider && sel.model ? { provider: sel.provider, model: sel.model } : undefined
-        return generateScheduledText(host.llm, selection, prompt)
+        const sel = ctx.agentDefaultModel?.currentSelection?.()
+        const provider = sel?.provider || ctx.llm?.config?.provider || ''
+        const model = sel?.model || ctx.llm?.config?.model || ''
+        const selection = provider !== '' && model !== '' ? { provider, model } : undefined
+        return generateScheduledText(ctx.llm, selection, prompt)
       },
       dispatchTrigger: async (triggerId: number) => {
         const result = await this.taskCenterRemotes().dispatchTaskCallback({ triggerId })

@@ -4,10 +4,13 @@
  * 右栏固定三步：安排（名称/时间/重复）→ 发给谁（会话 | 接收人）→ 说什么。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ScheduleContentSource, ScheduleKind, ScheduleRepeat, ScheduledJob, ScheduledJobInput } from '@deepseek-ai/dsh-wechat-data/types'
+import type { AppsWebhookTarget } from '../../../electron-api.ts'
+import type { ScheduleContentSource, ScheduleKind, ScheduleRepeat, ScheduledJob, ScheduledJobInput, TaskInfo } from '@deepseek-ai/dsh-wechat-data/types'
 import { apiDeleteScheduledJob, apiListScheduledJobs, apiRunScheduledJobNow, apiSaveScheduledJob } from '../api-schedule.ts'
+import { apiListMessageListRules, apiSaveMessageListRule } from '../api-message-list.ts'
+import { apiAppsSaveRule, apiAppsWebhookTargets } from '../api-apps.ts'
+import { MESSAGE_LIST_UPDATED_EVENT, notifyMessageListUpdated } from '../message-list-events.ts'
 import { apiGetGroupInfo, apiGetSessions, apiListTaskInfos } from '../api.ts'
-import { MESSAGE_LIST_UPDATED_EVENT } from '../message-list-events.ts'
 import { Button, LoadingState, PanelHeader } from '../ui/kit.tsx'
 import { desktopActionProps } from '../ui/desktop-only.tsx'
 import { useFreshData } from './use-fresh-data.ts'
@@ -33,7 +36,7 @@ const SOURCES: { value: ScheduleContentSource; label: string }[] = [
 ]
 const EMPTY: ScheduledJobInput = {
   name: '', enabled: true, kind: 'message', repeat: 'daily', timeHm: '09:00', onceDate: '', weekdays: [1, 2, 3, 4, 5],
-  chatUsername: '', chatName: '', targetUsername: '', targetName: '', contentSource: 'custom', body: '', apiUrl: '', taskId: 0,
+  chatUsername: '', chatName: '', targetUsername: '', targetName: '', contentSource: 'custom', body: '', apiUrl: '', webhookUrl: '', appInstanceId: '', taskId: 0,
 }
 
 interface SessionPick { username: string; displayName: string; type: string }
@@ -335,6 +338,101 @@ function ContentFields({ draft, onChange }: {
   )
 }
 
+function DeliveryFields({ step, draft, onChange }: {
+  step: string
+  draft: ScheduledJobInput
+  onChange: (patch: Partial<ScheduledJobInput>) => void
+}): React.JSX.Element {
+  const [targets, setTargets] = useState<AppsWebhookTarget[]>([])
+  useEffect(() => {
+    let alive = true
+    void apiAppsWebhookTargets().then((result) => {
+      if (!alive) return
+      setTargets(Array.isArray(result.targets) ? result.targets : [])
+    })
+    return () => { alive = false }
+  }, [])
+  const instanceId = draft.appInstanceId ?? ''
+  const selected = instanceId === '' ? undefined : targets.find((item) => item.id === instanceId)
+  return (
+    <section className={css.block}>
+      <h3 className={css.blockTitle}><span className={css.step}>{step}</span>从哪发出</h3>
+      <p className={css.blockDesc}>必须选一个发送地址或托管应用。保存后会在消息列表的规则配置里出现同一条规则。</p>
+      <label className={css.field}>
+        <span className={css.label}>托管应用</span>
+        <select
+          className={css.input}
+          value={instanceId}
+          onChange={(e) => {
+            const id = e.target.value
+            if (id === '') {
+              onChange({ appInstanceId: '', webhookUrl: '' })
+              return
+            }
+            const hit = targets.find((item) => item.id === id)
+            onChange({ appInstanceId: id, webhookUrl: hit?.maskedUrl ?? '' })
+          }}
+        >
+          <option value="">不使用，改为手填地址</option>
+          {instanceId !== '' && selected === undefined && (
+            <option value={instanceId}>实例已删除，请另选或手填</option>
+          )}
+          {targets.map((item) => (
+            <option key={item.id} value={item.id} disabled={!item.usable}>
+              {'席位 ' + String(item.seat) + ' · ' + item.name + (item.maskedUrl === '' ? '（未启动）' : ' — ' + item.maskedUrl)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={css.field}>
+        <span className={css.label}>发送地址</span>
+        <input
+          className={css.input}
+          value={selected?.maskedUrl ?? draft.webhookUrl ?? ''}
+          placeholder="http://127.0.0.1:57315/webhook/…"
+          readOnly={instanceId !== ''}
+          onChange={(e) => { onChange({ webhookUrl: e.target.value, appInstanceId: '' }) }}
+        />
+      </label>
+    </section>
+  )
+}
+
+function placeOf(draft: ScheduledJobInput, tasks: readonly TaskInfo[]): { chatName: string, targetName: string } | undefined {
+  if (draft.kind === 'task') {
+    const task = tasks.find((item) => item.id === draft.taskId)
+    if (task === undefined || task.chatName === '' || task.targetName === '') return undefined
+    return { chatName: task.chatName, targetName: task.targetName }
+  }
+  if ((draft.chatName ?? '') === '' || (draft.targetName ?? '') === '') return undefined
+  return { chatName: draft.chatName ?? '', targetName: draft.targetName ?? '' }
+}
+
+async function syncScheduleRule(
+  draft: ScheduledJobInput,
+  tasks: readonly TaskInfo[],
+): Promise<{ ok: boolean, error?: string }> {
+  const place = placeOf(draft, tasks)
+  if (place === undefined) return { ok: false, error: '请先选好发给谁，才能写入规则' }
+  const listed = await apiListMessageListRules()
+  const existing = listed.items.find((rule) => rule.chatName === place.chatName && rule.targetName === place.targetName)
+  const note = '定时任务「' + (draft.name ?? '').trim() + '」'
+  const shared = {
+    ...(existing === undefined ? {} : { id: existing.id }),
+    chatName: place.chatName,
+    targetName: place.targetName,
+    greetingText: '你好',
+    note,
+    enabled: true,
+  }
+  const saved = (draft.appInstanceId ?? '') !== ''
+    ? await apiAppsSaveRule(draft.appInstanceId ?? '', shared)
+    : await apiSaveMessageListRule({ ...shared, webhookUrl: draft.webhookUrl ?? '', appInstanceId: '' })
+  if (!saved.ok) return { ok: false, error: saved.error ?? '规则没有写入消息列表' }
+  notifyMessageListUpdated()
+  return { ok: true }
+}
+
 function TaskPick({ taskId, tasks, onChange }: {
   taskId: number
   tasks: ReadyTask[]
@@ -384,13 +482,16 @@ export function SchedulePanel(): React.JSX.Element {
     }
   }, [reloadSilent])
   const items = data?.items ?? []
-  const readyTasks = (tasks.data?.items ?? []).filter((task) => task.status === 'ready')
+  const taskItems = tasks.data?.items ?? []
+  const readyTasks = taskItems.filter((task) => task.status === 'ready')
   const patchDraft = (patch: Partial<ScheduledJobInput>): void => { setDraft((prev) => ({ ...prev, ...patch })) }
 
   const save = async (): Promise<void> => {
     setBusy(true)
     setError('')
     try {
+      const rule = await syncScheduleRule(draft, taskItems)
+      if (!rule.ok) { clearNotice(); setError(rule.error ?? '规则没有写入消息列表'); return }
       const result = await apiSaveScheduledJob(draft)
       if (!result.ok) { clearNotice(); setError(result.error ?? '保存失败'); return }
     if (result.id) flash('已保存');
@@ -406,7 +507,7 @@ export function SchedulePanel(): React.JSX.Element {
 
   return (
     <section className={css.panel}>
-      <PanelHeader title="定时任务" desc="到点写入消息列表，或触发一条已完善的任务信息。消息仍由消息列表的下游发出。" />
+      <PanelHeader title="定时任务" desc="到点写入消息列表。创建时必须选定发送地址或托管应用，并同步成一条消息列表规则。" />
       {data?.readError && <div className={kitCss.error} role="alert">{data.readError}</div>}
       <div className={css.board}>
         <JobList items={items} loading={loading} selectedId={draft.id} onSelect={(job) => { setDraft(fromJob(job)); clearNotice(); setError('') }} />
@@ -427,9 +528,13 @@ export function SchedulePanel(): React.JSX.Element {
                   <RecipientPicker key={String(draft.id ?? 'new')} value={draft} onChange={patchDraft} />
                 </section>
                 <ContentFields draft={draft} onChange={patchDraft} />
+                <DeliveryFields step="4" draft={draft} onChange={patchDraft} />
               </>
             ) : (
-              <TaskPick taskId={draft.taskId ?? 0} tasks={readyTasks} onChange={(taskId) => { patchDraft({ taskId }) }} />
+              <>
+                <TaskPick taskId={draft.taskId ?? 0} tasks={readyTasks} onChange={(taskId) => { patchDraft({ taskId }) }} />
+                <DeliveryFields step="3" draft={draft} onChange={patchDraft} />
+              </>
             )}
           </div>
           {error !== '' && <div className={`${kitCss.error} ${css.banner}`} role="alert">{error}</div>}

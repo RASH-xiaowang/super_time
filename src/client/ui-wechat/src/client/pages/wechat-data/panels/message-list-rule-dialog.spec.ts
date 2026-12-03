@@ -2,7 +2,8 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RuleFormDialog } from './message-list-dialogs.tsx'
+import { RuleBatchDialog, RuleFormDialog } from './message-list-dialogs.tsx'
+import type { MessageListRule } from '@deepseek-ai/dsh-wechat-data/types'
 import type { RuleForm } from './message-list-view.ts'
 
 /**
@@ -180,6 +181,45 @@ describe('下游地址选托管应用', () => {
     orphan.webhookUrl = 'http://127.0.0.1:1/webhook/***'
     const text = await render(orphan)
     expect(text).toContain('实例已删除')
+  })
+})
+
+describe('规则批量修改弹窗', () => {
+  const sample: MessageListRule = {
+    id: 1,
+    chatName: 'a呀',
+    targetName: 'a呀',
+    webhookUrl: 'http://127.0.0.1:57315/webhook/***',
+    greetingText: '你好',
+    note: '',
+    enabled: true,
+    appInstanceId: '',
+    createdAt: 1,
+    updatedAt: 1,
+  }
+
+  it('可以改地址、托管应用和启用状态', async () => {
+    appsMocks.webhookTargets.mockResolvedValue({ ok: true, licensed: true, targets: [] })
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => {
+      root.render(createElement(RuleBatchDialog, {
+        rules: [sample, { ...sample, id: 2 }],
+        saving: false,
+        onClose: () => {},
+        onSubmit: () => {},
+      }))
+    })
+    await act(async () => { await Promise.resolve() })
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('批量修改 2 条规则')
+    expect(text).toContain('下游 Webhook 地址')
+    expect(text).toContain('手填新地址')
+    expect(text).toContain('改用托管应用')
+    expect(text).toContain('启用与否')
+    expect(text).toContain('全部启用')
+    expect(text).toContain('全部停用')
   })
 })
 

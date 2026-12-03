@@ -47,7 +47,7 @@ import {
   parseImages,
   rowToMessageListRecord,
 } from './message-list-store-schema.ts'
-import { matchMessageListRuleAt } from './message-list-store-rules.ts'
+import { matchMessageListRuleAt, outboundWebhookAt } from './message-list-store-rules.ts'
 import { featherRecordCapacityError } from './ai-reply/provider.ts'
 import { canonicalChatReference, isMessageTableHash } from './message-identity.ts'
 
@@ -403,7 +403,6 @@ function insertOutboundRecord(
   ensureParentDir(decryptedDir)
   try {
     return enrichMessageListResult(decryptedDir, withWritableDb(taskDbPath(decryptedDir), (db) => {
-      const rule = matchMessageListRuleAt(db, chatName, targetName)
       return insertRecordAt(decryptedDir, db, {
         replyId: textOf(input?.replyId, 200) || generateReplyId(),
         chatName,
@@ -415,7 +414,7 @@ function insertOutboundRecord(
         note: textOf(input?.note, NOTE_MAX),
         chatUsername,
         targetUsername,
-        webhookUrl: rule?.webhookUrl ?? '',
+        webhookUrl: outboundWebhookAt(db, chatName, targetName, chatUsername),
       })
     }))
   } catch (e) {

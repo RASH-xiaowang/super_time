@@ -71,6 +71,7 @@ import {
   makeAskStageEmitter,
 } from './gateway-core-ask-events.ts'
 import { cleanupMessageListAttachmentSpool } from './query/message-list-store.ts'
+import { msUntilNextLocalMinute } from './query/scheduled-jobs.ts'
 
 /** 网关的「核」：状态、生命周期、共享私有辅助与 16 个域处理器的 ctx 装配（M21 自 gateway.ts 拆出）。 */
 export abstract class GatewayCore extends TypertRemoteService {
@@ -321,9 +322,23 @@ export abstract class GatewayCore extends TypertRemoteService {
     })
     ctx.effect(() => stopSync, 'wechat-data: realtime sync')
     ctx.effect(() => () => { void closeOffthreadWorkers() }, 'wechat-data: local worker lanes')
-    // 到点任务每 10 秒看一次当前分钟。30 秒一拍会让定时消息最坏晚半分钟。
-    const schedTimer = setInterval(() => { void this.maybeRunDueTasks() }, 10_000)
-    ctx.effect(() => () => { clearInterval(schedTimer) }, 'wechat-data: summary scheduler')
+    // 摘要仍按 10 秒看当前分钟。定时发消息单独对齐到下一分钟的 0 秒，
+    // 不再排在摘要生成后面，也不会被 10 秒节拍拖过设定时刻。
+    const summaryTimer = setInterval(() => { void this.summaryScheduler().runDue() }, 10_000)
+    ctx.effect(() => () => { clearInterval(summaryTimer) }, 'wechat-data: summary scheduler')
+    let scheduleTimer: ReturnType<typeof setTimeout> | undefined
+    const armScheduledJobs = (): void => {
+      scheduleTimer = setTimeout(() => {
+        void this.runScheduledJobsBackground()
+        armScheduledJobs()
+      }, msUntilNextLocalMinute(new Date()))
+    }
+    const scheduleStartup = setTimeout(() => { void this.runScheduledJobsBackground() }, 0)
+    armScheduledJobs()
+    ctx.effect(() => () => {
+      clearTimeout(scheduleStartup)
+      if (scheduleTimer !== undefined) clearTimeout(scheduleTimer)
+    }, 'wechat-data: schedule jobs')
     // 任务触发扫描（2026-10-19）：正常由上面的同步回调**事件驱动**（分片一变就扫），
     // 这颗 10s 定时器只是兜底：WAL 监听没挂上（网络盘 / fs.watch 报错）时仍有新鲜度，
     // 也顺带重试失败的 pending 回调（`scanAndDispatch` 会投递一批）。

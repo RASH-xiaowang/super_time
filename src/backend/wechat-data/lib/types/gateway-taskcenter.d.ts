@@ -165,11 +165,10 @@ export declare abstract class GatewayTaskCenter extends GatewayChatAiReply {
         id: number;
     }): Promise<ScheduledJobRunResult>;
     /**
-     * 后台到点执行（由 `GatewayCore` 的 10s tick 驱动，不对外暴露）。
+     * 后台到点执行（对齐到本地分钟的 0 秒，不对外暴露）。
      *
-     * 每一次跑完都补推一次消息列表投递：定时任务只负责把内容**写进**消息列表，
-     * 真正的出网由已配置的 Webhook / 托管应用完成。不在这里推，用户就得等到
-     * 下一次有人手动重发才看得到消息发出去。
+     * 跑完新任务后补推一次消息列表投递。没有新任务时也推一次：之前因为没匹配到
+     * 地址而停在待发送的记录，规则补上之后不用等用户手动重发。
      */
     protected runScheduledJobsBackground(): Promise<void>;
     private scheduleRunDeps;

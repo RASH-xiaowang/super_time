@@ -12,7 +12,7 @@ import { desktopAction, desktopActionProps } from '../ui/desktop-only.tsx'
 import { MessageListRecords } from './message-list-records.tsx'
 import { MessageListRules } from './message-list-rules.tsx'
 import { MessageListWebhookCard } from './message-list-webhook-card.tsx'
-import { RecordFormDialog, RuleFormDialog } from './message-list-dialogs.tsx'
+import { RecordFormDialog, RuleBatchDialog, RuleFormDialog } from './message-list-dialogs.tsx'
 import { useMessageListActions } from './use-message-list-actions.ts'
 import { useMessageListData } from './use-message-list-data.ts'
 import {
@@ -161,6 +161,7 @@ export function MessageListPanel(): React.JSX.Element {
           onEdit={actions.openRuleForm}
           onToggle={(rule) => { void actions.toggleRule(rule) }}
           onDelete={(rule) => { void actions.removeRule(rule) }}
+          onBatch={actions.ruleBatch.open}
         />
       )}
 
@@ -188,6 +189,12 @@ export function MessageListPanel(): React.JSX.Element {
         onChange={actions.setRuleForm}
         onClose={() => { actions.setRuleForm(null) }}
         onSubmit={() => { void actions.submitRule() }}
+      />
+      <RuleBatchDialog
+        rules={actions.ruleBatch.rules}
+        saving={actions.ruleBatch.saving}
+        onClose={actions.ruleBatch.close}
+        onSubmit={(patch) => { void actions.ruleBatch.submit(patch) }}
       />
     </section>
   )

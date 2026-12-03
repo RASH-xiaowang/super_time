@@ -34,6 +34,7 @@ import { useMessageListBatchActions } from './use-message-list-batch-actions.ts'
 import { useMessageListDeliveryActions } from './use-message-list-delivery-actions.ts'
 import { useMessageListAiReplyActions } from './use-message-list-ai-reply-actions.ts'
 import { useMessageListWebhookActions } from './use-message-list-webhook-actions.ts'
+import { useMessageListRuleBatch } from './use-message-list-rule-batch.ts'
 import type { RefreshOptions } from './use-message-list-data.ts'
 
 export function useMessageListActions(input: {
@@ -61,6 +62,11 @@ export function useMessageListActions(input: {
   })
   const webhookActions = useMessageListWebhookActions({
     refreshWebhookInfo: input.refreshWebhookInfo,
+    setNotice,
+  })
+  const ruleBatch = useMessageListRuleBatch({
+    refreshRules: input.refreshRules,
+    refreshRecords: input.refreshRecords,
     setNotice,
   })
 
@@ -271,5 +277,6 @@ export function useMessageListActions(input: {
     cleanupAiReplyRecords: aiReplyActions.cleanup,
     toggleRule,
     removeRule,
+    ruleBatch,
   }
 }

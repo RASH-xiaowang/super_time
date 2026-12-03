@@ -14,6 +14,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runScheduledJob } from '../src/query/scheduled-jobs-run.ts'
 import { listScheduledJobs, saveScheduledJob } from '../src/query/scheduled-jobs.ts'
+import { withWritableDb } from '../src/query/db-open.ts'
+import { ensureMessageListSchema } from '../src/query/message-list-store-schema.ts'
 import { listMessageListRecords } from '../src/query/message-list-store.ts'
 import { taskDbPath } from '../src/query/task-db.ts'
 import type { ScheduledJob } from '../src/types-schedule.ts'
@@ -71,6 +73,8 @@ const base = {
   contentSource: 'custom' as const,
   body: '早',
   apiUrl: '',
+  webhookUrl: 'https://down.example/hook',
+  appInstanceId: '',
   taskId: 0,
 }
 
@@ -133,5 +137,24 @@ describe('定时任务执行', () => {
     expect(after.lastError).not.toBe('')
     // 失败的这一拍不该在消息列表里留下半条 —— 那条记录会被下游当成待发。
     expect(rows(dir)).toEqual([])
+  })
+
+  it('空地址的占位规则不会挡住已经配好的发送地址', async () => {
+    const dir = decrypted()
+    seedDb(dir)
+    const now = Date.now()
+    withWritableDb(taskDbPath(dir), (db) => {
+      ensureMessageListSchema(db)
+      db.prepare(`INSERT INTO message_list_rules
+        (account_key, chat_username, chat_name, target_name, webhook_url, created_at, updated_at)
+        VALUES ('', '', '小王', '小王', '', ?, ?)`).run(now, now)
+      db.prepare(`INSERT INTO message_list_rules
+        (account_key, chat_username, chat_name, target_name, webhook_url, created_at, updated_at)
+        VALUES ('acct', 'wxid_a', '小王', '小王', 'https://down.example/hook', ?, ?)`).run(now, now)
+    })
+    expect(saveScheduledJob(dir, base).ok).toBe(true)
+    const job = listScheduledJobs(dir).items[0] as ScheduledJob
+    expect((await runScheduledJob(dir, job, deps)).ok).toBe(true)
+    expect(rows(dir)[0]?.['webhook_url']).toBe('https://down.example/hook')
   })
 })

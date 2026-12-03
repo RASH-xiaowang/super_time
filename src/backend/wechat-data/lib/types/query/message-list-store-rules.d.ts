@@ -7,6 +7,15 @@ export interface MessageListRuleScope {
 }
 /** 规则匹配：精确对 > 同会话通配对象 > 任意会话指定对象 > 全局通配。 */
 export declare function matchMessageListRuleAt(db: DatabaseSync, chatName: string, targetName: string, scope?: MessageListRuleScope): MessageListRule | undefined;
+/**
+ * 给一条即将发出的消息找可用地址。
+ *
+ * 空地址的占位规则不算数：它常常是建任务时先占的坑，排在前面会把真正的地址挡住。
+ * 会话 id 对得上的规则优先于只按显示名匹配的规则，避免同名联系人串到别人的地址。
+ */
+export declare function outboundWebhookAt(db: DatabaseSync, chatName: string, targetName: string, chatUsername: string): string;
+/** 打开规则库找发送地址。库不存在或读失败时返回空串，调用方保持待发送。 */
+export declare function outboundWebhookFor(decryptedDir: string, chatName: string, targetName: string, chatUsername: string): string;
 /** 按当前规则表匹配一条规则；库不存在/读失败时返回 undefined。 */
 export declare function matchMessageListRule(decryptedDir: string, chatName: string, targetName: string, scope?: MessageListRuleScope): MessageListRule | undefined;
 /** 规则列表（最新更新在前）。 */
