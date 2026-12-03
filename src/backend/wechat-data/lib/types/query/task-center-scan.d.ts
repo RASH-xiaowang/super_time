@@ -3,6 +3,8 @@ import type { TaskTriggerScanResult } from '../types.ts';
 export interface ScanTaskTriggersOptions {
     /** 登录账号 wxid（用于判定单聊里"对方发的"）。 */
     selfUsername?: string;
+    /** 微信账号根目录。有它才能在扫描时把文件消息定位到本机路径。 */
+    wechatBaseDir?: string;
 }
 /**
  * 同步扫描一次：对每个已完善任务，从水位之后拉新消息、命中关键词就落一条触发记录。

@@ -1001,11 +1001,11 @@ describe('single-resource original export RPCs', () => {
     expect(existsSync(nonFileDest)).toBe(false)
   })
 
-  it('exportChatFile rejects duplicate local ids across shards', async () => {
+  it('exportChatFile uses the same local id when it is copied across message shards', async () => {
     const root = tempDir()
     const one = writeChatFileMessage(root, { shard: 'message_0.db' })
     writeChatFileMessage(root, { shard: 'message_1.db' })
-    const dest = join(root, 'ambiguous.txt')
+    const dest = join(root, 'shared-local-id.txt')
 
     const result = await mediaRemotes(root, one.raw).exportChatFile({
       username: one.username,
@@ -1013,9 +1013,8 @@ describe('single-resource original export RPCs', () => {
       dest,
     })
 
-    expect(result.ok).toBe(false)
-    expect(result.error).toContain('不唯一')
-    expect(existsSync(dest)).toBe(false)
+    expect(result.ok).toBe(true)
+    expect(readFileSync(dest).equals(one.body)).toBe(true)
   })
 
   it('exportChatFile rejects MD5 and size mismatches from the canonical message row', async () => {

@@ -14,6 +14,9 @@
  */
 import { randomUUID } from 'node:crypto'
 import { withWritableDb } from './db-open.ts'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { resolveMessageFilePath } from './media-file.ts'
+import { isSafeRpaChatFileRel } from '../net/rpa-media.ts'
 import type { DatabaseSync } from './db-open.ts'
 import { findVendor } from './rpa/registry.ts'
 import {
@@ -42,6 +45,7 @@ import type {
   TaskCallbackDispatchResult,
   TaskInfo,
   TaskTriggerCallbackStatus,
+  TaskTriggerFile,
   TaskTriggerRecord,
   TaskTriggerText,
 } from '../types.ts'
@@ -77,6 +81,8 @@ export interface TaskDispatchDeps {
     localId: number,
     options?: { fileOnly?: boolean },
   ) => Promise<{ url?: string; file?: string }>
+  /** 微信账号根目录。投递前用它把还没写上路径的文件定位到 `msg/file`。 */
+  wechatBaseDir?: string
   /**
    * 图片直链工厂（`imagesJson` / `imageCount` / `firstImageUrl` 三种值来源用）。
    *
@@ -174,6 +180,17 @@ function rememberImageUrls(
     })
   } catch {
     // 地址没写进记录不影响这次出网；下次打开源码仍会按落盘文件现签。
+  }
+}
+
+/** 把签好的文件直链写回触发记录，源码里看到的是局域网地址而不是磁盘路径。 */
+function rememberFileUrls(file: string, triggerId: number, files: readonly TaskTriggerFile[]): void {
+  try {
+    withWritableDb(file, (db) => {
+      db.prepare('UPDATE task_triggers SET files = ? WHERE id = ?').run(JSON.stringify(files), triggerId)
+    })
+  } catch {
+    // 地址没写进记录不影响这次出网。
   }
 }
 
@@ -539,11 +556,69 @@ async function persistClaimedResult(
  * @param text - 已过隐私闸的触发文本。
  * @returns 记录快照。
  */
+function filesWithPaths(files: readonly TaskTriggerFile[], wechatBaseDir: string | undefined): TaskTriggerFile[] {
+  return files.map((file) => {
+    if (file.path) return file
+    const found = resolveMessageFilePath(wechatBaseDir, file.name, {
+      ...(file.fileSize === undefined ? {} : { size: file.fileSize }),
+      createTime: file.createTime > 0 ? Math.trunc(file.createTime / 1000) : undefined,
+      ...(file.fileMd5 === undefined ? {} : { fileMd5: file.fileMd5 }),
+      relaxMatch: true,
+    })
+    if (found.path) {
+      const next: TaskTriggerFile = { ...file, path: found.path }
+      delete next.error
+      return next
+    }
+    return { ...file, error: found.error || file.error || '本地未找到该文件' }
+  })
+}
+
+/** 本机文件路径 → `msg/file/年-月/文件名`。不在微信文件目录里的不签直链。 */
+function chatFileRelOf(wechatBaseDir: string, absPath: string): string | null {
+  const root = resolve(wechatBaseDir, 'msg', 'file')
+  const abs = resolve(absPath)
+  const within = relative(root, abs)
+  if (within === '' || within.startsWith('..') || isAbsolute(within)) return null
+  const rel = 'msg/file/' + within.split(sep).join('/')
+  return isSafeRpaChatFileRel(rel) ? rel : null
+}
+
+/**
+ * 给已经定位到的文件签局域网地址。
+ *
+ * 磁盘路径只在本机有意义；回调里改发和图片同一套 `/api/rpa-media/` 短时地址。
+ * 局域网访问没开、或不在 `msg/file` 里时，这一项写 `error`，不发取不到的地址。
+ */
+function filesWithLanUrls(
+  files: readonly TaskTriggerFile[],
+  wechatBaseDir: string | undefined,
+  media: RpaMediaLinkFactory | undefined,
+): TaskTriggerFile[] {
+  return files.map((file) => {
+    if (!file.path) return file
+    if (wechatBaseDir === undefined || wechatBaseDir === '') {
+      return { ...file, error: file.error || '未配置微信文件目录，无法生成局域网地址' }
+    }
+    const rel = chatFileRelOf(wechatBaseDir, file.path)
+    if (rel === null) return { ...file, error: '文件不在微信文件目录内，无法生成局域网地址' }
+    if (media === undefined) return { ...file, error: '未打开局域网访问，无法生成文件地址' }
+    const link = media(rel)
+    if ('url' in link) {
+      const next: TaskTriggerFile = { ...file, url: link.url }
+      delete next.error
+      return next
+    }
+    return { ...file, error: link.error }
+  })
+}
+
 function buildRecordContext(
   task: TaskInfo,
   record: TaskTriggerRecord,
   text: string,
   texts: readonly TaskTriggerText[] = record.texts ?? [],
+  files: readonly TaskTriggerFile[] = record.files ?? [],
 ): RpaRecordContext {
   return {
     username: record.chatUsername,
@@ -556,6 +631,7 @@ function buildRecordContext(
     triggeredAt: record.triggeredAt,
     images: record.images,
     texts: [...texts],
+    files: [...files],
   }
 }
 
@@ -727,7 +803,12 @@ async function dispatchTaskCallbackInternal(
     const texts = outbound
       ? (record.texts ?? []).map((item, index) => ({ ...item, text: gatedList[index + 1] ?? item.text }))
       : []
-    const recordContext = buildRecordContext(task, record, text, texts)
+    const located = filesWithPaths(record.files ?? [], deps.wechatBaseDir)
+    const files = filesWithLanUrls(located, deps.wechatBaseDir, deps.mediaLinks?.(record.id))
+    const recordContext = buildRecordContext(task, record, text, texts, files)
+    if (files.some((file) => typeof file.url === 'string' && file.url !== '')) {
+      rememberFileUrls(file, record.id, files)
+    }
     const webhookHasImages = task.triggerMethod === 'webhook' && record.images.length > 0
     const imageLinks = usesImageParamSources(adapter.descriptor, task.triggerConfig) || webhookHasImages
       ? await buildRpaImageLinks(

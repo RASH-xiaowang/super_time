@@ -46,6 +46,7 @@ import {
   taskStatusMeta,
   taskTriggerSummary,
   textLimitLabel,
+  fileLimitLabel,
   triggerCountLabel,
   triggerPaneTitle,
   triggerTimeText,
@@ -205,6 +206,7 @@ function TaskRow({ task, active, editing, batchMode, checked, vendorCatalog, act
           {keywords.hidden > 0 && <span className={css.kwMore}>+{String(keywords.hidden)}</span>}
           <span className={css.kwMore}>{photoLimitLabel(task.photoLimit)}</span>
           <span className={css.kwMore}>{textLimitLabel(task.textLimit)}</span>
+          <span className={css.kwMore}>{fileLimitLabel(task.fileLimit)}</span>
           <span className={css.triggerSummary} title={summaryTitle} data-trigger-method={task.triggerMethod}>
             {summary}
           </span>

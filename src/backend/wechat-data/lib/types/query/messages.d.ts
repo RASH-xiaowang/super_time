@@ -88,9 +88,10 @@ export interface MessageByLocalIdResult {
  *
  * Attachment export must derive the file name, size, MD5 and creation time from
  * the message itself; taking those values from renderer props would let a stale
- * or forged card point at another conversation's same-name file. A duplicate
- * local id across shards is treated as ambiguous and rejected rather than
- * guessing.
+ * or forged card point at another conversation's same-name file. WeChat 4.x
+ * often keeps the same local id in more than one message shard. Those copies
+ * are the same message, so the newest non-empty row is used instead of refusing
+ * the export.
  * @param decryptedDir - decrypted data root.
  * @param talker - conversation username or legacy message-table reference.
  * @param localId - conversation-scoped message id.

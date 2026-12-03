@@ -16,6 +16,7 @@ import { withWritableDb } from './db-open.ts'
 import { findVendor } from './rpa/registry.ts'
 import { missingReadyFields } from './rpa/template.ts'
 import { queryMessages, queryNewMessages } from './messages.ts'
+import { resolveMessageFilePath } from './media-file.ts'
 import { insertTaskTriggerGreeting } from './message-list-store.ts'
 import { claimInboundForTask, releaseInboundAfterTasks, type SeenInbound } from './inbound-consume.ts'
 import {
@@ -28,6 +29,7 @@ import {
 import type {
   TaskInfo,
   TaskTriggerCallbackStatus,
+  TaskTriggerFile,
   TaskTriggerImage,
   TaskTriggerScanResult,
   TaskTriggerText,
@@ -59,6 +61,8 @@ function downstreamReady(task: TaskInfo): boolean {
 export interface ScanTaskTriggersOptions {
   /** 登录账号 wxid（用于判定单聊里"对方发的"）。 */
   selfUsername?: string
+  /** 微信账号根目录。有它才能在扫描时把文件消息定位到本机路径。 */
+  wechatBaseDir?: string
 }
 
 /**
@@ -105,6 +109,18 @@ function readableText(msg: WechatMessage): string {
 /** 图片消息判定（`renderType` 是解析层给的归一化种类，`type === 3` 兼容老/未分类形状）。 */
 function isImageMessage(msg: WechatMessage): boolean {
   return msg.renderType === 'image' || msg.type === 3
+}
+
+/** 文件消息：归一化种类或 appmsg 子类型是文件。 */
+function isFileMessage(msg: WechatMessage): boolean {
+  return msg.renderType === 'file' || msg.rich?.type === 'file'
+}
+
+/** 文件消息的原始文件名。没有名字的卡片不带。 */
+function fileNameOf(msg: WechatMessage): string {
+  const title = msg.rich?.title?.trim() ?? ''
+  if (title !== '') return title
+  return (msg.displayText ?? '').replace(/^\[文件\]\s*/, '').trim()
 }
 
 /** 文本消息判定：有可读正文，且不是图片/语音/视频/文件等媒体消息。 */
@@ -225,6 +241,65 @@ function collectTriggerTexts(
   return out
 }
 
+/**
+ * 取该任务触发对象最近 limit 个文件（时间正序）。
+ *
+ * 与图片同一口径：分页往回扫，只收触发人发的文件。能在本机 `msg/file` 里定位到的，
+ * 把路径写进记录；还没下载的只留文件名和原因，投递时再找一次。
+ */
+function collectTriggerFiles(
+  decryptedDir: string,
+  task: TaskInfo,
+  selfUsername: string,
+  limit: number,
+  wechatBaseDir: string,
+  cache: Map<string, TaskTriggerFile[]>,
+): TaskTriggerFile[] {
+  if (limit <= 0) return []
+  const cacheKey = task.chatUsername + '\0' + task.targetUsername + '\0' + selfUsername
+    + '\0' + String(limit) + '\0' + wechatBaseDir
+  const cached = cache.get(cacheKey)
+  if (cached !== undefined) return cached
+  const out: TaskTriggerFile[] = []
+  let cursor: number | undefined
+  let cursorLocalId: number | undefined
+  for (let page = 0; page < SCAN_MAX_PAGES && out.length < limit; page += 1) {
+    const snap = queryMessages(decryptedDir, task.chatUsername, SCAN_PAGE_SIZE, cursor, selfUsername, cursorLocalId)
+    const messages = snap.messages
+    for (let i = messages.length - 1; i >= 0 && out.length < limit; i -= 1) {
+      const msg = messages[i]
+      if (msg === undefined || !isFileMessage(msg) || !isTargetMessage(msg, task, selfUsername)) continue
+      const name = fileNameOf(msg)
+      if (name === '') continue
+      const file: TaskTriggerFile = {
+        localId: msg.localId,
+        createTime: msg.createTime * 1000,
+        sender: imageSenderOf(msg),
+        name,
+      }
+      const fileMd5 = msg.rich?.fileMd5?.trim() ?? ''
+      const fileSize = Number(msg.rich?.fileSize)
+      if (fileMd5 !== '') file.fileMd5 = fileMd5
+      if (Number.isFinite(fileSize) && fileSize > 0) file.fileSize = Math.trunc(fileSize)
+      const found = resolveMessageFilePath(wechatBaseDir || undefined, name, {
+        ...(file.fileSize === undefined ? {} : { size: file.fileSize }),
+        createTime: msg.createTime,
+        ...(fileMd5 === '' ? {} : { fileMd5 }),
+        relaxMatch: true,
+      })
+      if (found.path) file.path = found.path
+      else if (found.error) file.error = found.error
+      out.push(file)
+    }
+    if (snap.hasMore !== true || snap.cursor === undefined) break
+    cursor = snap.cursor
+    cursorLocalId = snap.cursorLocalId
+  }
+  out.reverse()
+  cache.set(cacheKey, out)
+  return out
+}
+
 /** 命中一条消息时的判定结果（keyword 记用户配置里的原文）。 */
 interface TriggerMatch {
   keyword: string
@@ -274,6 +349,7 @@ interface ScanTask {
  */
 export function scanTaskTriggers(decryptedDir: string, opts?: ScanTaskTriggersOptions): TaskTriggerScanResult {
   const selfUsername = typeof opts?.selfUsername === 'string' ? opts.selfUsername.trim() : ''
+  const wechatBaseDir = typeof opts?.wechatBaseDir === 'string' ? opts.wechatBaseDir.trim() : ''
   const result: TaskTriggerScanResult = { ok: true, tasks: 0, scanned: 0, created: 0, dispatched: 0 }
   // 库不存在 = 还没建过任务：不建库、直接空结果（后台定时器不该凭空造文件）。
   if (!storeExists(decryptedDir)) return result
@@ -289,10 +365,11 @@ export function scanTaskTriggers(decryptedDir: string, opts?: ScanTaskTriggersOp
   result.tasks = ready.length
   const imageCache = new Map<string, TaskTriggerImage[]>()
   const textCache = new Map<string, TaskTriggerText[]>()
+  const fileCache = new Map<string, TaskTriggerFile[]>()
   const seen: SeenInbound[] = []
   for (const group of groupScanTasks(ready)) {
     try {
-      scanTaskGroup(decryptedDir, group, selfUsername, imageCache, textCache, result, errors, seen)
+      scanTaskGroup(decryptedDir, group, selfUsername, wechatBaseDir, imageCache, textCache, fileCache, result, errors, seen)
     } catch (e) {
       const name = group[0]?.task.chatName || group[0]?.task.chatUsername || '会话'
       pushScanError(errors, '会话「' + name + '」扫描失败：' + errorText(e))
@@ -349,8 +426,10 @@ function scanTaskGroup(
   decryptedDir: string,
   group: readonly ScanTask[],
   selfUsername: string,
+  wechatBaseDir: string,
   imageCache: Map<string, TaskTriggerImage[]>,
   textCache: Map<string, TaskTriggerText[]>,
+  fileCache: Map<string, TaskTriggerFile[]>,
   result: TaskTriggerScanResult,
   errors: string[],
   seen: SeenInbound[],
@@ -372,7 +451,7 @@ function scanTaskGroup(
   }
   for (const item of group) {
     try {
-      applyScanPages(decryptedDir, item, pages, selfUsername, imageCache, textCache, result, errors)
+      applyScanPages(decryptedDir, item, pages, selfUsername, wechatBaseDir, imageCache, textCache, fileCache, result, errors)
     } catch (e) {
       pushScanError(errors, '任务「' + item.task.name + '」扫描失败：' + errorText(e))
     }
@@ -427,8 +506,10 @@ function applyScanPages(
   item: ScanTask,
   pages: readonly (readonly WechatMessage[])[],
   selfUsername: string,
+  wechatBaseDir: string,
   imageCache: Map<string, TaskTriggerImage[]>,
   textCache: Map<string, TaskTriggerText[]>,
+  fileCache: Map<string, TaskTriggerFile[]>,
   result: TaskTriggerScanResult,
   errors: string[],
 ): void {
@@ -437,9 +518,9 @@ function applyScanPages(
   withWritableDb(taskDbPath(decryptedDir), (db) => {
     ensureTaskSchema(db)
     const insert = db.prepare(`INSERT OR IGNORE INTO task_triggers
-      (task_id, task_name, chat_username, chat_name, target_username, target_name, keyword, text, images, texts,
+      (task_id, task_name, chat_username, chat_name, target_username, target_name, keyword, text, images, texts, files,
        message_local_id, message_sort_seq, triggered_at, callback_status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     const advance = db.prepare('UPDATE task_info SET last_scan_seq = ? WHERE id = ?')
     const count = db.prepare('UPDATE task_info SET last_triggered_at = ?, trigger_count = trigger_count + ? WHERE id = ?')
     let maxSeen = item.lastScanSeq
@@ -447,6 +528,7 @@ function applyScanPages(
     let lastTriggeredAt = 0
     let cachedImages: TaskTriggerImage[] | null = null
     let cachedTexts: TaskTriggerText[] | null = null
+    let cachedFiles: TaskTriggerFile[] | null = null
     for (const messages of pages) {
       for (const msg of messages) {
         const messageSortSeq = msg.sortSeq ?? 0
@@ -465,10 +547,13 @@ function applyScanPages(
         const texts = task.textLimit > 0
           ? textPool.filter((entry) => entry.localId !== msg.localId).slice(-task.textLimit)
           : []
+        const files = cachedFiles ??= collectTriggerFiles(
+          decryptedDir, task, selfUsername, task.fileLimit, wechatBaseDir, fileCache,
+        )
         const callbackStatus: TaskTriggerCallbackStatus = downstreamReady(task) ? 'pending' : 'skipped'
         const info = insert.run(
           task.id, task.name, task.chatUsername, task.chatName, task.targetUsername, task.targetName,
-          match.keyword, match.text, JSON.stringify(images), JSON.stringify(texts),
+          match.keyword, match.text, JSON.stringify(images), JSON.stringify(texts), JSON.stringify(files),
           msg.localId, messageSortSeq, match.triggeredAt, callbackStatus,
         )
         if (Number(info.changes) <= 0) continue

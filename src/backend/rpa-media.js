@@ -53,12 +53,80 @@ const RPA_MEDIA_PATH_PREFIX = '/api/rpa-media/';
 const ALLOWED_HOSTS_TTL_MS = 30_000;
 
 /**
- * 命中直链时的缓存策略。
- *
- * 不缓存：轮换 `api_token`、停服或文件被清理后，旧 URL 必须立刻失效；这里没有
- * 需要 CDN 缓存的大流量场景，`no-store` 的确定性比省一次读取更重要。
+ * 聊天附件的 Content-Type。只给直链用，不放进图片协议的扩展名白名单。
  */
+const FILE_MIME = Object.freeze({
+  '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.txt': 'text/plain; charset=utf-8',
+  '.csv': 'text/csv; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
+  '.zip': 'application/zip',
+  '.rar': 'application/vnd.rar',
+  '.7z': 'application/x-7z-compressed',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.bmp': 'image/bmp',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+});
+
 const MEDIA_CACHE_CONTROL = 'private, no-store';
+
+/**
+ * 微信账号根下的 `msg/file`。优先环境变量，否则读数据根 config.json 的 `db_dir`。
+ * @param {string} dataRoot - 应用数据根。
+ * @returns {string} 文件目录；找不到时为空串。
+ */
+function wechatFileRoot(dataRoot) {
+  const pinned = process.env.DSH_WECHAT_BASE_DIR;
+  if (typeof pinned === 'string' && pinned.trim() !== '') return path.join(pinned.trim(), 'msg', 'file');
+  if (typeof dataRoot !== 'string' || dataRoot === '') return '';
+  let cfg = {};
+  try {
+    cfg = JSON.parse(fs.readFileSync(path.join(dataRoot, 'config.json'), 'utf8'));
+  } catch {
+    return '';
+  }
+  const dbDir = cfg && typeof cfg.db_dir === 'string' ? cfg.db_dir : '';
+  const trimmed = dbDir.replace(/[\\/]+$/, '');
+  if (trimmed === '') return '';
+  const parts = trimmed.split(/[\\/]/);
+  if ((parts[parts.length - 1] || '') !== 'db_storage') return '';
+  return path.join(parts.slice(0, -1).join(path.sep), 'msg', 'file');
+}
+
+/**
+ * 把 `msg/file/年-月/文件名` 解析成微信文件目录内的真实文件。
+ * @param {string} fileRoot - `msg/file` 绝对路径。
+ * @param {string} rel - 令牌里的相对路径。
+ * @returns {string | null}
+ */
+function resolveChatAttachment(fileRoot, rel) {
+  const base = String(fileRoot || '').trim();
+  if (base === '' || typeof rel !== 'string' || !rel.startsWith('msg/file/')) return null;
+  const rest = rel.slice('msg/file/'.length);
+  const rootAbs = path.resolve(base);
+  const abs = path.resolve(rootAbs, ...rest.split('/'));
+  if (abs !== rootAbs && !abs.startsWith(rootAbs + path.sep)) return null;
+  try {
+    if (!fs.statSync(abs).isFile()) return null;
+  } catch {
+    return null;
+  }
+  return abs;
+}
 
 /** 默认的令牌加载器：读宿主层那份独立小 bundle（与后端同一份源码产出）。 */
 function defaultTokenModuleLoader() {
@@ -112,6 +180,7 @@ function hostnameOfBaseUrl(baseUrl) {
  *
  * @param {object} deps - 由 `http-server.js` 注入。
  * @param {() => string} deps.getDecodedRoot - decoded_images 根（未就绪时为空串）。
+ * @param {() => string} [deps.getDataRoot] - 应用数据根，用来定位微信 `msg/file`。
  * @param {() => { token: string, mediaBaseUrl?: string }} deps.getMediaConfig - 读 `secrets.json`
  *   的 `api_token` 与 `config.json` 的 `rpa_media_base_url`（每次现取：轮换令牌立即生效）。
  * @param {object} [options] - 测试注入口。
@@ -179,7 +248,10 @@ function createRpaMediaHandler(deps, options = {}) {
       return;
     }
     const root = String(deps.getDecodedRoot() || '');
-    const abs = resolveDecodedFile(root, payload.rel);
+    const fileRoot = wechatFileRoot(typeof deps.getDataRoot === 'function' ? deps.getDataRoot() : '');
+    const abs = payload.rel.startsWith('msg/file/')
+      ? resolveChatAttachment(fileRoot, payload.rel)
+      : resolveDecodedFile(root, payload.rel);
     if (abs === null) {
       notFound(res);
       return;
@@ -191,13 +263,17 @@ function createRpaMediaHandler(deps, options = {}) {
       notFound(res);
       return;
     }
-    const mime = MIME_BY_EXT[path.extname(abs).toLowerCase()] || 'application/octet-stream';
+    const mime = payload.rel.startsWith('msg/file/')
+      ? (FILE_MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream')
+      : (MIME_BY_EXT[path.extname(abs).toLowerCase()] || 'application/octet-stream');
+    const filename = path.basename(abs);
+    const asciiName = filename.replace(/[^\x20-\x7E]/g, '_').replace(/"/g, '') || 'file';
     res.writeHead(200, {
       'Content-Type': mime,
       'Content-Length': stat.size,
       'Cache-Control': MEDIA_CACHE_CONTROL,
       'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': 'inline; filename="' + path.basename(abs).replace(/"/g, '') + '"',
+      'Content-Disposition': 'inline; filename="' + asciiName + '"; filename*=UTF-8\'\'' + encodeURIComponent(filename),
     });
     const stream = fs.createReadStream(abs);
     stream.on('error', () => { try { res.destroy(); } catch { /* 忽略 */ } });

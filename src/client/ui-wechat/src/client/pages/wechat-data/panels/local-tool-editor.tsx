@@ -1,16 +1,12 @@
 /**
  * 自定义工具的编辑抽屉（2026-11-24）。
  *
- * ## 为什么表单只有两种「执行方式」
+ * ## 三种执行方式
  *
- * 工具的执行体必须是代码（查库、解码、权限闸门）。前端能安全生成的只有两种模板：
- *   · **预设封装**（`alias`）—— 选一个内置工具，把若干参数固定住。它让模型拿到一个
- *     窄而正确的工具（例：「最近三个月的转账」= `search_records` 固定 `from`/`to`），
- *     而不是自己猜参数。
- *   · **固定回答**（`answer`）—— 一段本地文本（团队约定、术语表）。零 I/O、零副作用。
- *
- * 两者都不新增出网点。这条边界不是偷懒：允许界面新建「任意 HTTP 工具」，就等于允许
- * 把聊天内容发到用户随手填的地址上，而本应用的所有出网都有独立的主机白名单与隐私闸门。
+ *   · **预设封装**（`alias`）—— 选一个内置工具，把若干参数固定住。
+ *   · **固定回答**（`answer`）—— 一段本地文本。零 I/O。
+ *   · **公开查询**（`http`）—— 固定的公网 HTTPS GET。模型只能填下面声明的参数，
+ *     不能改地址，也不会把整段聊天发出去。以后加同类接口就在这里新建，不用改代码。
  *
  * ## 为什么固定参数用「勾选 + 填值」而不是让用户写 JSON
  *
@@ -24,6 +20,7 @@ import { Drawer } from '../ui/kit.tsx'
 import { apiSaveLocalTool } from '../api.ts'
 import type { LocalToolInput, LocalToolItem, LocalToolParam } from '@deepseek-ai/dsh-wechat-data/types'
 import { suggestToolName, toolNameHint } from './local-tool-name.ts'
+import { EMPTY_HTTP_FORM, HttpLookupFields, httpDraftFrom, hunanEtcDraft, parseHttpDraft, type HttpFormDraft } from './local-tool-http-fields.tsx'
 import kitCss from '../ui/kit.module.css'
 import css from './local-tools.module.css'
 
@@ -34,7 +31,7 @@ export interface AliasTarget {
   params: readonly LocalToolParam[]
 }
 
-type Kind = 'alias' | 'answer'
+type Kind = 'alias' | 'answer' | 'http'
 
 /** 表单态（全部字符串，提交时再归一）。 */
 interface FormState {
@@ -46,13 +43,27 @@ interface FormState {
   answer: string
   /** 参数名 → 固定值（空串表示不固定）。 */
   fixed: Record<string, string>
+  http: HttpFormDraft
 }
 
-const EMPTY: FormState = { name: '', title: '', description: '', kind: 'alias', target: '', answer: '', fixed: {} }
+const EMPTY: FormState = { name: '', title: '', description: '', kind: 'alias', target: '', answer: '', fixed: {}, http: EMPTY_HTTP_FORM }
+
+const HUNAN_ETC_DESCRIPTION = '查询湖南高速 ETC 办理资格。用户要求湖南高速ETC结果，或发来车牌照片，或文字里有车牌和颜色时调用。从图片或文字读取车牌与颜色，没看到不要猜。按返回的 label 说明资格，并转述 info。'
+
+/** 用湖南高速 ETC 填当前表单；已手填的名称和调用名保留。 */
+function withHunanEtc(prev: FormState, editing: boolean): FormState {
+  return {
+    ...prev,
+    title: prev.title.trim() === '' ? '湖南高速ETC' : prev.title,
+    description: prev.description.trim() === '' ? HUNAN_ETC_DESCRIPTION : prev.description,
+    name: editing || prev.name.trim() !== '' ? prev.name : 'hunan_etc',
+    http: hunanEtcDraft(),
+  }
+}
 
 /** 由已有卡片还原表单（编辑用）。 */
 function formOf(item: LocalToolItem): FormState {
-  const kind: Kind = item.kind === 'answer' ? 'answer' : 'alias'
+  const kind: Kind = item.kind === 'answer' ? 'answer' : item.kind === 'http' ? 'http' : 'alias'
   const fixed: Record<string, string> = {}
   for (const [key, value] of Object.entries(item.fixed ?? {})) fixed[key] = String(value)
   return {
@@ -63,6 +74,7 @@ function formOf(item: LocalToolItem): FormState {
     target: item.target ?? '',
     answer: item.answer ?? '',
     fixed,
+    http: item.kind === 'http' ? httpDraftFrom(item) : EMPTY_HTTP_FORM,
   }
 }
 
@@ -252,6 +264,12 @@ export function LocalToolEditor({ open, item, targets, taken = new Set(), onClos
       for (const [key, value] of Object.entries(form.fixed)) {
         if (value.trim() !== '') fixed[key] = value.trim()
       }
+      const http = form.kind === 'http' ? parseHttpDraft(form.http) : null
+      if (http !== null && 'error' in http) {
+        setError(http.error)
+        setBusy(false)
+        return
+      }
       const input: LocalToolInput = {
         // 新建时**也必须带 name**：它是模型调用时用的键，后端没有别的地方能推断出来。
         name: form.name.trim(),
@@ -261,7 +279,9 @@ export function LocalToolEditor({ open, item, targets, taken = new Set(), onClos
         kind: form.kind,
         ...(form.kind === 'alias'
           ? { target: form.target, fixed }
-          : { answer: form.answer }),
+          : form.kind === 'http' && http !== null && !('error' in http)
+            ? http
+            : { answer: form.answer }),
       }
       const result = await apiSaveLocalTool(input)
       if (!result.ok || result.item === undefined) {
@@ -353,6 +373,15 @@ export function LocalToolEditor({ open, item, targets, taken = new Set(), onClos
               固定回答
               <small>一段本地文本，不查数据</small>
             </button>
+            <button
+              type="button"
+              className={css.kindBtn}
+              data-active={form.kind === 'http' || undefined}
+              onClick={() => { setForm((prev) => ({ ...prev, kind: 'http' })) }}
+            >
+              公开查询
+              <small>固定的公网 HTTPS GET</small>
+            </button>
           </div>
         </div>
 
@@ -374,6 +403,12 @@ export function LocalToolEditor({ open, item, targets, taken = new Set(), onClos
             onSetFixed={(name, value) => {
               setForm((prev) => ({ ...prev, fixed: { ...prev.fixed, [name]: value } }))
             }}
+          />
+        ) : form.kind === 'http' ? (
+          <HttpLookupFields
+            draft={form.http}
+            onChange={(http) => { setForm((prev) => ({ ...prev, http })) }}
+            onUseExample={() => { setForm((prev) => withHunanEtc(prev, editing)) }}
           />
         ) : (
           <label className={css.field}>

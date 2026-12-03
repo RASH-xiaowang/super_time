@@ -12,7 +12,7 @@
  * @module panels/task-center-limit-fields
  */
 import { PHOTO_LIMIT_MAX, PHOTO_LIMIT_MIN, clampPhotoLimit } from './task-center.ts'
-import { TEXT_LIMIT_MAX, TEXT_LIMIT_MIN, clampTextLimit } from './task-center-limits.ts'
+import { FILE_LIMIT_MAX, FILE_LIMIT_MIN, TEXT_LIMIT_MAX, TEXT_LIMIT_MIN, clampFileLimit, clampTextLimit } from './task-center-limits.ts'
 import css from './task-center.module.css'
 
 /** 两个数量字段共用的 props 形状。 */
@@ -79,6 +79,36 @@ export function TextLimitField({ value, error, inputRef, onChange }: LimitFieldP
           onChange={(e) => { onChange(clampTextLimit(Number(e.target.value))) }}
         />
         <span className={css.photoUnit}>条（0 = 不额外带文本，最多 {TEXT_LIMIT_MAX} 条）</span>
+      </div>
+      {error !== undefined && <span className={css.errorText} role="alert">{error}</span>}
+    </div>
+  )
+}
+
+/**
+ * 文件个数输入（0 = 不带文件，最多 9 个）。
+ *
+ * 只算触发人自己发的文件。回调里带的是本机文件路径，不是文件内容。
+ */
+export function FileLimitField({ value, error, inputRef, onChange }: LimitFieldProps): React.JSX.Element {
+  return (
+    <div className={css.field}>
+      <span className={css.fieldLabel}>文件个数（触发时随记录带上的触发人文件）</span>
+      <div className={css.photoRow}>
+        <input
+          ref={inputRef}
+          className={`${css.input} ${css.photoInput}`}
+          type="number"
+          inputMode="numeric"
+          min={FILE_LIMIT_MIN}
+          max={FILE_LIMIT_MAX}
+          step={1}
+          value={String(value)}
+          aria-label="文件个数"
+          aria-invalid={error !== undefined}
+          onChange={(e) => { onChange(clampFileLimit(Number(e.target.value))) }}
+        />
+        <span className={css.photoUnit}>个（0 = 不带文件，最多 {FILE_LIMIT_MAX} 个）</span>
       </div>
       {error !== undefined && <span className={css.errorText} role="alert">{error}</span>}
     </div>

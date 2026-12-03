@@ -130,6 +130,17 @@ describe('签名令牌：格式 / 过期 / 篡改 / 路径白名单', () => {
     const expiresAt = Date.now() + 60_000
     const bad = signRpaMediaToken(key, { recordId: 42, rel: '../outside.jpg', expiresAt })
     expect(verifyRpaMediaToken(key, bad, Date.now())).toBeNull()
+    const pdf = signRpaMediaToken(key, {
+      recordId: 42,
+      rel: 'msg/file/2026-12/合同.pdf',
+      expiresAt,
+    })
+    expect(verifyRpaMediaToken(key, pdf, Date.now())?.rel).toBe('msg/file/2026-12/合同.pdf')
+    expect(verifyRpaMediaToken(key, signRpaMediaToken(key, {
+      recordId: 42,
+      rel: 'msg/file/2026-12/../../secret.pdf',
+      expiresAt,
+    }), Date.now())).toBeNull()
   })
 })
 

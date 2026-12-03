@@ -14,6 +14,7 @@ import type { ChatAiReplyGenerationResult } from './types.ts'
 import { runReplyWithTools } from '../reply-tools/runtime.ts'
 import { DISABLED_REPLY_TOOLS_CONFIG } from '../reply-tools/types.ts'
 import type { ReplyToolsConfig } from '../reply-tools/types.ts'
+import type { HttpLookupTool } from '../http-lookup-tools.ts'
 
 export type ChatAiReplyGenerateFn = (input: {
   system: string
@@ -30,6 +31,7 @@ export type ChatAiReplyGenerateFn = (input: {
 export interface ChatAiReplyGeneratorDeps {
   ctx: () => Context
   toolConfig?: () => ReplyToolsConfig
+  httpLookups?: () => readonly HttpLookupTool[]
 }
 
 /** 默认生成器：使用 DSH 设置中的对话模型，并限制单次输出长度。 */
@@ -83,7 +85,11 @@ export function createDefaultChatAiReplyGenerator(
       try {
         if (input.publicText !== undefined) {
           const run = await runReplyWithTools({ llm: ctx.llm, options,
-            context: { publicText: input.publicText, config: deps.toolConfig?.() ?? DISABLED_REPLY_TOOLS_CONFIG }, outputMode: 'reply' })
+            context: {
+              publicText: input.publicText,
+              config: deps.toolConfig?.() ?? DISABLED_REPLY_TOOLS_CONFIG,
+              httpLookups: deps.httpLookups?.() ?? [],
+            }, outputMode: 'reply' })
           const text = normalizeChatAiReplyText(run.text)
           return text === '' ? { ok: false, text: '', error: '模型没有返回可用文本', model: modelLabel }
             : { ok: true, text, model: modelLabel, toolCalls: run.observations, toolSources: run.sources }

@@ -149,7 +149,7 @@ export function readToolConfig(decryptedDir: string): ToolConfigSnapshot {
           name,
           title: taskCellStr(row['title']),
           description: taskCellStr(row['description']),
-          kind: kindText === 'alias' ? 'alias' : 'answer',
+          kind: kindText === 'alias' ? 'alias' : kindText === 'http' ? 'http' : 'answer',
           target: taskCellStr(row['target']),
           fixed: parsePrimitiveMap(row['fixed']),
           answer: taskCellStr(row['answer']),

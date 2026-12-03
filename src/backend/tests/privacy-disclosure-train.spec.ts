@@ -57,8 +57,8 @@ describe('privacy consent / trust / runtime disclosure train', () => {
   })
   it('does not downgrade existing consent version or remove independent summary push', () => {
     const version = /PRIVACY_VERSION\s*=\s*(\d+)/.exec(read('src/client/ui-app/privacy/consent.ts'))?.[1]
-    expect(version).toBe('41')
-    expect(doc).toContain('生效版本：**v41**')
+    expect(version).toBe('42')
+    expect(doc).toContain('生效版本：**v42**')
     expect(read('src/backend/wechat-data/src/remotes/summary.ts')).toContain('pushSummaryToWebhook')
   })
 })

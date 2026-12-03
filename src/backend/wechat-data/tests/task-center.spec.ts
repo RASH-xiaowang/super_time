@@ -85,6 +85,7 @@ function taskInput(overrides: Partial<TaskInfoInput> = {}): TaskInfoInput {
     keywords: ['发票'],
     photoLimit: 0,
     textLimit: 0,
+    fileLimit: 0,
     callbackUrl: 'https://callback.example/hook',
     status: 'ready',
     ...overrides,
@@ -843,6 +844,45 @@ describe('触发文本：按 textLimit 取触发人最近 N 条并按时间正�
       keywords: ['报销'], status: 'ready', callbackUrl: 'https://callback.example/hook',
     }).ok).toBe(true)
     expect(listTaskInfos(decrypted).items[0]?.textLimit, '缺省 textLimit 不该把已配的条数清零').toBe(3)
+  })
+})
+
+describe('触发文件：按 fileLimit 取触发人最近 N 个文件，回调带本机路径', () => {
+  it('fileLimit=1 写出文件名和本机路径，并放进回调', async () => {
+    const base = join(decrypted, 'wechat-raw')
+    const folder = join(base, 'msg', 'file', '2023-11')
+    mkdirSync(folder, { recursive: true })
+    const filePath = join(folder, '报价单.pdf')
+    writeFileSync(filePath, 'pdf')
+    const xml = '<?xml version="1.0"?><msg><appmsg><type>6</type><title>报价单.pdf</title>'
+      + '<appattach><totallen>3</totallen></appattach></appmsg></msg>'
+    seedMessages(PRIVATE_TALKER, [
+      { localId: 1, sortSeq: 10, createTime: 1_700_000_000, sender: 'wxid_lisi', type: 49, text: xml },
+    ])
+    expect(saveTaskInfo(decrypted, taskInput({ fileLimit: 1, photoLimit: 0 })).ok).toBe(true)
+    seedMessages(PRIVATE_TALKER, [
+      { localId: 2, sortSeq: 20, createTime: 1_700_000_100, sender: 'wxid_lisi', text: '发票 来了' },
+    ])
+    expect(scanTaskTriggers(decrypted, { selfUsername: SELF, wechatBaseDir: base }).created).toBe(1)
+    const record = listTaskTriggers(decrypted).items[0]
+    expect(record?.files.map((item) => item.name)).toEqual(['报价单.pdf'])
+    expect(record?.files[0]?.path).toBe(filePath)
+
+    const calls: Array<{ init: RequestInit }> = []
+    const deps = dispatchDeps({
+      wechatBaseDir: base,
+      mediaLinks: () => (rel) => ({ url: 'http://192.168.1.2:5032/api/rpa-media/' + rel }),
+      fetchImpl: async (_url: string, init?: RequestInit): Promise<Response> => {
+        calls.push({ init: init ?? {} })
+        return new Response('{"ok":true}', { status: 200 })
+      },
+    })
+    expect((await dispatchTaskCallback(decrypted, decoded, firstTriggerId(), deps)).status).toBe('sent')
+    const body = JSON.parse(String(calls[0]?.init.body)) as { files: Array<{ name: string; path?: string; url?: string }> }
+    expect(body.files[0]?.name).toBe('报价单.pdf')
+    expect(body.files[0]?.path).toBeUndefined()
+    expect(body.files[0]?.url).toBe('http://192.168.1.2:5032/api/rpa-media/msg/file/2023-11/报价单.pdf')
+    expect(listTaskTriggers(decrypted).items[0]?.files[0]?.url).toBe(body.files[0]?.url)
   })
 })
 

@@ -309,6 +309,34 @@ describe('默认绑定地址：物理网卡优先，虚拟网卡与 APIPA 排后
   })
 })
 
+describe('局域网监听面：套接字听所有网卡，对外地址仍是那一个局域网 IP', () => {
+  const { resolveListenEndpoint, firewallRuleArgs } = require(join(ROOT, 'src', 'backend', 'http-network-config.js')) as {
+    resolveListenEndpoint: (bindHost?: string, addresses?: Array<{ address: string }>) => { bind: string, advertise: string }
+    firewallRuleArgs: (action: 'add' | 'delete', port?: number) => string[]
+  }
+
+  it('有局域网地址时绑 0.0.0.0，链接里仍写排序后的第一名', () => {
+    const endpoint = resolveListenEndpoint(undefined, [{ address: '192.168.1.2' }, { address: '192.168.137.1' }])
+    expect(endpoint.bind, '只绑一个具体 IP 时，别的电脑经常连不上').toBe('0.0.0.0')
+    expect(endpoint.advertise).toBe('192.168.1.2')
+  })
+
+  it('测试指定的地址与没有局域网地址时，都不改成 0.0.0.0', () => {
+    expect(resolveListenEndpoint('127.0.0.1')).toEqual({ bind: '127.0.0.1', advertise: '127.0.0.1' })
+    expect(resolveListenEndpoint(undefined, [])).toEqual({ bind: '127.0.0.1', advertise: '127.0.0.1' })
+  })
+
+  it('防火墙放行只开当前 TCP 端口，停服时按同名规则删除', () => {
+    expect(firewallRuleArgs('add', 5032)).toEqual([
+      'advfirewall', 'firewall', 'add', 'rule', 'name=Super Time 远程访问',
+      'dir=in', 'action=allow', 'protocol=TCP', 'localport=5032', 'profile=any',
+    ])
+    expect(firewallRuleArgs('delete')).toEqual([
+      'advfirewall', 'firewall', 'delete', 'rule', 'name=Super Time 远程访问',
+    ])
+  })
+})
+
 describe('连接资源上限：长任务响应不能超时，慢请求接收必须有硬时限', () => {
   it('socket 空闲超时保留为 0，但 requestTimeout 有有限值', () => {
     expect(REQUEST_TIMEOUT_MS).toBeGreaterThan(0)

@@ -340,9 +340,10 @@ export interface MessageByLocalIdResult {
  *
  * Attachment export must derive the file name, size, MD5 and creation time from
  * the message itself; taking those values from renderer props would let a stale
- * or forged card point at another conversation's same-name file. A duplicate
- * local id across shards is treated as ambiguous and rejected rather than
- * guessing.
+ * or forged card point at another conversation's same-name file. WeChat 4.x
+ * often keeps the same local id in more than one message shard. Those copies
+ * are the same message, so the newest non-empty row is used instead of refusing
+ * the export.
  * @param decryptedDir - decrypted data root.
  * @param talker - conversation username or legacy message-table reference.
  * @param localId - conversation-scoped message id.
@@ -377,7 +378,7 @@ export function queryMessageByLocalId(
           [sel('local_id', '0'), sel('sort_seq', 'local_id'), sel('local_type', '0'), sel('is_sender', '0'),
             sel('create_time', '0'), sel('real_sender_id', '0'), sel('message_content', 'NULL'), serverSel,
             sel('source', 'NULL')].join(', '),
-          'FROM "' + table + '" WHERE local_id = ? LIMIT 2',
+          'FROM "' + table + '" WHERE local_id = ?',
         ].join(' ')).all(localId) as Array<Record<string, unknown>>
         for (const row of rows) matches.push(rawMsgRow(shard, row, sel, selfUsername))
       } catch {
@@ -388,13 +389,20 @@ export function queryMessageByLocalId(
     if (matches.length === 0) {
       return { found: false, error: '消息库中找不到这条消息（可能已删除或尚未同步）' }
     }
-    if (matches.length > 1) {
-      return { found: false, error: '消息 id 在本地库中不唯一，已拒绝按猜测导出' }
+    // 同一 local_id 常在多个消息分片里各有一份。有正文的、sort_seq 更大的那份
+    // 是当前会话里能看到的那条，导出就用它。
+    matches.sort((a, b) => {
+      const weight = (row: RawMsgRow): number => row.content.length > 0 ? 1 : 0
+      return weight(b) - weight(a) || b.sortSeq - a.sortSeq || b.createTime - a.createTime
+    })
+    const chosen = matches[0]
+    if (chosen === undefined) {
+      return { found: false, error: '消息库中找不到这条消息（可能已删除或尚未同步）' }
     }
     const meta = contactMeta(decryptedDir)
     const isGroup = identity.username.endsWith('@chatroom')
     const message = toWechatMessages(
-      matches,
+      [chosen],
       identity.username,
       isGroup,
       meta.names,

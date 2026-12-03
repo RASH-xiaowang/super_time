@@ -6,7 +6,7 @@
  * {@link RpaVendorAdapter}；核心管道（`dispatch.ts`）只认这个接口，不认识具体厂商。
  */
 import type { RpaVendorDescriptor, RpaTriggerConfig } from '../../types-rpa.ts'
-import type { TaskTriggerImage, TaskTriggerText } from '../../types.ts'
+import type { TaskTriggerFile, TaskTriggerImage, TaskTriggerText } from '../../types.ts'
 import type { RetryFetch } from '../../net/fetch-retry.ts'
 
 /**
@@ -43,6 +43,8 @@ export interface RpaRecordContext {
   images: TaskTriggerImage[]
   /** 触发时携带的文本消息（时间正序；只含触发人发的文本）。缺省 = 未配置。 */
   texts?: TaskTriggerText[]
+  /** 触发时携带的文件（时间正序；`path` 是本机文件地址）。 */
+  files?: TaskTriggerFile[]
 }
 
 /** 一次投递的完整上下文（模板占位符的顶层根）。 */

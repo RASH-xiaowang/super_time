@@ -30,6 +30,8 @@ import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import { readReplyToolsConfig } from '../config/wechat-config.ts'
 import { runReplyWithTools, replyToolInputCost, REPLY_TOOL_INPUT_LIMIT, REPLY_TOOL_RESULT_RESERVE, REPLY_TOOL_RULES } from '../query/reply-tools/runtime.ts'
+import { httpLookupSchema, loadEnabledHttpLookups } from '../query/http-lookup-tools.ts'
+import { REPLY_TOOL_SCHEMAS } from '../query/reply-tools/registry.ts'
 import type { ReplyToolRunResult } from '../query/reply-tools/runtime.ts'
 
 /**
@@ -200,6 +202,8 @@ async function suggestRepliesOf(
   if (!sel || !sel.provider || !sel.model) return { ok: false, error: 'LLM/模型不可用' }
   const modelLabel = sel.provider + '/' + sel.model
   const toolConfig = readReplyToolsConfig(rc.dirs().decrypted)
+  const httpLookups = loadEnabledHttpLookups(rc.dirs().decrypted)
+  const replySchemas = [...REPLY_TOOL_SCHEMAS, ...httpLookups.map((tool) => httpLookupSchema(tool))]
   const toolCapability = [toolConfig.weatherProvider, toolConfig.weatherAccess, Boolean(toolConfig.weatherApiKey), toolConfig.searchProvider, Boolean(toolConfig.searchApiKey)].join(':')
   const cacheKey = replySuggestCacheKey({
     talker,
@@ -252,7 +256,7 @@ async function suggestRepliesOf(
   const systemPrompt = '你是微信聊天助手。只输出候选回复本身，不要解释、不要客套，也不要复述上下文。'
   let prompt = buildReplyPrompt(promptLines, promptSnippets, want, targetLine)
   // Reserve tool schemas/results inside the SAME hard input ceiling, never raise it.
-  const cost = (): number => replyToolInputCost(systemPrompt + REPLY_TOOL_RULES, [createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: 'plugin', plugin: 'dsh-wechat-data' } })])
+  const cost = (): number => replyToolInputCost(systemPrompt + REPLY_TOOL_RULES, [createUserMessage({ content: [{ type: 'text', text: prompt }], source: { kind: 'plugin', plugin: 'dsh-wechat-data' } })], replySchemas)
   while (cost() + REPLY_TOOL_RESULT_RESERVE > REPLY_TOOL_INPUT_LIMIT && (promptLines.length > 1 || promptSnippets.length > 0)) {
     if (promptLines.length > 1) promptLines.shift()
     else promptSnippets.pop()
@@ -282,7 +286,7 @@ async function suggestRepliesOf(
     toolRun = await runReplyWithTools({
       llm: { stream: options => streamWithDeadline<StreamChunk>(llm.stream(options), FIRST_TOKEN_TIMEOUT_MS) },
       options: opts,
-      context: { publicText: targetLine || latestPeer, config: toolConfig },
+      context: { publicText: targetLine || latestPeer, config: toolConfig, httpLookups },
       outputMode: 'candidates',
     })
   } catch (e) {

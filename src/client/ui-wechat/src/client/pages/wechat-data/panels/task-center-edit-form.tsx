@@ -60,7 +60,7 @@ import {
   type TaskEditDraft,
 } from './task-center.ts'
 import css from './task-center.module.css'
-import { PhotoLimitField, TextLimitField } from './task-center-limit-fields.tsx'
+import { FileLimitField, PhotoLimitField, TextLimitField } from './task-center-limit-fields.tsx'
 import triggerCss from './task-center-trigger.module.css'
 import { paramEntriesOf } from './task-center-param-list.ts'
 import { ParamListField } from './task-center-param-list-field.tsx'
@@ -540,12 +540,13 @@ function useTaskDraftState(
   keywordRef: React.MutableRefObject<HTMLInputElement | null>
   photoRef: React.MutableRefObject<HTMLInputElement | null>
   textRef: React.MutableRefObject<HTMLInputElement | null>
+  fileRef: React.MutableRefObject<HTMLInputElement | null>
   selectRef: React.MutableRefObject<HTMLSelectElement | null>
   fieldRefsRef: React.MutableRefObject<Record<string, HTMLElement | null>>
   commitKeyword: () => void
   dropKeyword: (keyword: string) => void
   onKeywordKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => void
-  patchBase: <K extends 'name' | 'keywords' | 'photoLimit' | 'textLimit' | 'mentionMeOnly' | 'greetingEnabled' | 'greetingText'>(key: K, value: TaskEditDraft[K]) => void
+  patchBase: <K extends 'name' | 'keywords' | 'photoLimit' | 'textLimit' | 'fileLimit' | 'mentionMeOnly' | 'greetingEnabled' | 'greetingText'>(key: K, value: TaskEditDraft[K]) => void
   patchConfig: (key: string, value: RpaConfigValue) => void
   patchSecret: (key: string, value: string) => void
   changeTriggerMethod: (method: string) => void
@@ -560,6 +561,7 @@ function useTaskDraftState(
   const keywordRef = useRef<HTMLInputElement | null>(null)
   const photoRef = useRef<HTMLInputElement | null>(null)
   const textRef = useRef<HTMLInputElement | null>(null)
+  const fileRef = useRef<HTMLInputElement | null>(null)
   const selectRef = useRef<HTMLSelectElement | null>(null)
   /** 厂商字段 key → 输入框（校验失败时把焦点移过去；map 字段取第一行）。 */
   const fieldRefsRef = useRef<Record<string, HTMLElement | null>>({})
@@ -618,7 +620,7 @@ function useTaskDraftState(
   }, [commitKeyword, dropKeyword, draft.keywords, keywordInput])
 
   /** 就地写回一个基础字段（任务名/关键词/照片/@过滤），并清掉该字段错误。 */
-  const patchBase = useCallback(<K extends 'name' | 'keywords' | 'photoLimit' | 'textLimit' | 'mentionMeOnly' | 'greetingEnabled' | 'greetingText'>(
+  const patchBase = useCallback(<K extends 'name' | 'keywords' | 'photoLimit' | 'textLimit' | 'fileLimit' | 'mentionMeOnly' | 'greetingEnabled' | 'greetingText'>(
     key: K,
     value: TaskEditDraft[K],
   ): void => {
@@ -697,6 +699,7 @@ function useTaskDraftState(
     keywordRef,
     photoRef,
     textRef,
+    fileRef,
     selectRef,
     fieldRefsRef,
     commitKeyword,
@@ -723,6 +726,7 @@ function useTaskFormActions(options: {
   keywordRef: React.MutableRefObject<HTMLInputElement | null>
   photoRef: React.MutableRefObject<HTMLInputElement | null>
   textRef: React.MutableRefObject<HTMLInputElement | null>
+  fileRef: React.MutableRefObject<HTMLInputElement | null>
   fieldRefsRef: React.MutableRefObject<Record<string, HTMLElement | null>>
   onSave: (input: TaskInfoInput) => Promise<TaskInfoMutationResult>
   onSetStatus: (status: TaskInfoStatus) => Promise<TaskInfoMutationResult>
@@ -748,7 +752,8 @@ function useTaskFormActions(options: {
     else if (found.keywords !== undefined) options.keywordRef.current?.focus()
     else if (found.photoLimit !== undefined) options.photoRef.current?.focus()
     else if (found.textLimit !== undefined) options.textRef.current?.focus()
-  }, [descriptor, options.fieldRefsRef, options.keywordRef, options.photoRef, options.textRef, options.selectRef])
+    else if (found.fileLimit !== undefined) options.fileRef.current?.focus()
+  }, [descriptor, options.fieldRefsRef, options.keywordRef, options.photoRef, options.textRef, options.fileRef, options.selectRef])
 
   /**
    * 校验并提交。
@@ -838,6 +843,7 @@ export function TaskEditForm(props: TaskEditFormProps): React.JSX.Element {
     keywordRef: state.keywordRef,
     photoRef: state.photoRef,
     textRef: state.textRef,
+    fileRef: state.fileRef,
     fieldRefsRef: state.fieldRefsRef,
     onSave,
     onSetStatus,
@@ -924,6 +930,13 @@ export function TaskEditForm(props: TaskEditFormProps): React.JSX.Element {
         error={errors.textLimit}
         inputRef={state.textRef}
         onChange={(value) => { state.patchBase('textLimit', value) }}
+      />
+
+      <FileLimitField
+        value={draft.fileLimit}
+        error={errors.fileLimit}
+        inputRef={state.fileRef}
+        onChange={(value) => { state.patchBase('fileLimit', value) }}
       />
 
       <label className={css.mentionRow}>

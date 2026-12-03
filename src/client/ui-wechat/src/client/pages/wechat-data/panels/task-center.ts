@@ -33,7 +33,7 @@ import type {
   TaskTriggerScanResult,
 } from '@deepseek-ai/dsh-wechat-data/types'
 import { fmtDateTimeSec } from '../utils/format.ts'
-import { TEXT_LIMIT_MAX, TEXT_LIMIT_MIN, clampTextLimit } from './task-center-limits.ts'
+import { FILE_LIMIT_MAX, FILE_LIMIT_MIN, TEXT_LIMIT_MAX, TEXT_LIMIT_MIN, clampFileLimit, clampTextLimit } from './task-center-limits.ts'
 import {
   defaultParamListValue,
   flattenConfigValues,
@@ -111,7 +111,7 @@ export const PHOTO_LIMIT_MIN = 0
 export const PHOTO_LIMIT_MAX = 9
 
 // 文本条数的区间与文案在 `task-center-limits.ts`（M21 行数上限：主文件只留照片这一轴）。
-export { TEXT_LIMIT_MAX, TEXT_LIMIT_MIN, clampTextLimit, textLimitLabel } from './task-center-limits.ts'
+export { FILE_LIMIT_MAX, FILE_LIMIT_MIN, TEXT_LIMIT_MAX, TEXT_LIMIT_MIN, clampFileLimit, clampTextLimit, fileLimitLabel, textLimitLabel } from './task-center-limits.ts'
 
 /**
  * 把输入框里的任意数字收进合法区间。
@@ -738,6 +738,7 @@ export interface TaskEditDraft {
   keywords: string[]
   photoLimit: number
   textLimit: number
+  fileLimit: number
   mentionMeOnly: boolean
   greetingEnabled: boolean
   greetingText: string
@@ -767,6 +768,7 @@ export function draftFromTask(task: TaskInfo, descriptor: RpaVendorDescriptor | 
     keywords: [...task.keywords],
     photoLimit: task.photoLimit,
     textLimit: task.textLimit,
+    fileLimit: task.fileLimit,
     mentionMeOnly: task.mentionMeOnly,
     greetingEnabled: task.greetingEnabled,
     greetingText: task.greetingText,
@@ -782,6 +784,7 @@ export interface TaskDraftErrors {
   keywords?: string
   photoLimit?: string
   textLimit?: string
+  fileLimit?: string
   greetingText?: string
   /** 触发方式本身不可用（厂商已下线 / 目录读取失败）。 */
   triggerMethod?: string
@@ -795,6 +798,7 @@ export function hasDraftErrors(errors: TaskDraftErrors): boolean {
     || errors.keywords !== undefined
     || errors.photoLimit !== undefined
     || errors.textLimit !== undefined
+    || errors.fileLimit !== undefined
     || errors.greetingText !== undefined
     || errors.triggerMethod !== undefined
     || Object.keys(errors.fields ?? {}).length > 0
@@ -824,6 +828,9 @@ export function validateTaskDraft(draft: TaskEditDraft, descriptor: RpaVendorDes
   }
   if (!Number.isInteger(draft.textLimit) || draft.textLimit < TEXT_LIMIT_MIN || draft.textLimit > TEXT_LIMIT_MAX) {
     errors.textLimit = `文本条数需为 ${String(TEXT_LIMIT_MIN)}–${String(TEXT_LIMIT_MAX)} 的整数（0 = 不带文本）`
+  }
+  if (!Number.isInteger(draft.fileLimit) || draft.fileLimit < FILE_LIMIT_MIN || draft.fileLimit > FILE_LIMIT_MAX) {
+    errors.fileLimit = `文件个数需为 ${String(FILE_LIMIT_MIN)}–${String(FILE_LIMIT_MAX)} 的整数（0 = 不带文件）`
   }
   if (descriptor === null) {
     errors.triggerMethod = '触发方式不可用（厂商已下线），请重新选择'
@@ -959,6 +966,7 @@ export function taskSaveInput(task: TaskInfo, draft: TaskEditDraft, descriptor: 
     keywords: draft.keywords.map((k) => k.trim()).filter((k) => k !== ''),
     photoLimit: clampPhotoLimit(draft.photoLimit),
     textLimit: clampTextLimit(draft.textLimit),
+    fileLimit: clampFileLimit(draft.fileLimit),
     mentionMeOnly: task.chatType === 'group' && draft.mentionMeOnly,
     greetingEnabled: draft.greetingEnabled,
     greetingText: draft.greetingText.trim(),

@@ -302,7 +302,8 @@ describe('H14：隐私声明 ↔ 出网点', () => {
     for (const withheld of ['API Key', '许可证', '备份', '白名单']) {
       expect(doc, `入站那一节没点名「${withheld}」不开放远程访问`).toContain(withheld)
     }
-    // 防火墙这一条要如实说明「应用没有管理员权限、不能替你加规则」
+    // 防火墙这一条要如实说明：会尝试加规则，没权限时仍要用户自己放行
+    expect(doc, '入站那一节没写明套接字听在 0.0.0.0，局域网其他电脑才连得上').toContain('0.0.0.0')
     expect(doc, '入站那一节没如实说明防火墙规则要用户自己放行').toMatch(/netsh advfirewall/)
   })
 

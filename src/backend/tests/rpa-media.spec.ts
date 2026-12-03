@@ -171,6 +171,30 @@ describe('GET /api/rpa-media/<token>：凭据在 URL 里，不要求会话', () 
     }
   })
 
+  it('中文文件名的聊天附件用 GET 返回 PDF 字节', async () => {
+    const f = fixture()
+    const account = join(f.dir, 'wx')
+    const fileDir = join(account, 'msg', 'file', '2026-12')
+    mkdirSync(fileDir, { recursive: true })
+    writeFileSync(join(fileDir, '合同.pdf'), Buffer.from('%PDF-test'))
+    writeFileSync(join(f.dataRoot, 'config.json'), JSON.stringify({
+      api_enabled: true,
+      api_port: randomPort(),
+      db_dir: join(account, 'db_storage'),
+    }))
+    const base = await serve(f)
+    const mod = await tokenModule()
+    const token = mod.signRpaMediaToken(mod.rpaMediaTokenKey(TOKEN), {
+      recordId: 22,
+      rel: 'msg/file/2026-12/合同.pdf',
+      expiresAt: Date.now() + mod.RPA_MEDIA_DEFAULT_TTL_MS,
+    })
+    const res = await fetch(base + RPA_MEDIA_PATH_PREFIX + token)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toContain('application/pdf')
+    expect(Buffer.from(await res.arrayBuffer()).toString('utf8')).toBe('%PDF-test')
+  })
+
   it('非 GET 返回 405（直链只读）', async () => {
     const f = fixture()
     const base = await serve(f)

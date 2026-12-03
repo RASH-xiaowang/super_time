@@ -1,4 +1,5 @@
 import { readReplyToolsConfig } from './config/wechat-config.ts'
+import { loadEnabledHttpLookups } from './query/http-lookup-tools.ts'
 /**
  * 会话级 AI 回复的 Remote 方法面。
  *
@@ -228,7 +229,11 @@ export abstract class GatewayChatAiReply extends GatewayMessageList {
       selfUsername: () => this.selfUsername(),
       op: (category, action, status, target, detail) => this.op(category, action, status, target, detail),
       gate: (feature, stats, texts) => this.privacyGate(feature, stats, texts),
-      generate: createDefaultChatAiReplyGenerator({ ctx: () => this._ctx, toolConfig: () => readReplyToolsConfig(this._dirs.decrypted) }),
+      generate: createDefaultChatAiReplyGenerator({
+        ctx: () => this._ctx,
+        toolConfig: () => readReplyToolsConfig(this._dirs.decrypted),
+        httpLookups: () => loadEnabledHttpLookups(this._dirs.decrypted),
+      }),
       decodeImages: ({ decryptedDir, talker, candidates }) => {
         const image = resolveImageKeyPair(this._dirs.decrypted)
         return decodeChatAiReplyImages(

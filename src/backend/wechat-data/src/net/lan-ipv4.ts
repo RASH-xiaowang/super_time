@@ -3,9 +3,9 @@
  *
  * ## 为什么需要它
  *
- * RPA 图片直链由**后端 worker** 生成，而 HTTP 监听面由**宿主进程**绑定。宿主
- * （`src/backend/http-server.js#lanAddresses`）只绑**一个**具体 IPv4，不是 `0.0.0.0`；
- * 因此 worker 拼链接时必须挑到**同一个地址**，否则链接看起来正常、实际连不上。
+ * RPA 图片直链由**后端 worker** 生成。宿主套接字听在 `0.0.0.0`，对外公布的仍是
+ * **一个**局域网 IPv4（`src/backend/http-server.js#lanAddresses` 排序后的第一名）。
+ * worker 拼链接时必须挑到**同一个地址**，否则链接看起来正常、实际连不上。
  *
  * 两份实现是进程隔离导致的（worker 是独立进程，不能直接调用宿主函数），排序规则必须
  * 逐条一致：虚拟网卡/隧道/APIPA 排在物理 Wi-Fi、以太网之后。`rpa-media.spec.ts` 有一条

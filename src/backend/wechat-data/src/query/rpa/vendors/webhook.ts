@@ -178,6 +178,19 @@ function callbackEnvelope(ctx: RpaInvocationContext): Omit<TaskCallbackPayload, 
       sender: item.sender,
       text: item.text,
     })),
+    files: (record.files ?? []).map((item) => {
+      const file: TaskCallbackPayload['files'][number] = {
+        localId: item.localId,
+        createTime: item.createTime,
+        sender: item.sender,
+        name: item.name,
+      }
+      if (item.fileMd5) file.fileMd5 = item.fileMd5
+      if (item.fileSize !== undefined && item.fileSize > 0) file.fileSize = item.fileSize
+      if (item.url) file.url = item.url
+      else if (item.error) file.error = item.error
+      return file
+    }),
     params: mapped as Record<string, string>,
   }
 }

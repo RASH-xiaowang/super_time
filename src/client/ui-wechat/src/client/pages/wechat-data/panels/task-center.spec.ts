@@ -703,6 +703,8 @@ describe('编辑草稿：基础字段', () => {
     expect(taskSaveInput(task, makeDraft({ textLimit: 4 }), WEBHOOK).textLimit).toBe(4)
     expect(taskSaveInput(task, makeDraft({ textLimit: 100 }), WEBHOOK).textLimit).toBe(9)
     expect(taskSaveInput(task, makeDraft({ textLimit: -2 }), WEBHOOK).textLimit).toBe(0)
+    expect(taskSaveInput(task, makeDraft({ fileLimit: 3 }), WEBHOOK).fileLimit).toBe(3)
+    expect(taskSaveInput(task, makeDraft({ fileLimit: 20 }), WEBHOOK).fileLimit).toBe(9)
   })
 
   it('草稿保留「仅匹配 @我」；单聊保存时强制归一为 false', () => {

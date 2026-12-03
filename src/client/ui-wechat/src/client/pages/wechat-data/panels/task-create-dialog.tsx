@@ -23,9 +23,9 @@ import { LoadingState, useDialogFocus, useEscapeToClose } from '../ui/kit.tsx'
 import { IconCloseOutline16, IconSearchOutline16 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Avatar } from './chats-support.tsx'
 import {
-  GROUP_TARGET_REQUIRED, KEYWORD_MAX_COUNT, KEYWORD_MAX_LEN, PHOTO_LIMIT_MAX, PHOTO_LIMIT_MIN,
+  FILE_LIMIT_MAX, FILE_LIMIT_MIN, GROUP_TARGET_REQUIRED, KEYWORD_MAX_COUNT, KEYWORD_MAX_LEN, PHOTO_LIMIT_MAX, PHOTO_LIMIT_MIN,
   TASK_NAME_MAX_LEN, TEXT_LIMIT_MAX, TEXT_LIMIT_MIN, addKeywordBatch, buildTaskInfoInputs, chatTypeLabel,
-  clampPhotoLimit, clampTextLimit, defaultTaskName, initialTaskCreateForm, photoHint, pickMembers, removeKeyword,
+  clampFileLimit, clampPhotoLimit, clampTextLimit, defaultTaskName, fileHint, initialTaskCreateForm, photoHint, pickMembers, removeKeyword,
   removeTaskTarget, textHint, toggleTaskTarget, validateTaskCreate,
   type TaskCreateForm, type TaskCreateSession, type TaskCreateTarget,
 } from './task-create.ts'
@@ -117,6 +117,28 @@ function PhotoLimitInput({ value, onChange }: {
  * @param props.onChange - 条数变化回调（已夹取）。
  * @returns 数字输入框 + 单位说明。
  */
+function FileLimitInput({ value, onChange }: {
+  value: number
+  onChange: (value: number) => void
+}): React.JSX.Element {
+  return (
+    <div className={css.photoInputRow}>
+      <input
+        type="number"
+        inputMode="numeric"
+        className={`${csscards.exportInput} ${css.photoInput}`}
+        value={String(value)}
+        min={FILE_LIMIT_MIN}
+        max={FILE_LIMIT_MAX}
+        step={1}
+        aria-label="文件个数"
+        onChange={(e) => { onChange(clampFileLimit(Number(e.target.value))) }}
+      />
+      <span className={kitCss.textMeta}>个（0 = 不带文件，最多 {FILE_LIMIT_MAX} 个）</span>
+    </div>
+  )
+}
+
 function TextLimitInput({ value, onChange }: {
   value: number
   onChange: (value: number) => void
@@ -366,6 +388,7 @@ interface TaskCreateFormPanelProps {
   onMentionMeOnlyChange: (checked: boolean) => void
   onPhotoLimitChange: (value: number) => void
   onTextLimitChange: (value: number) => void
+  onFileLimitChange: (value: number) => void
   onNameChange: (value: string) => void
   onToggleMember: (member: GroupMember) => void
   onRemoveTarget: (username: string) => void
@@ -464,6 +487,11 @@ function TaskCreateFormPanel(props: TaskCreateFormPanelProps): React.JSX.Element
             <span className={kitCss.textMeta}>携带触发人最近的文本条数</span>
             <TextLimitInput value={form.textLimit} onChange={props.onTextLimitChange} />
             <p className={cssshell.exportHint}>{textHint(form.textLimit)}</p>
+          </div>
+          <div className={cssshell.exportField}>
+            <span className={kitCss.textMeta}>携带触发人最近的文件个数</span>
+            <FileLimitInput value={form.fileLimit} onChange={props.onFileLimitChange} />
+            <p className={cssshell.exportHint}>{fileHint(form.fileLimit)}</p>
           </div>
         </div>
 
@@ -620,6 +648,7 @@ export function TaskCreateDialog({ session, onClose, onCreated }: TaskCreateDial
       keywords: merged.keywords,
       photoLimit: form.photoLimit,
       textLimit: form.textLimit,
+      fileLimit: form.fileLimit,
     })
     if (problem !== null) {
       setError(problem)
@@ -631,6 +660,7 @@ export function TaskCreateDialog({ session, onClose, onCreated }: TaskCreateDial
       keywords: merged.keywords,
       photoLimit: form.photoLimit,
       textLimit: form.textLimit,
+      fileLimit: form.fileLimit,
       mentionMeOnly: form.mentionMeOnly,
       name: form.name,
     })
@@ -745,6 +775,7 @@ export function TaskCreateDialog({ session, onClose, onCreated }: TaskCreateDial
             onMentionMeOnlyChange={(mentionMeOnly) => { setForm((prev) => ({ ...prev, mentionMeOnly })) }}
             onPhotoLimitChange={(photoLimit) => { setForm((prev) => ({ ...prev, photoLimit })) }}
             onTextLimitChange={(textLimit) => { setForm((prev) => ({ ...prev, textLimit })) }}
+            onFileLimitChange={(fileLimit) => { setForm((prev) => ({ ...prev, fileLimit })) }}
             onNameChange={(name) => { setForm((prev) => ({ ...prev, name })) }}
             onToggleMember={toggleMember}
             onRemoveTarget={(username) => {

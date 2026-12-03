@@ -94,6 +94,7 @@ export function createTaskCenterRemotes(rc: createTaskCenterRemotesInputs) {
         image.wechatBaseDir, image.aesKey, image.xorKey, options,
       ),
       gate: (feature, stats, texts) => rc.privacyGate(feature, stats, texts),
+      ...(image.wechatBaseDir ? { wechatBaseDir: image.wechatBaseDir } : {}),
     }
     if (rc.fetchImpl !== undefined) deps.fetchImpl = rc.fetchImpl
     if (rc.mediaLinks !== undefined) deps.mediaLinks = rc.mediaLinks
@@ -102,7 +103,10 @@ export function createTaskCenterRemotes(rc: createTaskCenterRemotesInputs) {
 
   /** 只扫描（同步）：记录落库即返回，不等投递 HTTP（网关调度器把投递拆成独立单飞）。 */
   const scanOnce = (): TaskTriggerScanResult =>
-    scanTaskTriggers(dirs().decrypted, { selfUsername: rc.selfUsername() })
+    scanTaskTriggers(dirs().decrypted, {
+      selfUsername: rc.selfUsername(),
+      ...(rc.imageContext().wechatBaseDir ? { wechatBaseDir: rc.imageContext().wechatBaseDir } : {}),
+    })
 
   /** 只投递待发记录（异步）：与扫描分开调度，慢请求不会堵住新消息的触发。 */
   const dispatchPending = (): Promise<PendingDispatchResult> =>

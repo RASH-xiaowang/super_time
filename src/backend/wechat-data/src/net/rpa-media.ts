@@ -60,6 +60,19 @@ export const RPA_MEDIA_IMAGE_EXTS: readonly string[] = [
   '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif',
 ]
 
+/**
+ * 允许经同一条直链读取的聊天文件扩展名。
+ *
+ * 只放文档和常见附件，不放可执行文件。路径还必须落在 `msg/file/年-月/` 下，
+ * 不能靠扩展名白名单单独放行任意相对路径。
+ */
+export const RPA_CHAT_FILE_EXTS: readonly string[] = [
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
+  '.txt', '.csv', '.md', '.zip', '.rar', '.7z',
+  '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp',
+  '.mp4', '.mov', '.mp3', '.wav', '.m4a',
+]
+
 /** 令牌载荷（签名内容与验签结果都是它）。 */
 export interface RpaMediaTokenPayload {
   /** 触发记录 id（排查用；也把令牌绑到某一条记录上）。 */
@@ -104,6 +117,26 @@ export function isSafeRpaMediaRel(rel: unknown): rel is string {
   }
   const lower = rel.toLowerCase()
   return RPA_MEDIA_IMAGE_EXTS.some((ext) => lower.endsWith(ext))
+}
+
+/**
+ * 聊天文件相对路径是否可以作为直链目标。
+ *
+ * 只接受 `msg/file/YYYY-MM/文件名.扩展名`：拒绝盘符、反斜杠、`..` 和额外目录。
+ * 宿主层还会再确认解析结果落在微信账号的 `msg/file` 目录里。
+ */
+export function isSafeRpaChatFileRel(rel: unknown): rel is string {
+  if (typeof rel !== 'string') return false
+  if (rel === '' || rel.length > REL_MAX) return false
+  if (rel.includes('\\') || rel.includes('\0') || rel.includes(':')) return false
+  const parts = rel.split('/')
+  if (parts.length !== 4) return false
+  if (parts[0] !== 'msg' || parts[1] !== 'file') return false
+  if (!/^\d{4}-\d{2}$/.test(parts[2] ?? '')) return false
+  const name = parts[3] ?? ''
+  if (name === '' || name === '.' || name === '..' || name.includes('..')) return false
+  const lower = name.toLowerCase()
+  return RPA_CHAT_FILE_EXTS.some((ext) => lower.endsWith(ext))
 }
 
 /** 载荷 → base64url（字段顺序固定，保证同一份载荷签出同一个令牌）。 */
@@ -170,7 +203,7 @@ export function verifyRpaMediaToken(key: Buffer, token: string, nowMs: number): 
   const [recordId, expiresAt, rel] = decoded as [unknown, unknown, unknown]
   if (typeof recordId !== 'number' || !Number.isInteger(recordId) || recordId <= 0) return null
   if (typeof expiresAt !== 'number' || !Number.isInteger(expiresAt)) return null
-  if (!isSafeRpaMediaRel(rel)) return null
+  if (!isSafeRpaMediaRel(rel) && !isSafeRpaChatFileRel(rel)) return null
   if (expiresAt <= nowMs) return null
   // 即便签名正确，也不接受超过上限的远期令牌：配置/调用方写错时不能变成长期凭据。
   if (expiresAt > nowMs + RPA_MEDIA_MAX_TTL_MS) return null

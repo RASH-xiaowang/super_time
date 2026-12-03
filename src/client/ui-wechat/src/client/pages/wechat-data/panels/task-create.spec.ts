@@ -118,7 +118,7 @@ describe('照片数量（2026-10-19：档位 → 可输入）', () => {
 })
 
 describe('提交前校验', () => {
-  const base = { chatType: 'private' as const, targetCount: 1, keywords: ['报价'], photoLimit: 3, textLimit: 0 }
+  const base = { chatType: 'private' as const, targetCount: 1, keywords: ['报价'], photoLimit: 3, textLimit: 0, fileLimit: 0 }
 
   it('单聊不需要目标用户；合法表单没有错误', () => {
     expect(validateTaskCreate(base)).toBeNull()
@@ -367,6 +367,7 @@ describe('表单初值', () => {
       keywordDraft: '',
       photoLimit: 3,
       textLimit: 0,
+      fileLimit: 0,
       mentionMeOnly: false,
       name: '',
       targets: [],

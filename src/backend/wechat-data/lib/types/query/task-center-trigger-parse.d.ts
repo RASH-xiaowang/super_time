@@ -11,7 +11,7 @@
  * @module query/task-center-trigger-parse
  */
 import { type CanonicalChatReference } from './message-identity.ts';
-import type { TaskTriggerImage, TaskTriggerText } from '../types.ts';
+import type { TaskTriggerFile, TaskTriggerImage, TaskTriggerText } from '../types.ts';
 /**
  * 触发记录**列表**只取 `rowToTrigger` 真正读的列（BQ-9：不再 `SELECT *`）。
  *
@@ -71,5 +71,7 @@ export declare function enrichTaskIdentities(decryptedDir: string, items: Array<
 }>): void;
 /** 触发图片数组解析（逐项校验形状，坏项丢弃）。 */
 export declare function parseTriggerImages(raw: unknown): TaskTriggerImage[];
+/** 触发文件数组解析（逐项校验形状，坏项丢弃）。只接受有文件名的条目。 */
+export declare function parseTriggerFiles(raw: unknown): TaskTriggerFile[];
 /** 触发文本数组解析（逐项校验形状，坏项丢弃）。只接受有正文的条目。 */
 export declare function parseTriggerTexts(raw: unknown): TaskTriggerText[];

@@ -28,6 +28,12 @@ export const TEXT_LIMIT_MIN = 0
 export const TEXT_LIMIT_MAX = 9
 /** 默认文本条数：0（只带触发那条；需要更多上下文时用户自己加）。 */
 export const DEFAULT_TEXT_LIMIT = 0
+/** 触发时携带的文件个数下限（0 = 不带文件）。 */
+export const FILE_LIMIT_MIN = 0
+/** 文件个数上限（与照片、文本同一档）。 */
+export const FILE_LIMIT_MAX = 9
+/** 默认不带文件：路径只在用户明确要带时才查。 */
+export const DEFAULT_FILE_LIMIT = 0
 /** 群成员一次最多画多少行（千人群一次画完会卡住整屏）。 */
 export const MEMBER_RENDER_LIMIT = 50
 /** 成员数超过这个值、且没有搜索词时，提示用户用搜索缩小范围。 */
@@ -69,6 +75,8 @@ export interface TaskCreateForm {
   photoLimit: number
   /** 携带文本条数（0..{@link TEXT_LIMIT_MAX}，只取触发人发的文本）。 */
   textLimit: number
+  /** 携带文件个数（0..{@link FILE_LIMIT_MAX}，只取触发人发的文件）。 */
+  fileLimit: number
   /** 群聊是否只匹配结构化 @ 登录账号的消息；单聊不展示该选项。 */
   mentionMeOnly: boolean
   /** 任务名（空 = 自动生成，提交时补默认名）。 */
@@ -87,6 +95,7 @@ export function initialTaskCreateForm(): TaskCreateForm {
     keywordDraft: '',
     photoLimit: DEFAULT_PHOTO_LIMIT,
     textLimit: DEFAULT_TEXT_LIMIT,
+    fileLimit: DEFAULT_FILE_LIMIT,
     mentionMeOnly: false,
     name: '',
     targets: [],
@@ -250,6 +259,24 @@ export function textHint(value: number): string {
     : `触发时取触发人最近 ${String(value)} 条文本消息（只算触发人自己发的）`
 }
 
+/** 某个数是否是可用的文件个数（0..{@link FILE_LIMIT_MAX} 的整数）。 */
+export function isValidFileLimit(value: number): boolean {
+  return Number.isInteger(value) && value >= FILE_LIMIT_MIN && value <= FILE_LIMIT_MAX
+}
+
+/** 把输入收进 0..{@link FILE_LIMIT_MAX}。 */
+export function clampFileLimit(value: number): number {
+  if (!Number.isFinite(value)) return FILE_LIMIT_MIN
+  return Math.min(FILE_LIMIT_MAX, Math.max(FILE_LIMIT_MIN, Math.trunc(value)))
+}
+
+/** 文件个数的说明。 */
+export function fileHint(value: number): string {
+  return value <= 0
+    ? '触发时不携带文件'
+    : `触发时取触发人最近 ${String(value)} 个文件，并把本机文件路径一起传出去`
+}
+
 /**
  * 会话类型的中文名（弹窗右上角徽标用）。
  * @param type - private/group。
@@ -290,6 +317,7 @@ export interface TaskCreateValidationInput {
   keywords: readonly string[]
   photoLimit: number
   textLimit: number
+  fileLimit: number
 }
 
 /**
@@ -304,6 +332,7 @@ export function validateTaskCreate(input: TaskCreateValidationInput): string | n
   if (input.keywords.some((kw) => kw.length > KEYWORD_MAX_LEN)) return `单个触发关键词不能超过 ${String(KEYWORD_MAX_LEN)} 个字符`
   if (!isValidPhotoLimit(input.photoLimit)) return `照片数量需为 ${String(PHOTO_LIMIT_MIN)}–${String(PHOTO_LIMIT_MAX)} 的整数（0 = 不带图片）`
   if (!isValidTextLimit(input.textLimit)) return `文本条数需为 ${String(TEXT_LIMIT_MIN)}–${String(TEXT_LIMIT_MAX)} 的整数（0 = 不带文本）`
+  if (!isValidFileLimit(input.fileLimit)) return `文件个数需为 ${String(FILE_LIMIT_MIN)}–${String(FILE_LIMIT_MAX)} 的整数（0 = 不带文件）`
   return null
 }
 
@@ -316,6 +345,8 @@ export interface BuildTaskInfoInputOptions {
   photoLimit: number
   /** 文本条数；缺省 = 0（不额外带文本）。 */
   textLimit?: number
+  /** 文件个数；缺省 = 0（不带文件）。 */
+  fileLimit?: number
   /** 群聊是否只匹配 @ 登录账号；缺省 = false。 */
   mentionMeOnly?: boolean
   /** 用户填的任务名；空串 = 自动生成。 */
@@ -354,6 +385,7 @@ export function buildTaskInfoInput(options: BuildTaskInfoInputOptions): TaskInfo
     keywords,
     photoLimit: options.photoLimit,
     textLimit: options.textLimit ?? 0,
+    fileLimit: options.fileLimit ?? 0,
     mentionMeOnly: isGroup && options.mentionMeOnly === true,
     status: 'incomplete',
   }
@@ -368,6 +400,8 @@ export interface BuildTaskInfoInputsOptions {
   photoLimit: number
   /** 文本条数；缺省 = 0（不额外带文本）。 */
   textLimit?: number
+  /** 文件个数；缺省 = 0（不带文件）。 */
+  fileLimit?: number
   mentionMeOnly?: boolean
   /** 用户填的任务名；空串 = 每个对象各自自动生成。 */
   name?: string
@@ -405,6 +439,7 @@ export function buildTaskInfoInputs(options: BuildTaskInfoInputsOptions): TaskIn
       keywords: options.keywords,
       photoLimit: options.photoLimit,
       textLimit: options.textLimit,
+      fileLimit: options.fileLimit,
       mentionMeOnly: options.mentionMeOnly,
       name: options.name,
     })]
@@ -423,6 +458,7 @@ export function buildTaskInfoInputs(options: BuildTaskInfoInputsOptions): TaskIn
     keywords: options.keywords,
     photoLimit: options.photoLimit,
     textLimit: options.textLimit,
+    fileLimit: options.fileLimit,
     mentionMeOnly: options.mentionMeOnly,
     name: appendMember ? customNameForTarget(options.name ?? '', target) : options.name,
   }))

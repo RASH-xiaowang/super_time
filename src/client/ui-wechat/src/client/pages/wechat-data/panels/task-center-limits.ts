@@ -31,3 +31,19 @@ export function clampTextLimit(value: number): number {
 export function textLimitLabel(limit: number): string {
   return limit <= 0 ? '不带文本' : `${String(limit)} 条文本`
 }
+
+/** 文件个数下限（0 = 不携带文件）。 */
+export const FILE_LIMIT_MIN = 0
+/** 文件个数上限（与后端 `FILE_LIMIT_MAX` 一致）。 */
+export const FILE_LIMIT_MAX = 9
+
+/** 把输入收进文件个数的合法区间。 */
+export function clampFileLimit(value: number): number {
+  if (!Number.isFinite(value)) return FILE_LIMIT_MIN
+  return Math.min(FILE_LIMIT_MAX, Math.max(FILE_LIMIT_MIN, Math.trunc(value)))
+}
+
+/** 文件个数文案（任务列表行用）。 */
+export function fileLimitLabel(limit: number): string {
+  return limit <= 0 ? '不带文件' : `${String(limit)} 个文件`
+}

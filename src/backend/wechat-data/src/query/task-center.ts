@@ -41,7 +41,7 @@ import { ensureInboundConsumeSchema } from './inbound-consume.ts'
 // 触发记录的 images/texts 解析在兄弟文件（M21 行数上限：主文件只留 CRUD 与校验）。
 // 同时从那里取「列表取列清单」与「本页身份 memo」——它们是同一件事（列表怎么读一行）。
 import {
-  chatRef, enrichTaskIdentities, parseTriggerImages, parseTriggerTexts,
+  chatRef, enrichTaskIdentities, parseTriggerFiles, parseTriggerImages, parseTriggerTexts,
   TASK_INFO_LIST_COLUMNS, TRIGGER_LIST_COLUMNS,
   type ChatRefMemo,
 } from './task-center-trigger-parse.ts'
@@ -109,6 +109,8 @@ const KEYWORD_MAX = 20
 const PHOTO_LIMIT_MAX = 9
 /** 触发时携带的文本条数上限（0 = 不带文本）。 */
 const TEXT_LIMIT_MAX = 9
+/** 触发时携带的文件个数上限（0 = 不带文件）。 */
+const FILE_LIMIT_MAX = 9
 /** 触发记录默认 / 最大返回条数。 */
 const TRIGGER_QUERY_DEFAULT = 100
 const TRIGGER_QUERY_MAX = 200
@@ -156,6 +158,7 @@ export function ensureTaskSchema(db: DatabaseSync): void {
     keywords TEXT NOT NULL DEFAULT '[]',
     photo_limit INTEGER NOT NULL DEFAULT 0,
     text_limit INTEGER NOT NULL DEFAULT 0,
+    file_limit INTEGER NOT NULL DEFAULT 0,
     mention_me_only INTEGER NOT NULL DEFAULT 0,
     greeting_enabled INTEGER NOT NULL DEFAULT 0,
     greeting_text TEXT NOT NULL DEFAULT '',
@@ -185,6 +188,7 @@ export function ensureTaskSchema(db: DatabaseSync): void {
     text TEXT NOT NULL DEFAULT '',
     images TEXT NOT NULL DEFAULT '[]',
     texts TEXT NOT NULL DEFAULT '[]',
+    files TEXT NOT NULL DEFAULT '[]',
     message_local_id INTEGER NOT NULL,
     message_sort_seq INTEGER NOT NULL,
     triggered_at INTEGER NOT NULL,
@@ -218,6 +222,7 @@ export function ensureTaskSchema(db: DatabaseSync): void {
 const TASK_INFO_COLUMN_MIGRATIONS: ReadonlyArray<readonly [string, string]> = [
   ['mention_me_only', 'ALTER TABLE task_info ADD COLUMN mention_me_only INTEGER NOT NULL DEFAULT 0'],
   ['text_limit', 'ALTER TABLE task_info ADD COLUMN text_limit INTEGER NOT NULL DEFAULT 0'],
+  ['file_limit', 'ALTER TABLE task_info ADD COLUMN file_limit INTEGER NOT NULL DEFAULT 0'],
   ['trigger_method', "ALTER TABLE task_info ADD COLUMN trigger_method TEXT NOT NULL DEFAULT 'webhook'"],
   ['bazhuayu_flow_id', "ALTER TABLE task_info ADD COLUMN bazhuayu_flow_id TEXT NOT NULL DEFAULT ''"],
   ['bazhuayu_api_key', "ALTER TABLE task_info ADD COLUMN bazhuayu_api_key TEXT NOT NULL DEFAULT ''"],
@@ -231,6 +236,7 @@ const TASK_INFO_COLUMN_MIGRATIONS: ReadonlyArray<readonly [string, string]> = [
 /** `task_triggers` 的历史补列清单（外部任务 id + 派发租约/围栏）。 */
 const TASK_TRIGGER_COLUMN_MIGRATIONS: ReadonlyArray<readonly [string, string]> = [
   ['texts', "ALTER TABLE task_triggers ADD COLUMN texts TEXT NOT NULL DEFAULT '[]'"],
+  ['files', "ALTER TABLE task_triggers ADD COLUMN files TEXT NOT NULL DEFAULT '[]'"],
   ['external_task_id', "ALTER TABLE task_triggers ADD COLUMN external_task_id TEXT NOT NULL DEFAULT ''"],
   ['callback_lease_owner', "ALTER TABLE task_triggers ADD COLUMN callback_lease_owner TEXT NOT NULL DEFAULT ''"],
   ['callback_lease_until', 'ALTER TABLE task_triggers ADD COLUMN callback_lease_until INTEGER NOT NULL DEFAULT 0'],
@@ -303,6 +309,7 @@ export function rowToTrigger(
     text: taskCellStr(r['text']),
     images: parseTriggerImages(r['images']),
     texts: parseTriggerTexts(r['texts']),
+    files: parseTriggerFiles(r['files']),
     messageLocalId: taskCellNum(r['message_local_id']),
     messageSortSeq: taskCellNum(r['message_sort_seq']),
     triggeredAt: taskCellNum(r['triggered_at']),
@@ -419,6 +426,7 @@ export function rowToTask(
     keywords: parseStringArray(r['keywords']),
     photoLimit: taskCellNum(r['photo_limit']),
     textLimit: taskCellNum(r['text_limit']),
+    fileLimit: taskCellNum(r['file_limit']),
     mentionMeOnly: taskCellNum(r['mention_me_only']) === 1,
     greetingEnabled: taskCellNum(r['greeting_enabled']) === 1,
     greetingText: taskCellStr(r['greeting_text']),
@@ -605,6 +613,7 @@ interface ResolvedTaskFields {
   keywords: string[]
   photoLimit: number
   textLimit: number
+  fileLimit: number
   mentionMeOnly: boolean
   greetingEnabled: boolean
   greetingText: string
@@ -721,6 +730,10 @@ function resolveTaskFields(
   const textLimit = input?.textLimit === undefined
     ? existingTextLimit
     : clampTaskInt(input.textLimit, 0, 0, TEXT_LIMIT_MAX)
+  const existingFileLimit = existing === undefined ? 0 : taskCellNum(existing['file_limit'])
+  const fileLimit = input?.fileLimit === undefined
+    ? existingFileLimit
+    : clampTaskInt(input.fileLimit, 0, 0, FILE_LIMIT_MAX)
   // 「仅匹配 @我」只对群聊生效：单聊没有结构化群 @ 列表，强行存 true 会永久不触发。
   const existingMentionMeOnly = existing === undefined ? false : taskCellNum(existing['mention_me_only']) === 1
   const mentionMeOnly = chatType === 'group' && (input?.mentionMeOnly === undefined
@@ -767,7 +780,7 @@ function resolveTaskFields(
   return {
     fields: {
       chatUsername, chatName, chatType, targetUsername, targetName,
-      keywords, photoLimit, textLimit, mentionMeOnly, greetingEnabled, greetingText, triggerMethod,
+      keywords, photoLimit, textLimit, fileLimit, mentionMeOnly, greetingEnabled, greetingText, triggerMethod,
       triggerConfig: validated.config, triggerSecrets: secretsResult.secrets,
       triggerVendorVersion: vendor.descriptor.version, status, name,
     },
@@ -854,14 +867,14 @@ export function saveTaskInfo(decryptedDir: string, input: TaskInfoInput, selfUse
           : taskCellNum(existing['last_scan_seq'])
         db.prepare(`UPDATE task_info SET
           name = ?, chat_username = ?, chat_name = ?, chat_type = ?, target_username = ?, target_name = ?,
-          keywords = ?, photo_limit = ?, text_limit = ?, mention_me_only = ?, greeting_enabled = ?, greeting_text = ?,
+          keywords = ?, photo_limit = ?, text_limit = ?, file_limit = ?, mention_me_only = ?, greeting_enabled = ?, greeting_text = ?,
           trigger_method = ?, trigger_config = ?,
           trigger_secret = ?, trigger_vendor_version = ?, callback_url = ?, bazhuayu_flow_id = ?,
           bazhuayu_api_key = ?, status = ?, last_scan_seq = ?, updated_at = ?
           WHERE id = ?`).run(
           fields.name, fields.chatUsername, fields.chatName, fields.chatType,
           fields.targetUsername, fields.targetName, JSON.stringify(fields.keywords), fields.photoLimit,
-          fields.textLimit, fields.mentionMeOnly ? 1 : 0, fields.greetingEnabled ? 1 : 0, fields.greetingText,
+          fields.textLimit, fields.fileLimit, fields.mentionMeOnly ? 1 : 0, fields.greetingEnabled ? 1 : 0, fields.greetingText,
           fields.triggerMethod, JSON.stringify(fields.triggerConfig),
           JSON.stringify(fields.triggerSecrets), fields.triggerVendorVersion, legacy.callbackUrl,
           legacy.bazhuayuFlowId, legacy.bazhuayuApiKey, fields.status, watermark, now, id,
@@ -872,14 +885,14 @@ export function saveTaskInfo(decryptedDir: string, input: TaskInfoInput, selfUse
       // 新建：水位初始化成该会话当前最大 sort_seq（避免一启用就回扫历史）。
       const watermark = currentMaxSortSeq(decryptedDir, fields.chatUsername, selfUsername)
       const info = db.prepare(`INSERT INTO task_info
-        (name, chat_username, chat_name, chat_type, target_username, target_name, keywords, photo_limit, text_limit,
+        (name, chat_username, chat_name, chat_type, target_username, target_name, keywords, photo_limit, text_limit, file_limit,
          mention_me_only, greeting_enabled, greeting_text, trigger_method, trigger_config, trigger_secret, trigger_vendor_version,
          callback_url, bazhuayu_flow_id, bazhuayu_api_key,
          status, last_scan_seq, created_at, updated_at, trigger_count)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`).run(
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`).run(
         fields.name, fields.chatUsername, fields.chatName, fields.chatType,
         fields.targetUsername, fields.targetName, JSON.stringify(fields.keywords), fields.photoLimit,
-        fields.textLimit, fields.mentionMeOnly ? 1 : 0, fields.greetingEnabled ? 1 : 0, fields.greetingText,
+        fields.textLimit, fields.fileLimit, fields.mentionMeOnly ? 1 : 0, fields.greetingEnabled ? 1 : 0, fields.greetingText,
         fields.triggerMethod, JSON.stringify(fields.triggerConfig),
         JSON.stringify(fields.triggerSecrets), fields.triggerVendorVersion, legacy.callbackUrl,
         legacy.bazhuayuFlowId, legacy.bazhuayuApiKey, fields.status, watermark, now, now,

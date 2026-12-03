@@ -28,6 +28,7 @@ import { listVendorDescriptors } from './rpa/registry.ts'
 import { readReplyToolsConfig } from '../config/wechat-config.ts'
 import { readToolConfig, type ToolOverrideRecord } from './tool-config-store.ts'
 import { customItem } from './custom-tools.ts'
+import { ensureHttpLookupSeeds } from './http-lookup-tools.ts'
 import type { ReplyToolsConfig } from './reply-tools/types.ts'
 import type {
   LocalToolGroup,
@@ -39,7 +40,7 @@ import type {
 /** 分组元信息（顺序 = 页面顺序）。 */
 const GROUPS: readonly LocalToolGroup[] = [
   { id: 'retrieval', label: '微信数据检索', note: '问答链路按问题自动挑选；直接读本机解密库，不出网。' },
-  { id: 'reply', label: 'AI 回复', note: '回复生成时可被模型调用；只读、只处理目标消息里的公共信息。' },
+  { id: 'reply', label: 'AI 回复', note: '回复生成时可被模型调用。公开查询只把已声明的参数发到保存好的公网地址。' },
   { id: 'rpa', label: '出网触发', note: '任务命中关键词后把记录发到这些通道；地址与凭据在任务里配置。' },
   { id: 'local', label: '本机能力', note: '本机数据处理能力，不走工具调用协议，由界面按钮或内部流程触发。' },
 ]
@@ -365,6 +366,7 @@ function localItems(): LocalToolItem[] {
  * @returns 四组工具 + 自定义工具 + 分组元信息。
  */
 export function queryLocalTools(decryptedDir: string): LocalToolsSnapshot {
+  ensureHttpLookupSeeds(decryptedDir)
   const config = readToolConfig(decryptedDir)
   const custom = config.custom.map(customItem)
   return {

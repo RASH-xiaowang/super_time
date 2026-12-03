@@ -29,12 +29,22 @@ export interface LocalToolParam {
  * 设计要点：
  *  · **默认工具来自代码**（注册表里各工具的 `run`），所以不可删、也不可改执行逻辑；
  *    可改的只有「启停」，以及说明文字（覆盖表）。
- *  · **自定义工具是数据**：只有两种**不需要写代码**的执行方式 ——
- *    `alias`（把某个内置工具包一层，固定若干参数）与 `answer`（返回一段固定文本）。
- *    它们之所以能真被调用，是因为执行体由这两个模板生成，而不是凭空多出一段 SQL。
+ *  · **自定义工具是数据**，不需要为每条接口改代码：
+ *    `alias`（把某个内置工具包一层）、`answer`（返回一段固定文本）、
+ *    `http`（公开 HTTPS GET：地址和参数在界面里配，AI 回复只把这些参数发出去）。
  *  · `participation` 说明这个工具会出现在哪条链路里 —— 界面照实标，不夸大。
  */
-export type LocalToolKind = 'builtin' | 'alias' | 'answer';
+export type LocalToolKind = 'builtin' | 'alias' | 'answer' | 'http';
+/** 公开查询的一个参数（名字就是发给接口的查询参数名）。 */
+export interface LocalToolHttpParam {
+    name: string;
+    description: string;
+    required: boolean;
+    /** 允许的取值（空数组表示不限制）。 */
+    enumValues?: readonly string[];
+    /** 取值的中文说明（例如 BLUE → 蓝牌）。只给模型看，不发给接口。 */
+    enumLabels?: Readonly<Record<string, string>>;
+}
 /** 工具参与哪条链路（用于卡片标注与筛选）。 */
 export type LocalToolSurface = 'ask' | 'reply' | 'rpa' | 'local';
 /**
@@ -80,6 +90,14 @@ export interface LocalToolItem {
     answer?: string;
     /** `alias` 固定住的参数（自定义工具才有）。 */
     fixed?: Record<string, LocalToolFixedValue>;
+    /** `http`：固定的公开 HTTPS 地址（不含查询串）。 */
+    httpUrl?: string;
+    /** `http`：模型要填的查询参数。 */
+    httpParams?: LocalToolHttpParam[];
+    /** `http`：从 JSON 里取结果的路径，例如 `data.result`。 */
+    httpResultPath?: string;
+    /** `http`：结果值到中文说明。`*` 是其余值。 */
+    httpResultLabels?: Record<string, string>;
 }
 /** 新增/编辑自定义工具的入参（Remote 边界，字段必须按不可信输入处理）。 */
 export interface LocalToolInput {
@@ -87,7 +105,7 @@ export interface LocalToolInput {
     name?: string;
     title: string;
     description: string;
-    kind: 'alias' | 'answer';
+    kind: 'alias' | 'answer' | 'http';
     enabled?: boolean;
     /**
      * `true` = 这是一次**新建**。
@@ -103,6 +121,14 @@ export interface LocalToolInput {
     fixed?: Record<string, LocalToolFixedValue>;
     /** `answer`：固定返回的文本（≤2000 字）。 */
     answer?: string;
+    /** `http`：公开 HTTPS 地址，不能带查询串、账号或密码。 */
+    httpUrl?: string;
+    /** `http`：查询参数。模型只能填这些字段。 */
+    httpParams?: LocalToolHttpParam[];
+    /** `http`：JSON 结果路径。空则把整个响应交给模型。 */
+    httpResultPath?: string;
+    /** `http`：结果值的中文说明。 */
+    httpResultLabels?: Record<string, string>;
     /** `alias`：额外暴露给模型的参数名（缺省 = 目标工具里除固定参数外的全部）。 */
     expose?: string[];
 }

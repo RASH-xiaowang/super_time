@@ -1,3 +1,4 @@
+import type { HttpLookupTool } from '../http-lookup-tools.ts';
 /** Reply-only, read-only public tools. Never register these with Ask. */
 export interface ReplyToolsConfig {
     weatherProvider: string;
@@ -39,6 +40,8 @@ export interface ReplyToolContext {
         text: string;
         contentType: string;
     }>;
+    /** 用户在本地工具里配的公开查询。模型只能填声明过的参数。 */
+    httpLookups?: readonly HttpLookupTool[];
 }
 export declare const DISABLED_REPLY_TOOLS_CONFIG: ReplyToolsConfig;
 export declare function replyToolError(code: string): ReplyToolResult;

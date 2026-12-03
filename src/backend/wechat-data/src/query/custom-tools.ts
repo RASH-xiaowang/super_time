@@ -11,10 +11,8 @@
  *                 价值是让模型拿到一个**窄而正确**的工具，而不是自己去猜参数。
  *   · `answer` —— 返回一段固定文本（团队约定、术语表、口径说明）。
  *                 零 I/O、零副作用，模型可以拿它对齐称呼与定义。
- *
- * 这两种都是**本地**的（不发请求、不读新数据面），所以可以安全地进入工具循环；
- * 真正出网的自定义通道走的是另一条路（RPA 厂商描述符），那里有独立的主机白名单与
- * 凭据闸门，不在本模块。
+ *   · `http`   —— 公开 HTTPS GET。地址和参数在界面里配，AI 回复只发送这些参数。
+ *                 校验与执行在 `http-lookup-tools.ts`，不进入问答检索。
  *
  * ## 为什么在这里做校验而不是在网关
  *
@@ -31,6 +29,7 @@ import { listVendorDescriptors } from './rpa/registry.ts'
 import type { RetrievalTool, ToolHit, ToolName, ToolResult } from './tools/types.ts'
 import type { CustomToolRecord } from './tool-config-store.ts'
 import type { LocalToolFixedValue, LocalToolInput, LocalToolItem } from '../types-local-tools.ts'
+import { httpLookupFromRecord, validateHttpLookup } from './http-lookup-tools.ts'
 
 /** 自定义工具名：小写字母开头，允许数字与下划线（模型按它调用，必须稳定）。 */
 const NAME_RE = /^[a-z][a-z0-9_]{2,48}$/
@@ -108,7 +107,16 @@ export function validateCustomTool(
     return { ok: false, error: `说明不超过 ${String(DESCRIPTION_MAX)} 个字符` }
   }
   const enabled = input.enabled !== false
-  const kind = input.kind === 'alias' ? 'alias' : 'answer'
+  const kind = input.kind === 'alias' ? 'alias' : input.kind === 'http' ? 'http' : 'answer'
+
+  if (kind === 'http') {
+    const http = validateHttpLookup(input)
+    if (!http.ok) return { ok: false, error: http.error }
+    return finish({
+      name, title, description, kind, target: http.url, fixed: {}, answer: JSON.stringify(http.spec),
+      expose: http.spec.params.map((item) => item.name), enabled, updatedAt: Date.now(),
+    })
+  }
 
   if (kind === 'answer') {
     const answer = (typeof input.answer === 'string' ? input.answer : '').trim()
@@ -226,26 +234,54 @@ function finish(record: CustomToolRecord): CustomToolValidation {
  */
 export function customItem(record: CustomToolRecord): LocalToolItem {
   const isAlias = record.kind === 'alias'
+  const http = record.kind === 'http' ? httpLookupFromRecord(record) : null
+  const brokenHttp = record.kind === 'http' && http === null
   return {
     id: `custom:${record.name}`,
-    group: 'retrieval',
+    group: record.kind === 'http' ? 'reply' : 'retrieval',
     name: record.title,
     callName: record.name,
     summary: isAlias
       ? `封装 ${record.target}${Object.keys(record.fixed).length > 0 ? '（已固定 ' + Object.keys(record.fixed).join('/') + '）' : ''}`
-      : '固定回答（不查数据、不出网）',
+      : record.kind === 'http'
+        ? `公开查询 ${http?.url ?? record.target}`
+        : '固定回答（不查数据、不出网）',
     description: record.description,
-    params: isAlias ? aliasParams(record) : [],
-    status: record.enabled ? 'ready' : 'needs-config',
-    ...(record.enabled ? {} : { statusNote: '已停用：不会出现在任何链路的工具集里。' }),
+    params: isAlias ? aliasParams(record) : httpParamsOf(http),
+    status: record.enabled && !brokenHttp ? 'ready' : 'needs-config',
+    ...(!record.enabled
+      ? { statusNote: '已停用：不会出现在任何链路的工具集里。' }
+      : brokenHttp
+        ? { statusNote: '这条公开查询的参数说明已损坏，请重新编辑保存。' }
+        : {}),
     source: '本机工具注册表（tool_custom）',
-    online: false,
+    online: record.kind === 'http',
     builtin: false,
     kind: record.kind,
-    participation: ['ask'],
+    participation: record.kind === 'http' ? ['reply'] : ['ask'],
     enabled: record.enabled,
-    ...(isAlias ? { target: record.target, fixed: { ...record.fixed } } : { answer: record.answer }),
+    ...(isAlias ? { target: record.target, fixed: { ...record.fixed } } : {}),
+    ...(record.kind === 'answer' ? { answer: record.answer } : {}),
+    ...(http === null ? {} : {
+      httpUrl: http.url,
+      httpParams: http.spec.params,
+      httpResultPath: http.spec.resultPath,
+      httpResultLabels: http.spec.resultLabels,
+    }),
   }
+}
+
+/** 公开查询暴露给模型的参数摘要。 */
+function httpParamsOf(tool: ReturnType<typeof httpLookupFromRecord>): LocalToolItem['params'] {
+  if (tool === null) return []
+  return tool.spec.params.map((param) => ({
+    name: param.name,
+    required: param.required,
+    type: 'string',
+    ...(param.enumValues !== undefined && param.enumValues.length > 0
+      ? { note: param.enumValues.slice(0, 8).join(' / ') }
+      : {}),
+  }))
 }
 
 /** alias 的参数摘要（只列暴露给模型的那部分）。 */
@@ -277,6 +313,7 @@ export function buildCustomTools(records: readonly CustomToolRecord[]): Retrieva
   const out: RetrievalTool[] = []
   for (const record of records) {
     if (!record.enabled) continue
+    if (record.kind === 'http') continue
     if (record.kind === 'alias') {
       const built = aliasTool(record)
       if (built !== undefined) out.push(built)

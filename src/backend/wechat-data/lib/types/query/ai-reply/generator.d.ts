@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { ChatAiReplyContextImage } from './context.ts';
 import type { ChatAiReplyGenerationResult } from './types.ts';
 import type { ReplyToolsConfig } from '../reply-tools/types.ts';
+import type { HttpLookupTool } from '../http-lookup-tools.ts';
 export type ChatAiReplyGenerateFn = (input: {
     system: string;
     prompt: string;
@@ -16,6 +17,7 @@ export type ChatAiReplyGenerateFn = (input: {
 export interface ChatAiReplyGeneratorDeps {
     ctx: () => Context;
     toolConfig?: () => ReplyToolsConfig;
+    httpLookups?: () => readonly HttpLookupTool[];
 }
 /** 默认生成器：使用 DSH 设置中的对话模型，并限制单次输出长度。 */
 export declare function createDefaultChatAiReplyGenerator(deps: ChatAiReplyGeneratorDeps): ChatAiReplyGenerateFn;

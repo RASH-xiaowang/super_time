@@ -19,6 +19,13 @@ export declare const RPA_MEDIA_MAX_TTL_MS: number;
  * 这里的判定只负责「不给非图片路径签令牌」。两份都是白名单，收紧任何一份都不会放行文件。
  */
 export declare const RPA_MEDIA_IMAGE_EXTS: readonly string[];
+/**
+ * 允许经同一条直链读取的聊天文件扩展名。
+ *
+ * 只放文档和常见附件，不放可执行文件。路径还必须落在 `msg/file/年-月/` 下，
+ * 不能靠扩展名白名单单独放行任意相对路径。
+ */
+export declare const RPA_CHAT_FILE_EXTS: readonly string[];
 /** 令牌载荷（签名内容与验签结果都是它）。 */
 export interface RpaMediaTokenPayload {
     /** 触发记录 id（排查用；也把令牌绑到某一条记录上）。 */
@@ -47,6 +54,13 @@ export declare function rpaMediaTokenKey(apiToken: string): Buffer;
  * @returns 可以作为直链目标时为 true。
  */
 export declare function isSafeRpaMediaRel(rel: unknown): rel is string;
+/**
+ * 聊天文件相对路径是否可以作为直链目标。
+ *
+ * 只接受 `msg/file/YYYY-MM/文件名.扩展名`：拒绝盘符、反斜杠、`..` 和额外目录。
+ * 宿主层还会再确认解析结果落在微信账号的 `msg/file` 目录里。
+ */
+export declare function isSafeRpaChatFileRel(rel: unknown): rel is string;
 /**
  * 给一张图片签一个直链令牌。
  * @param key - {@link rpaMediaTokenKey} 的产物。

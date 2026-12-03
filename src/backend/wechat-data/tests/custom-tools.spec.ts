@@ -247,7 +247,7 @@ describe('注册表落库与清单合并', () => {
     expect(card?.group).toBe('retrieval')
 
     expect(deleteCustomTool(dir, 'recent_transfers')).toBe(true)
-    expect(readToolConfig(dir).custom).toEqual([])
+    expect(readToolConfig(dir).custom.map((item) => item.name)).toEqual(['hunan_etc'])
     expect(queryLocalTools(dir).items.some((item) => item.callName === 'recent_transfers')).toBe(false)
   })
 
@@ -266,9 +266,10 @@ describe('注册表落库与清单合并', () => {
     expect(queryLocalTools(dir).items.find((item) => item.callName === 'search_messages')?.enabled).toBe(false)
   })
 
-  it('库还不存在时只读不建库（打开工具页不该凭空造出任务库）', () => {
+  it('只读配置不建库；打开工具页才会装上默认公开查询', () => {
     const dir = dataRoot()
     expect(readToolConfig(dir).custom).toEqual([])
     expect(queryLocalTools(dir).items.length).toBeGreaterThan(30)
+    expect(readToolConfig(dir).custom.map((item) => item.name)).toEqual(['hunan_etc'])
   })
 })

@@ -12,7 +12,7 @@
  */
 import { canonicalChatReference, type CanonicalChatReference } from './message-identity.ts'
 import { contactMeta } from './meta.ts'
-import type { TaskTriggerImage, TaskTriggerText } from '../types.ts'
+import type { TaskTriggerFile, TaskTriggerImage, TaskTriggerText } from '../types.ts'
 
 /**
  * 触发记录**列表**只取 `rowToTrigger` 真正读的列（BQ-9：不再 `SELECT *`）。
@@ -25,7 +25,7 @@ import type { TaskTriggerImage, TaskTriggerText } from '../types.ts'
  * 点开没图」；所以这里保留 JSON 列，只把明确没人读的列摘掉。
  */
 export const TRIGGER_LIST_COLUMNS = 'id, task_id, task_name, chat_username, chat_name, '
-  + 'target_username, target_name, keyword, text, images, texts, message_local_id, '
+  + 'target_username, target_name, keyword, text, images, texts, files, message_local_id, '
   + 'message_sort_seq, triggered_at, callback_status, callback_at, callback_error, external_task_id'
 
 /**
@@ -36,7 +36,7 @@ export const TRIGGER_LIST_COLUMNS = 'id, task_id, task_name, chat_username, chat
  * 单行读（见 `task-center-scan.ts` / `updateTaskStatus`），列表用不上。
  */
 export const TASK_INFO_LIST_COLUMNS = 'id, name, chat_username, chat_name, chat_type, '
-  + 'target_username, target_name, keywords, photo_limit, text_limit, mention_me_only, '
+  + 'target_username, target_name, keywords, photo_limit, text_limit, file_limit, mention_me_only, '
   + 'greeting_enabled, greeting_text, trigger_method, bazhuayu_flow_id, bazhuayu_api_key, '
   + 'callback_url, trigger_config, trigger_secret, trigger_vendor_version, status, created_at, '
   + 'updated_at, last_triggered_at, trigger_count'
@@ -141,6 +141,44 @@ export function parseTriggerImages(raw: unknown): TaskTriggerImage[] {
       const url = textOf(row['url'])
       if (url.startsWith('http://') || url.startsWith('https://')) image.url = url
       out.push(image)
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+/** 触发文件数组解析（逐项校验形状，坏项丢弃）。只接受有文件名的条目。 */
+export function parseTriggerFiles(raw: unknown): TaskTriggerFile[] {
+  const text = textOf(raw)
+  if (text === '') return []
+  try {
+    const value = JSON.parse(text) as unknown
+    if (!Array.isArray(value)) return []
+    const out: TaskTriggerFile[] = []
+    for (const item of value) {
+      if (typeof item !== 'object' || item === null) continue
+      const row = item as Record<string, unknown>
+      const name = textOf(row['name']).trim()
+      const localId = numOf(row['localId'])
+      if (name === '' || localId <= 0) continue
+      const file: TaskTriggerFile = {
+        localId,
+        createTime: numOf(row['createTime']),
+        sender: textOf(row['sender']),
+        name,
+      }
+      const path = textOf(row['path']).trim()
+      if (path !== '') file.path = path
+      const url = textOf(row['url']).trim()
+      if (url.startsWith('http://') || url.startsWith('https://')) file.url = url
+      const fileMd5 = textOf(row['fileMd5']).trim()
+      if (fileMd5 !== '') file.fileMd5 = fileMd5
+      const fileSize = numOf(row['fileSize'])
+      if (fileSize > 0) file.fileSize = fileSize
+      const error = textOf(row['error']).trim()
+      if (error !== '') file.error = error
+      out.push(file)
     }
     return out
   } catch {

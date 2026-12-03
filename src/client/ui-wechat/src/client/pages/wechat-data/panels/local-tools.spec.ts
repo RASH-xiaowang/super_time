@@ -207,6 +207,7 @@ describe('本地工具：卡片与状态', () => {
     expect(text).toContain('执行方式')
     expect(text).toContain('预设封装')
     expect(text).toContain('固定回答')
+    expect(text).toContain('公开查询')
   })
 
   it('预设封装：勾选参数后真的保持勾选，并出现固定值输入框', async () => {

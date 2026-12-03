@@ -71,6 +71,8 @@ export interface TaskInfo {
   photoLimit: number
   /** 触发时携带「触发人最近 N 条文本消息」的条数（0 = 不带文本；只取触发人发的）。 */
   textLimit: number
+  /** 触发时携带「触发人最近 N 个文件」的个数（0 = 不带文件；回调里传本机路径）。 */
+  fileLimit: number
   /** 仅匹配结构化 @ 登录账号的群消息；单聊始终为 false。 */
   mentionMeOnly: boolean
   /** 命中关键词后是否把问候语写入消息队列。缺省关闭。 */
@@ -130,6 +132,8 @@ export interface TaskInfoInput {
   photoLimit?: number
   /** 触发时携带的文本条数（0..{@link TEXT_LIMIT_MAX}；只取触发人发的文本）。 */
   textLimit?: number
+  /** 触发时携带的文件个数（0..9；只取触发人发的文件，回调传本机路径）。 */
+  fileLimit?: number
   mentionMeOnly?: boolean
   /** 命中后是否写入消息队列。缺省 = 沿用旧值；新建为关闭。 */
   greetingEnabled?: boolean
@@ -212,6 +216,28 @@ export interface TaskTriggerImage {
   url?: string
 }
 
+/** 触发记录里的一个文件（存文件名和能定位到的本机路径，不把文件字节塞进回调）。 */
+export interface TaskTriggerFile {
+  /** 消息 local_id。 */
+  localId: number
+  /** 文件消息时间（毫秒）。 */
+  createTime: number
+  /** 发送者显示名。 */
+  sender: string
+  /** 原始文件名。 */
+  name: string
+  /** 本机文件路径；只用于在本机定位，回调里改发 {@link url}。 */
+  path?: string
+  /** 局域网可取地址。投递时签出，形如 `http://<本机局域网 IPv4>:<端口>/api/rpa-media/<令牌>`。 */
+  url?: string
+  /** 附件 MD5（有则带上，便于核对是不是这份文件）。 */
+  fileMd5?: string
+  /** 附件字节数（有则带上）。 */
+  fileSize?: number
+  /** 为什么没有路径。 */
+  error?: string
+}
+
 /** 触发记录里的一条文本消息（只存引用/正文，不存图片）。 */
 export interface TaskTriggerText {
   /** 消息 local_id（与 `chatUsername` 一起定位）。 */
@@ -245,6 +271,8 @@ export interface TaskTriggerRecord {
   images: TaskTriggerImage[]
   /** 触发时携带的文本消息（时间正序；只含触发人发的文本）。 */
   texts: TaskTriggerText[]
+  /** 触发时携带的文件（时间正序；只含触发人发的文件）。 */
+  files: TaskTriggerFile[]
   /** 命中消息的 local_id / sort_seq（去重与跳回会话用）。 */
   messageLocalId: number
   messageSortSeq: number
@@ -368,6 +396,18 @@ export interface TaskCallbackPayload {
     createTime: number
     sender: string
     text: string
+  }>
+  /** 触发时携带的文件（时间正序；`url` 是局域网可取地址）。 */
+  files: Array<{
+    localId: number
+    createTime: number
+    sender: string
+    name: string
+    fileMd5?: string
+    fileSize?: number
+    /** `http://<本机局域网 IPv4>:<端口>/api/rpa-media/<令牌>`，默认 1 小时有效。 */
+    url?: string
+    error?: string
   }>
 }
 

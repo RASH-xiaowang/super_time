@@ -14,6 +14,8 @@ export interface TaskDispatchDeps {
         url?: string;
         file?: string;
     }>;
+    /** 微信账号根目录。投递前用它把还没写上路径的文件定位到 `msg/file`。 */
+    wechatBaseDir?: string;
     /**
      * 图片直链工厂（`imagesJson` / `imageCount` / `firstImageUrl` 三种值来源用）。
      *

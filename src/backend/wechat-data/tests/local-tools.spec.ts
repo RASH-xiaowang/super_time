@@ -51,13 +51,18 @@ describe('本地工具清单与注册表一致', () => {
     }
   })
 
-  it('AI 回复工具逐个对上', () => {
+  it('AI 回复工具逐个对上，并带上默认的湖南高速 ETC 公开查询', () => {
     const snapshot = queryLocalTools(dataRoot(null))
     const items = snapshot.items.filter((item) => item.group === 'reply')
-    expect(items.map((item) => item.callName)).toEqual(REPLY_TOOL_SCHEMAS.map((schema) => schema.name))
+    const builtins = items.filter((item) => item.builtin)
+    expect(builtins.map((item) => item.callName)).toEqual(REPLY_TOOL_SCHEMAS.map((schema) => schema.name))
     for (const schema of REPLY_TOOL_SCHEMAS) {
       expect(items.find((row) => row.callName === schema.name)?.description).toBe(schema.description)
     }
+    const etc = items.find((item) => item.callName === 'hunan_etc')
+    expect(etc?.kind).toBe('http')
+    expect(etc?.httpUrl).toBe('https://etc.hnjt.com.cn/issue-v3/etc-issue-order/certify')
+    expect(etc?.online).toBe(true)
   })
 
   it('出网触发通道逐个对上（含内置 webhook）', () => {

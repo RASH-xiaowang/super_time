@@ -4,6 +4,7 @@
  * 这些函数既要在后端就绪前读取配置，也会被路由、鉴权和生命周期共同调用。
  * 单独成文件后，`http-server.js` 只保留服务编排与路由顺序，避免主文件继续膨胀。
  */
+const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -40,7 +41,7 @@ const ADDRESS_WATCH_MS = 60_000;
  * 明显是虚拟/隧道/回环型网卡的名字特征。
  *
  * 名单只做「排序与默认选择」，不把地址从 `lanAddresses()` 里删掉：状态页仍要完整列出
- * 候选，让用户知道机器上还有哪些地址。真正的默认绑定只取排序后的第一名。
+ * 候选，让用户知道机器上还有哪些地址。对外公布的地址取排序后的第一名；套接字本身听 `0.0.0.0`。
  */
 const VIRTUAL_IFACE_HINTS = [
   /vethernet/i,
@@ -143,8 +144,9 @@ function readRemoteAccessConfig(dataRoot) {
 /**
  * Host 头只接受当前监听地址，挡住 DNS rebinding 这类「浏览器从恶意域名连回本机」的打法。
  *
- * 为什么不是宽松匹配：这个服务只绑定一个具体局域网 IPv4（`startNow()` 从不绑 `0.0.0.0`），
- * 手机与页面地址都来自设置页上那个 IP。任何域名形状的 Host 都说明请求不是从正常入口来的
+ * 为什么不是宽松匹配：套接字听在 `0.0.0.0` 上，是为了让同一局域网的其他电脑连进来；
+ * 对外公布、写进链接的仍是排序后的那一个局域网 IPv4。Host 必须等于这个地址，不能等于
+ * `0.0.0.0`。任何域名形状的 Host 都说明请求不是从正常入口来的
  * （DNS rebinding 正是靠 `attacker.example → 192.168.x.x` 把浏览器里的跨域脚本带到内网）。
  * 端口如果给出了就必须等于实际监听端口；省略端口仍允许，因为 HTTP 缺省端口语义与主机名
  * 校验是两件独立的事，这里真正要钉住的是「主机名必须等于当前监听 IP」。
@@ -349,6 +351,70 @@ function createAuthLimiter() {
   };
 }
 
+/** Windows 防火墙里这条入站放行的名字，与隐私文档里的手动命令一致。 */
+const FIREWALL_RULE_NAME = 'Super Time 远程访问';
+
+/**
+ * 决定套接字绑在哪、对外公布哪一个地址。
+ *
+ * 有局域网地址时绑 `0.0.0.0`：只绑某一个 IPv4 时，本机访问该 IP 会走回环，
+ * 看起来正常，同一局域网的其他电脑却连不上。对外地址仍是排序后的第一名，
+ * Host 校验与文件链接都用它，不把 `0.0.0.0` 写进链接。
+ * 测试传入 `bindHost` 时照旧绑那个地址。没有局域网地址时只听回环。
+ * @param {string | undefined} bindHost - 测试强制绑定的地址。
+ * @param {Array<{ address?: string }> | undefined} addresses - 已排序的地址；缺省读本机。
+ * @returns `{{ bind: string, advertise: string }}`
+ */
+function resolveListenEndpoint(bindHost, addresses) {
+  const forced = typeof bindHost === 'string' ? bindHost.trim() : '';
+  if (forced !== '') return { bind: forced, advertise: forced };
+  const list = Array.isArray(addresses) ? addresses : lanAddresses();
+  const advertise = (list[0] && list[0].address) || '127.0.0.1';
+  if (advertise === '127.0.0.1' || advertise === '::1' || advertise === '0.0.0.0') {
+    return { bind: '127.0.0.1', advertise: '127.0.0.1' };
+  }
+  return { bind: '0.0.0.0', advertise };
+}
+
+/**
+ * `netsh advfirewall` 的参数。`port` 只在添加时使用。
+ * @param {'add' | 'delete'} action
+ * @param {number} [port]
+ * @returns {string[]}
+ */
+function firewallRuleArgs(action, port) {
+  const name = `name=${FIREWALL_RULE_NAME}`;
+  if (action === 'delete') return ['advfirewall', 'firewall', 'delete', 'rule', name];
+  return [
+    'advfirewall', 'firewall', 'add', 'rule', name,
+    'dir=in', 'action=allow', 'protocol=TCP', `localport=${port}`, 'profile=any',
+  ];
+}
+
+/**
+ * 添加或删除局域网入站放行。
+ *
+ * 非 Windows、或没有管理员权限时失败；调用方只记日志，不因此拒绝监听。
+ * 添加前先删同名规则，避免「规则已存在」让第二次启动失败。
+ * @param {'add' | 'delete'} action
+ * @param {number} [port]
+ * @returns {Promise<boolean>} 命令成功时为 true。
+ */
+function applyLanFirewallRule(action, port) {
+  if (process.platform !== 'win32') return Promise.resolve(false);
+  const netsh = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'netsh.exe');
+  const run = (args) => new Promise((resolve, reject) => {
+    execFile(netsh, args, { windowsHide: true, timeout: 8000 }, (err) => {
+      if (err) reject(err);
+      else resolve();
+    });
+  });
+  if (action === 'delete') return run(firewallRuleArgs('delete')).then(() => true, () => false);
+  return run(firewallRuleArgs('delete')).then(() => true, () => false)
+    .then(() => run(firewallRuleArgs('add', port)))
+    .then(() => true);
+}
+
 module.exports = {
   DEFAULT_PORT,
   MAX_BODY_BYTES,
@@ -362,4 +428,7 @@ module.exports = {
   sendJson,
   readBody,
   createAuthLimiter,
+  resolveListenEndpoint,
+  firewallRuleArgs,
+  applyLanFirewallRule,
 };

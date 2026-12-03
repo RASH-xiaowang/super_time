@@ -12,12 +12,12 @@
  * ## 三类工具的可写性（界面照这个来画按钮）
  *
  *   · 内置（代码定义）：**不可删除**，只能启停与改说明 —— 执行体在注册表里，界面改不了。
- *   · 自定义（数据定义）：可增可删可改；只有两种执行模板（`alias` / `answer`）。
+ *   · 自定义（数据定义）：可增可删可改。`alias` / `answer` 走问答；`http` 是公开查询，走 AI 回复。
  *   · 出网通道 / 本机能力：不给启停 —— 前者要地址与凭据（在任务信息里配），
  *     后者是界面按钮背后的一次调用，没有「工具集」这个概念。
  *
- * 这个边界是有意的：如果允许从界面新建「任意 HTTP 工具」，模型就能把聊天内容发到
- * 用户随手填的地址上 —— 而本应用的所有出网都有独立的主机白名单与隐私闸门。
+ * 公开查询不是任意 HTTP：地址在保存时固定为公网 HTTPS，模型只能填声明过的参数，
+ * 会话正文、联系人和图片字节都不会发给这个地址。
  *
  * @module gateway-tools
  */
@@ -179,7 +179,7 @@ export abstract class GatewayTools extends GatewayTaskCenter {
   /** 停用后是否一个问答工具都不剩了（只算检索 + 自定义）。 */
   private wouldLeaveNoAskTool(name: string): boolean {
     const config = readToolConfig(this._dirs.decrypted)
-    const enabledCustom = config.custom.filter((item) => item.enabled && item.name !== name)
+    const enabledCustom = config.custom.filter((item) => item.enabled && item.name !== name && item.kind !== 'http')
     if (enabledCustom.length > 0) return false
     const enabledBuiltin = allTools.filter((tool) => tool.name !== name && config.overrides.get(tool.name)?.enabled !== false)
     return enabledBuiltin.length < MIN_ENABLED_ASK_TOOLS

@@ -74,6 +74,8 @@ const {
   sendJson,
   readBody,
   createAuthLimiter,
+  resolveListenEndpoint,
+  applyLanFirewallRule,
 } = require('./http-network-config.js');
 
 /** 端口被占用时往后试多少个（5032…5042）。 */
@@ -183,6 +185,7 @@ function createServerContext(deps) {
      */
     rpaMedia: createRpaMediaHandler({
       getDecodedRoot: () => (typeof deps.getDecodedRoot === 'function' ? String(deps.getDecodedRoot() ?? '') : ''),
+      getDataRoot: () => (typeof deps.getDataRoot === 'function' ? String(deps.getDataRoot() ?? '') : ''),
       getMediaConfig: () => readRemoteAccessConfig(deps.getDataRoot()),
     }),
     /**
@@ -906,17 +909,24 @@ function createHttpLifecycle(deps, ctx, onRequest) {
       persistRuntimeState();
       return getState();
     }
-    const host = deps.bindHost || (lanAddresses()[0] || {}).address || '127.0.0.1';
-    const port = await listenOn(host, cfg.port);
+    const endpoint = resolveListenEndpoint(deps.bindHost);
+    const port = await listenOn(endpoint.bind, cfg.port);
     if (port === 0) {
       ctx.warn('[remote-access] 端口 %d–%d 都不可用，未启动监听', cfg.port, cfg.port + PORT_ATTEMPTS - 1);
       persistRuntimeState();
       return getState();
     }
     ctx.state = {
-      running: true, port, address: host, preferredPort: cfg.port,
+      running: true, port, address: endpoint.advertise, preferredPort: cfg.port,
       enabled: true, hasToken: true, startedAt: Date.now(),
     };
+    if (endpoint.bind === '0.0.0.0') {
+      try {
+        await applyLanFirewallRule('add', port);
+      } catch (e) {
+        ctx.warn('[remote-access] 未能放行 Windows 防火墙，同一局域网的其他电脑可能连不上：%s', e?.message ?? e);
+      }
+    }
     persistRuntimeState();
     ctx.heartbeat = setInterval(() => {
       for (const res of [...ctx.sseClients]) {
@@ -926,7 +936,7 @@ function createHttpLifecycle(deps, ctx, onRequest) {
     ctx.heartbeat.unref?.();
     ctx.reconcileTimer = setInterval(() => { void syncWithConfig(); }, ADDRESS_WATCH_MS);
     ctx.reconcileTimer.unref?.();
-    ctx.log('[remote-access] 已启动 http://%s:%d（手机与本机需在同一局域网）', host, port);
+    ctx.log('[remote-access] 已启动 http://%s:%d（手机与本机需在同一局域网）', endpoint.advertise, port);
     return getState();
   }
 
@@ -938,7 +948,7 @@ function createHttpLifecycle(deps, ctx, onRequest) {
   /** 地址重绑的不加锁实现。 */
   async function refreshBindingNow() {
     if (!ctx.state.running) return;
-    const wanted = deps.bindHost || (lanAddresses()[0] || {}).address;
+    const wanted = resolveListenEndpoint(deps.bindHost).advertise;
     if (!wanted || wanted === ctx.state.address) return;
     ctx.log('[remote-access] 本机地址变了（%s → %s），重新绑定', ctx.state.address, wanted);
     await stopNow();
@@ -979,6 +989,7 @@ function createHttpLifecycle(deps, ctx, onRequest) {
 
   /** 停止监听并断开所有远程会话。 */
   async function stopNow() {
+    const wasLan = ctx.state.address !== '127.0.0.1' && ctx.state.address !== '::1' && ctx.state.address !== '';
     if (ctx.heartbeat) { clearInterval(ctx.heartbeat); ctx.heartbeat = null; }
     if (ctx.reconcileTimer) { clearInterval(ctx.reconcileTimer); ctx.reconcileTimer = null; }
     // 共用闸时只清远程排队项；桌面端排在后面的调用不该被「手机访问关闭」连带拒绝。
@@ -996,6 +1007,7 @@ function createHttpLifecycle(deps, ctx, onRequest) {
     ctx.server = null;
     ctx.state = { ...ctx.state, running: false, port: 0, address: '', startedAt: 0 };
     persistRuntimeState();
+    if (wasLan) await applyLanFirewallRule('delete');
     if (!srv) return getState();
     await new Promise((resolve) => {
       srv.close(() => resolve());
@@ -1034,7 +1046,7 @@ function createHttpLifecycle(deps, ctx, onRequest) {
  * @param {string} deps.appVersion - 应用版本（capabilities 报出）。
  * @param {(msg: string, ...rest: unknown[]) => void} [deps.log] - 日志（默认 console.log）。
  * @param {(msg: string, ...rest: unknown[]) => void} [deps.warn]
- * @param {string} [deps.bindHost] - 强制绑定地址（测试用；缺省取第一个局域网 IPv4）。
+ * @param {string} [deps.bindHost] - 强制绑定地址（测试用；缺省听 `0.0.0.0`，对外地址取第一个局域网 IPv4）。
  * @returns 服务句柄。
  */
 function createRemoteAccessServer(deps) {
