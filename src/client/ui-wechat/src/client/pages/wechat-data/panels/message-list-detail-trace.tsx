@@ -118,12 +118,19 @@ function ToolCalls(props: { tools: ChatAiReplyTraceView['tools'] }): React.JSX.E
     <div className={css.traceToolList}>
       {props.tools.map((tool, index) => {
         const label = toolCodeLabel(tool.code)
+        const argumentsText = tool.arguments?.trim() ?? ''
+        const detail = tool.detail?.trim() ?? ''
+        const body = [
+          argumentsText === '' ? '' : '参数\n' + argumentsText,
+          detail === '' ? '' : '结果\n' + detail,
+        ].filter((part) => part !== '').join('\n')
         return (
           <div className={css.traceTool} key={String(index)} data-ok={tool.ok ? 'true' : undefined}>
             <code className={css.traceToolName}>{tool.name}</code>
             <span className={css.traceToolState}>{tool.ok ? '成功' : '失败'}</span>
             {!tool.ok && label !== '' && <span className={css.traceToolCode}>{label}</span>}
             <span className={css.traceToolElapsed}>{tool.elapsedMs} ms</span>
+            {body !== '' && <pre className={css.traceToolDetail}>{body}</pre>}
           </div>
         )
       })}

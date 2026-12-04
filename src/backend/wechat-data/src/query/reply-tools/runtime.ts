@@ -8,6 +8,7 @@ import { AI_REPLY_INPUT_TOKEN_BUDGET, AI_REPLY_BUDGET_HARD_OVERRUN, estimateChat
 import { REPLY_TOOL_SCHEMAS, executeReplyTool } from './registry.ts'
 import { executeHttpLookup, httpLookupSchema } from '../http-lookup-tools.ts'
 import { abortableReply, throwIfReplyAborted } from './public-http.ts'
+import { toolCallArgumentsText, toolCallResultText } from './observe.ts'
 import type { ReplyToolContext, ReplyToolObservation, ReplyToolSource } from './types.ts'
 export const REPLY_TOOL_INPUT_LIMIT = Math.floor(AI_REPLY_INPUT_TOKEN_BUDGET * AI_REPLY_BUDGET_HARD_OVERRUN)
 export const REPLY_TOOL_RESULT_RESERVE = 1200
@@ -146,7 +147,16 @@ export async function runReplyWithTools(input: {
           result = { ok: false, code: 'tool_result_budget' }
           content = JSON.stringify({ untrusted: true, ...result })
         }
-        observations.push({ name: item.call.name.slice(0, 60), ok: result.ok, ...(result.code ? { code: result.code } : {}), elapsedMs: item.elapsedMs })
+        const argumentsText = toolCallArgumentsText(item.call.arguments)
+        const detail = result.ok ? toolCallResultText(result.data) : ''
+        observations.push({
+          name: item.call.name.slice(0, 60),
+          ok: result.ok,
+          ...(result.code ? { code: result.code } : {}),
+          elapsedMs: item.elapsedMs,
+          ...(argumentsText === '' ? {} : { arguments: argumentsText }),
+          ...(detail === '' ? {} : { detail }),
+        })
         for (const source of result.sources ?? []) if (sources.length < 6) sources.push(source)
         const message = createToolResultMessage({ callId: item.call.id, content: [{ type: 'text', text: content }], isError: !result.ok })
         if (replyToolInputCost(system, [...messages, message], toolsEnabled ? schemas : false) > REPLY_TOOL_INPUT_LIMIT) throw new Error('回复工具结果预算超限')

@@ -20,9 +20,8 @@ import {
   renewChatAiReplyRunClaim,
 } from './lease-store.ts'
 import type { ChatAiReplyLease } from './lease-store.ts'
-import { listMessageListRules, listPendingAiReplyMessageListRecords } from '../message-list-store.ts'
+import { listPendingAiReplyMessageListRecords } from '../message-list-store.ts'
 import { aiMayConsumeInbound } from '../inbound-consume.ts'
-import { groupSenderMayReply } from './group-reply-allowlist.ts'
 import type {
   ChatAiReplyAnchor,
   ChatAiReplyScanDeps,
@@ -393,15 +392,6 @@ async function workForSession(
   // 逐条补答旧消息正是“每次都回复上次问题”的根因。
   const anchor = latestInboundAfterCursor(messages, state.cursor)
   if (anchor === undefined) return null
-  // 群里一旦写过「某个成员」的规则，就只回复仍启用的那些人。
-  if (state.chatUsername.includes('@chatroom')
-    && !groupSenderMayReply(
-      state.chatName,
-      anchor.mentionName ?? '',
-      listMessageListRules(deps.decryptedDir()).items,
-    )) {
-    return null
-  }
   // 任务队列还没看过，或已经领取：这一拍不生成。任务领取的消息不会变成 AI 锚点。
   if (!aiMayConsumeInbound(deps.decryptedDir(), state.chatUsername, anchor.localId, anchor.sortSeq)) {
     return null

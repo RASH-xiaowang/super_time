@@ -25,10 +25,13 @@ import { Remote } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   LocalToolInput,
   LocalToolMutationResult,
+  LocalToolPreviewInput,
+  LocalToolPreviewResult,
   LocalToolSaveResult,
   LocalToolsSnapshot,
 } from './types.ts'
 import { queryLocalTools } from './query/local-tools.ts'
+import { previewLocalTool as runLocalToolPreview } from './query/local-tool-preview.ts'
 import { allTools } from './query/tools/registry.ts'
 import { REPLY_TOOL_SCHEMAS } from './query/reply-tools/registry.ts'
 import { validateCustomTool } from './query/custom-tools.ts'
@@ -99,6 +102,16 @@ export abstract class GatewayTools extends GatewayTaskCenter {
    * @param input - 工具配置（不可信输入）。
    * @returns 保存后的卡片；失败带可读原因。
    */
+  /**
+   * 按当前表单试跑一次自定义工具，不写入注册表。
+   * @param input - 表单草稿和这次手填的参数。
+   * @returns 给人看的结果摘要，或失败原因。
+   */
+  @Remote('previewLocalTool')
+  previewLocalTool(input: LocalToolPreviewInput): Promise<LocalToolPreviewResult> {
+    return runLocalToolPreview(this._dirs.decrypted, input)
+  }
+
   @Remote('saveLocalTool')
   saveLocalTool(input: LocalToolInput): LocalToolSaveResult {
     const dir = this._dirs.decrypted

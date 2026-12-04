@@ -53,16 +53,61 @@
 
 .btn[data-primary='true']:hover { background: color-mix(in srgb, var(--nm-brand) 88%, #000); }
 
-.grid {
+.board {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scrollbar-width: thin;
+}
+
+.origin { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+.originHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.originTitle {
+  margin: 0;
+  font-size: var(--nm-fs-sm);
+  font-weight: 600;
+  color: var(--nm-text-1);
+}
+
+.originCount {
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs, 11px);
+  font-variant-numeric: tabular-nums;
+}
+
+.originHint {
+  min-width: 0;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-xs, 11px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.originEmpty {
+  margin: 0;
+  padding: 8px 2px 2px;
+  color: var(--nm-text-3);
+  font-size: var(--nm-fs-sm);
+}
+
+.grid {
   padding: 2px;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   align-content: start;
   gap: 10px;
-  scrollbar-width: thin;
 }
 
 .emptyWrap { grid-column: 1 / -1; padding: var(--nm-s-4) 0; }
@@ -128,7 +173,12 @@
 
 .chip[data-kind='online'] { margin-left: auto; }
 
-/* 自定义工具标记：中性色，不与「可用/待配置」抢注意力 */
+.chip[data-kind='builtin'] {
+  color: var(--nm-text-2);
+  border-color: var(--nm-border);
+}
+
+/* 自建工具标记：中性色，不与「可用/待配置」抢注意力 */
 .chip[data-kind='custom'] {
   color: var(--nm-text-1);
   border-color: color-mix(in srgb, var(--nm-brand) 40%, transparent);

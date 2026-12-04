@@ -132,6 +132,26 @@ export interface LocalToolInput {
     /** `alias`：额外暴露给模型的参数名（缺省 = 目标工具里除固定参数外的全部）。 */
     expose?: string[];
 }
+/** 创建过程中的试运行。不落库。`args` 是这次手填的参数，固定参数走 `fixed`。 */
+export interface LocalToolPreviewInput {
+    kind: 'alias' | 'answer' | 'http';
+    title?: string;
+    description?: string;
+    target?: string;
+    fixed?: Record<string, string>;
+    answer?: string;
+    httpUrl?: string;
+    httpParams?: LocalToolHttpParam[];
+    httpResultPath?: string;
+    httpResultLabels?: Record<string, string>;
+    args?: Record<string, string>;
+}
+/** 试运行结果。`text` 是给人看的摘要，不是模型原文。 */
+export interface LocalToolPreviewResult {
+    ok: boolean;
+    text?: string;
+    error?: string;
+}
 /** 工具写入结果。 */
 export interface LocalToolSaveResult {
     ok: boolean;

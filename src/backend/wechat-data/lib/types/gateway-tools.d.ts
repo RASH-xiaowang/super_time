@@ -1,4 +1,4 @@
-import type { LocalToolInput, LocalToolMutationResult, LocalToolSaveResult, LocalToolsSnapshot } from './types.ts';
+import type { LocalToolInput, LocalToolMutationResult, LocalToolPreviewInput, LocalToolPreviewResult, LocalToolSaveResult, LocalToolsSnapshot } from './types.ts';
 import { type LocalToolConfigSaveResult } from './query/reply-tool-config.ts';
 import type { LocalToolConfig, LocalToolConfigInput } from './types.ts';
 import { GatewayTaskCenter } from './gateway-taskcenter.ts';
@@ -37,6 +37,12 @@ export declare abstract class GatewayTools extends GatewayTaskCenter {
      * @param input - 工具配置（不可信输入）。
      * @returns 保存后的卡片；失败带可读原因。
      */
+    /**
+     * 按当前表单试跑一次自定义工具，不写入注册表。
+     * @param input - 表单草稿和这次手填的参数。
+     * @returns 给人看的结果摘要，或失败原因。
+     */
+    previewLocalTool(input: LocalToolPreviewInput): Promise<LocalToolPreviewResult>;
     saveLocalTool(input: LocalToolInput): LocalToolSaveResult;
     /**
      * 删除一条自定义工具。**内置工具不可删除**（只能停用）。

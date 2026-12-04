@@ -21,6 +21,7 @@ import { apiSaveLocalTool } from '../api.ts'
 import type { LocalToolInput, LocalToolItem, LocalToolParam } from '@deepseek-ai/dsh-wechat-data/types'
 import { suggestToolName, toolNameHint } from './local-tool-name.ts'
 import { EMPTY_HTTP_FORM, HttpLookupFields, httpDraftFrom, hunanEtcDraft, parseHttpDraft, type HttpFormDraft } from './local-tool-http-fields.tsx'
+import { LocalToolProbe } from './local-tool-probe.tsx'
 import kitCss from '../ui/kit.module.css'
 import css from './local-tools.module.css'
 
@@ -424,6 +425,7 @@ export function LocalToolEditor({ open, item, targets, taken = new Set(), onClos
           </label>
         )}
 
+        <LocalToolProbe kind={form.kind} answer={form.answer} target={form.target} fixed={form.fixed} http={form.http} aliasParams={target?.params ?? []} />
         {error !== '' && <div className={kitCss.error} role="alert">{error}</div>}
 
         <div className={css.formActions}>

@@ -65,6 +65,8 @@ import type {
   LocalToolConfigSaveResult,
   LocalToolInput,
   LocalToolMutationResult,
+  LocalToolPreviewInput,
+  LocalToolPreviewResult,
   LocalToolSaveResult,
   LocalToolsSnapshot,
   MediaAssetsSnapshot,
@@ -510,6 +512,11 @@ export async function apiGetLocalTools(): Promise<LocalToolsSnapshot> { return c
  * @param input - 工具配置。
  * @returns 保存结果（成功时带新卡片）。
  */
+/** 按当前表单试跑一次，不保存。 */
+export async function apiPreviewLocalTool(input: LocalToolPreviewInput): Promise<LocalToolPreviewResult> {
+  return unwrap(await remote().previewLocalTool(input))
+}
+
 export async function apiSaveLocalTool(input: LocalToolInput): Promise<LocalToolSaveResult> {
   const value = unwrap(await remote().saveLocalTool(input))
   snapshotDelete('local-tools:x')

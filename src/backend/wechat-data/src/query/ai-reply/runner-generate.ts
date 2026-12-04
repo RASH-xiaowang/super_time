@@ -19,7 +19,20 @@ import type {
   ChatAiReplyGenerationResult,
   ChatAiReplyScanDeps,
   ChatAiReplyState,
+  ChatAiReplyTraceTool,
 } from './types.ts'
+import type { ReplyToolObservation } from '../reply-tools/types.ts'
+
+function traceToolOf(tool: ReplyToolObservation): ChatAiReplyTraceTool {
+  return {
+    name: tool.name,
+    ok: tool.ok,
+    ...(tool.code === undefined ? {} : { code: tool.code }),
+    elapsedMs: tool.elapsedMs,
+    ...(tool.arguments ? { arguments: tool.arguments } : {}),
+    ...(tool.detail ? { detail: tool.detail } : {}),
+  }
+}
 
 /** 会话类型决定提示词措辞（群聊要说清「只有 @ 我 的消息才会触发」）。 */
 function scopeOfChat(talker: string): 'private' | 'group' {
@@ -307,12 +320,7 @@ export async function generateChatAiReply(
     ...(generated.model === undefined ? {} : { model: generated.model }),
     output: text,
     ...(toolCalls.length === 0 ? {} : {
-      tools: toolCalls.map(tool => ({
-        name: tool.name,
-        ok: tool.ok,
-        ...(tool.code === undefined ? {} : { code: tool.code }),
-        elapsedMs: tool.elapsedMs,
-      })),
+      tools: toolCalls.map(traceToolOf),
     }),
     stage: {
       name: 'generated',

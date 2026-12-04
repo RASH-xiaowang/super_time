@@ -77,6 +77,8 @@ import type {
   LocalToolConfigSaveResult,
   LocalToolInput,
   LocalToolMutationResult,
+  LocalToolPreviewInput,
+  LocalToolPreviewResult,
   LocalToolSaveResult,
   LocalToolsSnapshot,
   MapGeoJsonResult,
@@ -555,6 +557,7 @@ export interface WechatRemote {
   getLocalTools(): Promise<RemoteResult<LocalToolsSnapshot>>
   // 工具卡片的配置与写操作（2026-11-24）：只写本机注册表 / 本机配置。
   saveLocalTool(input: LocalToolInput): Promise<RemoteResult<LocalToolSaveResult>>
+  previewLocalTool(input: LocalToolPreviewInput): Promise<RemoteResult<LocalToolPreviewResult>>
   deleteLocalTool(options: { name: string }): Promise<RemoteResult<LocalToolMutationResult>>
   setLocalToolEnabled(options: { name: string; enabled: boolean }): Promise<RemoteResult<LocalToolMutationResult>>
   getLocalToolConfig(): Promise<RemoteResult<LocalToolConfig>>

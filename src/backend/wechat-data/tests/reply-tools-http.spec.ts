@@ -77,7 +77,7 @@ describe('reply-only DNS-pinned HTTPS transport', () => {
     vi.useFakeTimers(); responses.push({ status: 200, headers: {}, hang: true })
     const promise = readReplyPublicHttps('https://example.com', { signal: new AbortController().signal })
     const assertion = expect(promise).rejects.toThrow('aborted')
-    await vi.advanceTimersByTimeAsync(15001); await assertion
+    await vi.advanceTimersByTimeAsync(22001); await assertion
     expect(requests).toHaveLength(1)
   })
   it('tries the next public address when the first connection fails', async () => {

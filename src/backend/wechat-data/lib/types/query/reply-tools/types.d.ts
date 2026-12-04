@@ -25,6 +25,10 @@ export interface ReplyToolObservation {
     ok: boolean;
     code?: string;
     elapsedMs: number;
+    /** 模型传入的参数，最多 800 字。 */
+    arguments?: string;
+    /** 工具返回摘要，最多 800 字。 */
+    detail?: string;
 }
 export interface ReplyToolContext {
     /** Only the selected message body; not conversation, contact or KB. */

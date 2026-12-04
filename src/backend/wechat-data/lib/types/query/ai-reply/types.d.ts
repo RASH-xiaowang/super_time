@@ -506,6 +506,10 @@ export interface ChatAiReplyTraceTool {
     /** 失败码（`weather_city_not_found` / `tool_network` / `tool_unavailable` …）。 */
     code?: string;
     elapsedMs: number;
+    /** 模型传入的参数。 */
+    arguments?: string;
+    /** 工具返回摘要。 */
+    detail?: string;
 }
 /** 读取一条记录的过程留痕（详情抽屉用）。 */
 export interface ChatAiReplyTrace {
