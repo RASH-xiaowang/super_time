@@ -16,7 +16,7 @@ import { withEnterprise } from './enterprise-identity.ts'
 import { pickMembers } from './task-create.ts'
 import {
   applyGroupMemberRulePlan,
-  planGroupMemberRuleEnables,
+  planGroupMemberReplyAllowlist,
   usableMemberRuleWebhook,
   type MemberRulePerson,
   type MemberRuleRef,
@@ -115,9 +115,10 @@ export function GroupAiReplyMemberRules(props: {
   }
 
   const enable = async (): Promise<void> => {
-    const plan = planGroupMemberRuleEnables({
+    const plan = planGroupMemberReplyAllowlist({
       chatName: props.chatName,
-      people: selected,
+      selected,
+      members: people.map((member) => ({ username: member.username, name: member.name })),
       rules,
       webhookText: props.webhookText,
       instanceId: props.instanceId,
@@ -146,15 +147,16 @@ export function GroupAiReplyMemberRules(props: {
           }
         },
       })
-      if (applied.enabled > 0) notifyMessageListUpdated()
+      if (applied.enabled > 0 || applied.disabled > 0) notifyMessageListUpdated()
       const failed = applied.failed.map((item) => item.name + '：' + item.error).join('；')
       setMessageError(applied.failed.length > 0)
       setMessage(
         '已开启 ' + String(applied.enabled) + ' 人'
         + (applied.already > 0 ? '，' + String(applied.already) + ' 人本来就已启用' : '')
+        + (applied.disabled > 0 ? '，已停用 ' + String(applied.disabled) + ' 条' : '')
         + (failed === '' ? '' : '。失败：' + failed),
       )
-      if (applied.enabled > 0) {
+      if (applied.enabled > 0 || applied.disabled > 0) {
         const listed = await apiListMessageListRules()
         setRules(listed.items.map((rule) => ({
           id: rule.id,

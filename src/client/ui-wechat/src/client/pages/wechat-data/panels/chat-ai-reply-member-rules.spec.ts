@@ -160,6 +160,7 @@ describe('群成员规则计划', () => {
     expect(applied).toEqual({
       enabled: 0,
       already: 1,
+      disabled: 0,
       failed: [{ name: '李四', error: '地址无效' }],
     })
   })
@@ -220,9 +221,13 @@ describe('群成员规则选择', () => {
     const open = [...document.querySelectorAll('button')].find((item) => item.textContent?.includes('开启规则'))
     await act(async () => { open?.click() })
     await act(async () => { await Promise.resolve() })
-    expect(saveRule).toHaveBeenCalledTimes(3)
-    const names = saveRule.mock.calls.map((call) => (call[0] as { targetName: string }).targetName)
-    expect(names.sort()).toEqual(['张三', '李四', '王国宁'])
+    expect(saveRule).toHaveBeenCalledTimes(4)
+    const calls = saveRule.mock.calls.map((call) => call[0] as { targetName: string, enabled?: boolean })
+    const enabled = calls.filter((item) => item.enabled !== false).map((item) => item.targetName)
+    const disabled = calls.filter((item) => item.enabled === false).map((item) => item.targetName)
+    expect(enabled.sort()).toEqual(['张三', '李四', '王国宁'])
+    expect(disabled).toEqual(['项目群'])
     expect(document.body.textContent).toContain('已开启 3 人')
+    expect(document.body.textContent).toContain('已停用 1 条')
   })
 })

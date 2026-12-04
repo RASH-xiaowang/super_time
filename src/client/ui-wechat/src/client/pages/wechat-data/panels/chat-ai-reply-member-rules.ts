@@ -40,6 +40,17 @@ export type MemberRuleAction =
     note: string
     address: MemberRuleAddress
   }
+  | {
+    kind: 'disable'
+    name: string
+    targetName: string
+    ruleId: number
+    webhookUrl: string
+    greetingText: string
+    note: string
+    appInstanceId: string
+    useInstance: boolean
+  }
 
 export type MemberRulePlan =
   | { ok: false, error: string }
@@ -178,9 +189,56 @@ export function planGroupMemberRuleEnables(input: {
   return { ok: true, actions }
 }
 
+/**
+ * 勾选的人开启回复，没勾选的人停掉。
+ *
+ * 本群的通配规则（对象为空或等于群名）也会停用，否则没勾选的人仍会命中它。
+ * 还没有按成员写过规则时，调用方可以不传 `members`，行为与只开启选中的人相同。
+ */
+export function planGroupMemberReplyAllowlist(input: {
+  chatName: string
+  selected: readonly MemberRulePerson[]
+  members: readonly MemberRulePerson[]
+  rules: readonly MemberRuleRef[]
+  webhookText: string
+  instanceId: string
+}): MemberRulePlan {
+  const chatName = input.chatName.trim()
+  const selectedNames = new Set(input.selected.map((person) => ruleNameOf(person)).filter((name) => name !== ''))
+  const disables: MemberRuleAction[] = input.rules
+    .filter((rule) => rule.chatName === chatName && rule.enabled)
+    .filter((rule) => {
+      const target = rule.targetName.trim()
+      const catchAll = target === '' || target === chatName
+      return catchAll || !selectedNames.has(target)
+    })
+    .map((rule) => ({
+      kind: 'disable' as const,
+      name: rule.targetName.trim() || chatName,
+      targetName: rule.targetName,
+      ruleId: rule.id,
+      webhookUrl: rule.webhookUrl,
+      greetingText: rule.greetingText,
+      note: rule.note,
+      appInstanceId: rule.appInstanceId.trim(),
+      useInstance: rule.appInstanceId.trim() !== '' && usableMemberRuleWebhook(rule.webhookUrl) === '',
+    }))
+  if (input.selected.length === 0) return { ok: true, actions: disables }
+  const enabled = planGroupMemberRuleEnables({
+    chatName,
+    people: input.selected,
+    rules: input.rules,
+    webhookText: input.webhookText,
+    instanceId: input.instanceId,
+  })
+  if (!enabled.ok) return enabled
+  return { ok: true, actions: [...enabled.actions, ...disables] }
+}
+
 export interface MemberRuleApplyResult {
   enabled: number
   already: number
+  disabled: number
   failed: Array<{ name: string, error: string }>
 }
 
@@ -209,10 +267,34 @@ export async function applyGroupMemberRulePlan(
     }) => Promise<{ ok: boolean, error?: string }>
   },
 ): Promise<MemberRuleApplyResult> {
-  const result: MemberRuleApplyResult = { enabled: 0, already: 0, failed: [] }
+  const result: MemberRuleApplyResult = { enabled: 0, already: 0, disabled: 0, failed: [] }
   for (const action of actions) {
     if (action.kind === 'ready') {
       result.already += 1
+      continue
+    }
+    if (action.kind === 'disable') {
+      const saved = action.useInstance
+        ? await deps.saveInstance(action.appInstanceId, {
+          id: action.ruleId,
+          chatName,
+          targetName: action.targetName,
+          greetingText: action.greetingText,
+          note: action.note,
+          enabled: false,
+        })
+        : await deps.saveManual({
+          id: action.ruleId,
+          chatName,
+          targetName: action.targetName,
+          webhookUrl: action.webhookUrl,
+          greetingText: action.greetingText,
+          note: action.note,
+          enabled: false,
+          appInstanceId: action.appInstanceId,
+        })
+      if (saved.ok) result.disabled += 1
+      else result.failed.push({ name: action.name, error: saved.error?.trim() || '规则没有停用' })
       continue
     }
     const saved = action.address.useInstance
