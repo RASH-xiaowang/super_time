@@ -79,6 +79,7 @@ import { BrandTitle } from './panels/brand-title.tsx'
 import { GlobalSearch } from './panels/global-search.tsx'
 import { GlobalSearchResults, type GlobalSearchResultsState } from './panels/global-search-results.tsx'
 import { useGlobalSearchState } from './use-global-search.ts'
+import { FeatureGuideHost, requestFeatureGuides } from './panels/feature-guide.tsx'
 
 /** 顶部品牌图标：微信风格双气泡。 */
 function IconApp(): React.JSX.Element {
@@ -469,6 +470,21 @@ function SidebarFooter({
       <button
         type="button"
         className={css.navItem}
+        title="操作引导"
+        data-guide-anchor="feature-guides"
+        aria-haspopup="dialog"
+        onClick={() => { requestFeatureGuides() }}
+      >
+        <svg className={css.navIcon} viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v6" />
+          <path d="M12 7h.01" />
+        </svg>
+        <span className={css.navLabel}>操作引导</span>
+      </button>
+      <button
+        type="button"
+        className={css.navItem}
         data-active={bugReportOpen || undefined}
         onClick={() => { setBugReportOpen(true) }}
         title="Bug 反馈"
@@ -622,6 +638,7 @@ function DataPanelSidebar({
                     key={item.tab}
                     type="button"
                     className={css.navItem}
+                    data-guide={'nav-' + item.tab}
                     data-active={active === item.tab || undefined}
                     onClick={() => {
                       setChatTarget(null)
@@ -929,6 +946,7 @@ export function WechatDataPanel(): React.JSX.Element {
           它只是指路 —— 配置动作仍在设置里那几节完成（点某一步即打开设置并落到该节）。
           设置弹窗打开时传 open=false，免得压在弹窗上。 */}
       <SetupGuide open={!settingsOpen} onOpenStep={(k) => { openSettings(k) }} />
+      <FeatureGuideHost onNavigate={navigate} />
       <MobileNavHost active={active} onSelect={(t) => { setChatTarget(null); setMomentAuthor(null); setActive(t) }} onOpenSettings={() => { openSettings() }} />
       <div className={css.body}>
         <DataPanelSidebar

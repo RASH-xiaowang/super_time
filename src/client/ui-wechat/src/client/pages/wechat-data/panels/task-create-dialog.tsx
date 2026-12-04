@@ -467,6 +467,7 @@ function TaskCreateFormPanel(props: TaskCreateFormPanelProps): React.JSX.Element
               type="text"
               className={csscards.exportInput}
               placeholder="输入关键词后按回车或逗号添加"
+              data-guide="task-keywords"
               value={form.keywordDraft}
               maxLength={KEYWORD_MAX_LEN}
               onChange={(e) => { props.onKeywordDraftChange(e.target.value) }}
@@ -528,6 +529,7 @@ function TaskCreateFormPanel(props: TaskCreateFormPanelProps): React.JSX.Element
         <button
           type="button"
           className={csscards.exportBtnPrimary}
+          data-guide="task-create"
           disabled={props.busy || props.desktop}
           onClick={props.onSubmit}
           {...desktopActionProps()}

@@ -378,6 +378,7 @@ export function LocalToolEditor({ open, item, targets, taken = new Set(), onClos
               type="button"
               className={css.kindBtn}
               data-active={form.kind === 'http' || undefined}
+              data-guide="tool-kind-http"
               onClick={() => { setForm((prev) => ({ ...prev, kind: 'http' })) }}
             >
               公开查询
@@ -430,7 +431,7 @@ export function LocalToolEditor({ open, item, targets, taken = new Set(), onClos
 
         <div className={css.formActions}>
           <button type="button" className={css.btn} onClick={onClose} disabled={busy}>取消</button>
-          <button type="button" className={css.btn} data-primary="true" onClick={() => { void submit() }} disabled={busy}>
+          <button type="button" className={css.btn} data-primary="true" data-guide="tool-save" onClick={() => { void submit() }} disabled={busy}>
             {busy ? '保存中…' : editing ? '保存修改' : '创建工具'}
           </button>
         </div>

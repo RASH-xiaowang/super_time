@@ -292,6 +292,7 @@ export function KbRail(): React.JSX.Element {
             className={css.addBtn}
             onClick={openCreate}
             aria-label="新建知识库"
+            data-guide="kb-new"
             title="新建知识库"
           >
             ＋

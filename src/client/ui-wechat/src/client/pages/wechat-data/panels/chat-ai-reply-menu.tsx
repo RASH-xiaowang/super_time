@@ -67,6 +67,7 @@ export function ChatAiReplyHeaderButtons(props: {
         data-active={aiReply.enabled ? true : undefined}
         aria-pressed={aiReply.enabled === true}
         aria-label={aiReply.enabled ? 'AI回复：已开启' : 'AI回复：未开启'}
+        data-guide="ai-reply-toggle"
         disabled={disabled}
         {...desktopActionProps()}
         title={aiReplyHeaderTitle(aiReply, curSession.type === 'group')}
@@ -85,6 +86,7 @@ export function ChatAiReplyHeaderButtons(props: {
           type="button"
           className={cssrows.calBtn}
           aria-label="AI回复设置"
+          data-guide="ai-reply-settings"
           disabled={disabled}
           {...desktopActionProps()}
           title={aiReply.error ?? [

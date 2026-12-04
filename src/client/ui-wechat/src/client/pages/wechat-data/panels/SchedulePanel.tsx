@@ -511,7 +511,7 @@ export function SchedulePanel(): React.JSX.Element {
       {data?.readError && <div className={kitCss.error} role="alert">{data.readError}</div>}
       <div className={css.board}>
         <JobList items={items} loading={loading} selectedId={draft.id} onSelect={(job) => { setDraft(fromJob(job)); clearNotice(); setError('') }} />
-        <form className={css.editor} onSubmit={(e) => { e.preventDefault(); void save() }}>
+        <form className={css.editor} data-guide="schedule-editor" onSubmit={(e) => { e.preventDefault(); void save() }}>
           <div className={css.editorHd}>
             <span className={css.kicker}>{draft.id ? '编辑' : '新建'}</span>
             <span className={css.plan}>{planLine(draft)}</span>
@@ -540,7 +540,7 @@ export function SchedulePanel(): React.JSX.Element {
           {error !== '' && <div className={`${kitCss.error} ${css.banner}`} role="alert">{error}</div>}
           {notice && <div className={css.notice}>{notice}</div>}
           <div className={css.editorFt}>
-            <Button type="button" size="sm" onClick={() => { setDraft(EMPTY); clearNotice(); setError('') }}>新建</Button>
+            <Button type="button" size="sm" data-guide="schedule-new" onClick={() => { setDraft(EMPTY); clearNotice(); setError('') }}>新建</Button>
             {draft.id ? <Button type="button" size="sm" {...desktopActionProps()} onClick={() => { void apiRunScheduledJobNow(draft.id ?? 0).then((r) => { if (r.ok) flash('已提交运行'); setError(r.ok ? '' : (r.error ?? '运行失败')); void reload() }) }}>立即运行</Button> : null}
             {draft.id ? (
               <Button
@@ -563,7 +563,7 @@ export function SchedulePanel(): React.JSX.Element {
                 删除
               </Button>
             ) : null}
-            <Button type="submit" size="sm" variant="primary" disabled={busy} {...desktopActionProps()}>{busy ? '保存中…' : '保存'}</Button>
+            <Button type="submit" size="sm" variant="primary" data-guide="schedule-save" disabled={busy} {...desktopActionProps()}>{busy ? '保存中…' : '保存'}</Button>
           </div>
         </form>
       </div>

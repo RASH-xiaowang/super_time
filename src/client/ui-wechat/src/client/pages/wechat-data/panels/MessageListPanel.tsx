@@ -121,6 +121,7 @@ export function MessageListPanel({ mode = 'records', onOpenRules }: {
       )}
 
       {mode === 'records' ? (
+        <div data-guide="send-records">
         <MessageListRecords
           records={data.records}
           total={data.recordTotal}
@@ -161,6 +162,7 @@ export function MessageListPanel({ mode = 'records', onOpenRules }: {
           onDeleteAiReplyRecord={(record) => { void actions.deleteAiReplyRecord(record) }}
           onCleanupAiReplyRecords={actions.cleanupAiReplyRecords}
         />
+        </div>
       ) : (
         <MessageListRules
           rules={data.rules}

@@ -70,6 +70,27 @@ const CONFIGURABLE: Readonly<Record<string, 'weather' | 'search'>> = {
   search_web: 'search',
 }
 
+function ToolOrigin(props: {
+  title: string
+  hint: string
+  empty: string
+  items: readonly LocalToolItem[]
+  render: (item: LocalToolItem) => React.JSX.Element
+}): React.JSX.Element {
+  return (
+    <section className={css.origin}>
+      <div className={css.originHead}>
+        <h2 className={css.originTitle}>{props.title}</h2>
+        <span className={css.originCount}>{String(props.items.length)}</span>
+        <span className={css.originHint}>{props.hint}</span>
+      </div>
+      {props.items.length === 0
+        ? <p className={css.originEmpty}>{props.empty}</p>
+        : <div className={css.grid}>{props.items.map(props.render)}</div>}
+    </section>
+  )
+}
+
 /** 一张工具卡片。 */
 function ToolCard({ item, onEdit, onToggle, onDelete, onConfigure }: {
   item: LocalToolItem
@@ -83,11 +104,13 @@ function ToolCard({ item, onEdit, onToggle, onDelete, onConfigure }: {
     <article className={css.card} data-tool-id={item.id} data-group={item.group} data-status={item.status} data-disabled={item.enabled ? undefined : 'true'}>
       <header className={css.head}>
         <span className={css.name}>{item.name}</span>
+        <span className={css.chip} data-kind={item.builtin ? 'builtin' : 'custom'} title={item.builtin ? '软件自带，只能停用' : '你新建的，可以编辑和删除'}>
+          {item.builtin ? '原生' : '自建'}
+        </span>
         {item.online && <span className={css.chip} data-kind="online" title="这次调用会访问网络">出网</span>}
         <span className={css.chip} data-kind={item.enabled ? item.status : 'needs-config'}>
           {!item.enabled ? '已停用' : item.status === 'ready' ? '可用' : '待配置'}
         </span>
-        {!item.builtin && <span className={css.chip} data-kind="custom" title="用户自定义工具">自定义</span>}
       </header>
       {item.callName !== undefined && <code className={css.call} title="模型/接口里的调用名">{item.callName}</code>}
       {item.statusNote !== undefined && <p className={css.note}>⚠ {item.statusNote}</p>}
@@ -217,7 +240,7 @@ export function LocalToolsPanel(): React.JSX.Element {
                 })),
               ]}
             />
-            <button type="button" className={css.btn} data-primary="true" onClick={() => { flash(''); setEditing(null) }}>
+            <button type="button" className={css.btn} data-primary="true" data-guide="tool-new" onClick={() => { flash(''); setEditing(null) }}>
               ＋ 新建工具
             </button>
           </span>
@@ -229,29 +252,50 @@ export function LocalToolsPanel(): React.JSX.Element {
       {loading && data === null && <LoadingState variant="compact" label="读取工具清单…" />}
 
       {data !== null && (
-        <div className={css.grid}>
+        <div className={css.board}>
           {filtered.length === 0 ? (
-            <div className={css.emptyWrap}>
-              <EmptyState
-                icon="🧰"
-                title="没有匹配的工具"
-                desc={query === '' ? '这个分组下暂时没有工具。' : '换个关键词，或把分组切回「全部」再试。'}
-              />
-            </div>
+            <EmptyState
+              icon="🧰"
+              title="没有匹配的工具"
+              desc={query === '' ? '这个分组下暂时没有工具。' : '换个关键词，或把分组切回「全部」再试。'}
+            />
           ) : (
-            filtered.map((item) => {
-              const section = item.callName === undefined ? undefined : CONFIGURABLE[item.callName]
-              return (
-                <ToolCard
-                  key={item.id}
-                  item={item}
-                  onEdit={() => { flash(''); setEditing(item) }}
-                  onToggle={() => { void toggle(item) }}
-                  onDelete={() => { void remove(item) }}
-                  {...(section === undefined ? {} : { onConfigure: () => { flash(''); setConfiguring(section) } })}
-                />
-              )
-            })
+            <>
+              <ToolOrigin
+                title="自建工具"
+                hint="你新建的，可以编辑和删除"
+                empty={query === '' ? '还没有自建工具。点右上角「新建工具」。' : '没有匹配的自建工具。'}
+                items={filtered.filter((item) => !item.builtin)}
+                render={(item) => (
+                  <ToolCard
+                    key={item.id}
+                    item={item}
+                    onEdit={() => { flash(''); setEditing(item) }}
+                    onToggle={() => { void toggle(item) }}
+                    onDelete={() => { void remove(item) }}
+                  />
+                )}
+              />
+              <ToolOrigin
+                title="原生工具"
+                hint="软件自带，只能停用"
+                empty="这个筛选下没有原生工具。"
+                items={filtered.filter((item) => item.builtin)}
+                render={(item) => {
+                  const section = item.callName === undefined ? undefined : CONFIGURABLE[item.callName]
+                  return (
+                    <ToolCard
+                      key={item.id}
+                      item={item}
+                      onEdit={() => { flash(''); setEditing(item) }}
+                      onToggle={() => { void toggle(item) }}
+                      onDelete={() => { void remove(item) }}
+                      {...(section === undefined ? {} : { onConfigure: () => { flash(''); setConfiguring(section) } })}
+                    />
+                  )
+                }}
+              />
+            </>
           )}
         </div>
       )}

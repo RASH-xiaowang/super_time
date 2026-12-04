@@ -530,7 +530,7 @@ export function KbFilesPanel({ focusFileId, focusNonce }: {
           title={<KbTitleRow visible={visible.length} total={total} index={idx} />}
           actions={(
             <>
-              <Button variant="primary" onClick={() => { void addFiles() }} disabled={adding} {...desktopActionProps()}>
+              <Button variant="primary" data-guide="kb-add-file" onClick={() => { void addFiles() }} disabled={adding} {...desktopActionProps()}>
                 {adding ? '添加中…' : desktopAction() ? '＋ 添加文件（仅电脑）' : '＋ 添加文件'}
               </Button>
               {/* 低频文档动作收进菜单：页头只保留「添加文件」这一个主操作。

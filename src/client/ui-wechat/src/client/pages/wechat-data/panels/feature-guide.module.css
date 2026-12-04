@@ -1,0 +1,94 @@
+.picker,
+.card {
+  position: fixed;
+  z-index: 220;
+  width: min(320px, calc(100vw - 24px));
+  padding: 14px 14px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--nm-border-hover, rgba(255, 255, 255, 0.16));
+  background: var(--nm-bg-card, #14181f);
+  color: var(--nm-text-1, #e8eef6);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.picker {
+  overflow: auto;
+}
+
+.hole {
+  position: fixed;
+  z-index: 210;
+  border-radius: 10px;
+  pointer-events: none;
+  outline: 2px solid #3dd68c;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.58);
+}
+
+.kicker {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--nm-text-3, #8ea0b5);
+}
+
+.title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.body {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--nm-text-2, #c5d0dc);
+}
+
+.missing {
+  margin: -6px 0 12px;
+  font-size: 12px;
+  color: #f0c36a;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.actions button,
+.guideBtn {
+  border: 1px solid var(--nm-border, rgba(255, 255, 255, 0.12));
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.actions button[data-primary='true'],
+.guideBtn {
+  background: #1f8f5f;
+  border-color: transparent;
+  color: #f4fff8;
+}
+
+.guideList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guideBtn {
+  width: 100%;
+  text-align: left;
+}
+
+.done {
+  font-size: 12px;
+  opacity: 0.75;
+}

@@ -31,7 +31,7 @@ export function MessageListRules(props: {
     setPicked((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   }
   return (
-    <section className={css.rulesPane}>
+    <section className={css.rulesPane} data-guide="send-rules">
       <div className={css.rulesHead}>
         <div>
           <h3 className={css.rulesTitle}>Webhook 路由 · {props.total}</h3>
@@ -53,6 +53,7 @@ export function MessageListRules(props: {
             size="sm"
             variant="primary"
             disabled={!props.canWrite}
+            data-guide="rule-add"
             onClick={props.onAdd}
             {...desktopActionProps()}
           >

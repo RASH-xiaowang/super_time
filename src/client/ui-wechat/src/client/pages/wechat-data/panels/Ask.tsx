@@ -460,7 +460,7 @@ export function AskPanel({ onOpenChat, onOpenKbFile }: {
   }, [turns])
   const noCorpus = sessionsLoaded && sessions.length === 0
   return (
-    <div className={`${kitCss.panelShell} ${css.askShell}`}>
+    <div className={`${kitCss.panelShell} ${css.askShell}`} data-guide="ask-page">
       {/* 单栏布局：检索设置侧栏已移除（检索参数固化为内置默认）。 */}
       <div className={css.askLayout}>
       <div className={css.askPage}>

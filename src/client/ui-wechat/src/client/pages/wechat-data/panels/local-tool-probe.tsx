@@ -62,7 +62,7 @@ export function LocalToolProbe(props: {
   }
 
   return (
-    <div className={css.probe}>
+    <div className={css.probe} data-guide="tool-probe">
       <span className={css.fieldLabel}>试运行</span>
       <span className={css.fieldHint}>不会保存。用下面的值打一次，看返回对不对。</span>
       {fields.map((field) => (

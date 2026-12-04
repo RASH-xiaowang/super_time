@@ -186,6 +186,7 @@ export function ChatsHeadActions(props: ChatsHeadActionsProps): React.JSX.Elemen
                   type="button"
                   className={cssrows.calBtn}
                   title="更多操作"
+                  data-guide="chat-more"
                   aria-haspopup="menu"
                   aria-expanded={moreOpen}
                   data-active={moreOpen || undefined}
@@ -246,7 +247,7 @@ export function ChatsHeadActions(props: ChatsHeadActionsProps): React.JSX.Elemen
                         <IconUserOutline16 size={14} />聊天信息
                       </button>
                     )}
-                    <button type="button" role="menuitem" className={csscards.msgHeaderMoreItem}
+                    <button type="button" role="menuitem" className={csscards.msgHeaderMoreItem} data-guide="chat-new-task"
                       onClick={() => { setMoreOpen(false); setTaskOpen(true) }}>
                       <IconPlusOutline16 size={14} />新建任务
                     </button>

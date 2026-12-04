@@ -385,7 +385,7 @@ function ChatsSessionPane({
       : '暂无' + (view === 'kefu' ? '客服会话' : '订阅会话')
 
   return (
-    <div className={csscards.sidebar} data-chat-sidebar="">
+    <div className={csscards.sidebar} data-chat-sidebar="" data-guide="chat-sessions">
       <div className={csscards.filterStrip}>
         <div className={csscards.search}>
           <SearchInput

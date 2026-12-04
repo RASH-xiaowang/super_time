@@ -49,6 +49,7 @@ export function ChatsSessionRow({
     <button
       type="button"
       data-session-row={session.username}
+      data-guide="chat-session-row"
       data-progressive-item={itemIndex}
       className={css.sessionItem}
       data-active={!batchMode && active || undefined}

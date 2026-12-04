@@ -327,7 +327,7 @@ function InstanceCard(props: {
           <span className={css.seat}>席位 {instance.seat}</span>
         </div>
         <div className={css.cardActions}>
-          <Button size="sm" variant="outline" disabled={busy || !summary.licensed} onClick={() => {
+          <Button size="sm" variant="outline" data-guide="apps-deploy" disabled={busy || !summary.licensed} onClick={() => {
             void props.onDeploy(instance)
           }}>
             部署
@@ -341,7 +341,7 @@ function InstanceCard(props: {
               </Button>
             )
             : (
-              <Button size="sm" variant="primary" disabled={busy || !summary.licensed} onClick={() => {
+              <Button size="sm" variant="primary" data-guide="apps-start" disabled={busy || !summary.licensed} onClick={() => {
                 void props.onAct(instance.id, () => apiAppsStart(instance.id), '已启动')
               }}>
                 启动
@@ -461,6 +461,7 @@ export function AppsHostPanel(): React.JSX.Element {
                 : host.summary.seats.used >= host.summary.seats.max
                   ? '席位已用满，请先释放一个实例'
                   : '新建一个 SuperLanguage 实例'}
+              data-guide="apps-new"
               onClick={() => { host.setCreating(true) }}
             >
               新增实例

@@ -545,13 +545,14 @@ export function ChatAiReplySettingsDialog(props: {
           <Button size="sm" variant="outline" disabled={busy} onClick={closeIfIdle}>
             取消
           </Button>
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => { void submit() }}>
+          <Button size="sm" variant="primary" disabled={busy} data-guide="ai-reply-save-settings" onClick={() => { void submit() }}>
             {props.saving ? '保存中…' : '保存设置'}
           </Button>
         </div>
       )}
     >
       <div className={css.form}>
+        <div data-guide="ai-reply-persona">
         <PersonaPresetPicker
           disabled={busy}
           draft={{ name, prompt }}
@@ -623,6 +624,7 @@ export function ChatAiReplySettingsDialog(props: {
           disabled={busy}
           onChange={changeKb}
         />
+        </div>
         <section className={css.webhookSection} aria-label="安全红线">
           <span className={css.sectionTitle}>安全红线</span>
           <div className={css.safetyLines}>
@@ -686,7 +688,7 @@ function WebhookSettingsSection(props: {
   const { config, saving } = props
   const busy = config.loading || config.saving || saving
   return (
-    <section className={css.webhookSection} aria-label="当前会话默认 Webhook 配置">
+    <section className={css.webhookSection} aria-label="当前会话默认 Webhook 配置" data-guide="ai-reply-webhook">
       <div className={css.sectionTitleRow}>
         <span className={css.sectionTitle}>当前会话默认 Webhook</span>
         <span
@@ -721,6 +723,7 @@ function WebhookSettingsSection(props: {
           size="sm"
           variant="outline"
           disabled={!config.canConfigure || busy}
+          data-guide="ai-reply-save-webhook"
           onClick={() => { void config.save() }}
         >
           {config.saving ? '保存中…' : '保存 Webhook'}
