@@ -2,7 +2,7 @@ import type { MessageListDispatchIntent } from './message-list-store.ts';
 import type { RetryFetch } from '../net/fetch-retry.ts';
 import type { ChatAiReplyDispatchReason } from './ai-reply/types.ts';
 import type { MessageListBatchResendResult, MessageListDispatchBatchResult, MessageListRecord, MessageListRecordResult } from '../types.ts';
-export { probeMessageListWebhook, queryMessageListWebhookJob, redactWebhookEndpoint, safeWebhookJobId } from './message-list-webhook-probe.ts';
+export { outboundPortOpen, probeMessageListWebhook, queryMessageListWebhookJob, redactWebhookEndpoint, safeWebhookJobId, webhookHostPort } from './message-list-webhook-probe.ts';
 /** 消息列表投递结果，带 AI 回复运行器可分支处理的稳定原因。 */
 export type MessageListRecordDispatchResult = MessageListRecordResult & {
     reason?: ChatAiReplyDispatchReason;

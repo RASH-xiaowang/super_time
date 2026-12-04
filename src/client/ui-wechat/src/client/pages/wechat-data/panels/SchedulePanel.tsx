@@ -135,7 +135,7 @@ function JobList({ items, loading, selectedId, onSelect }: {
       </div>
       <div className={css.list}>
         {loading && items.length === 0 ? <LoadingState label="正在读取" /> : null}
-        {!loading && items.length === 0 ? <div className={css.empty}>还没有定时任务。右边按三步填写：安排、发给谁、说什么。</div> : null}
+        {!loading && items.length === 0 ? <div className={css.empty}>还没有定时执行。右边按三步填写：安排、发给谁、说什么。</div> : null}
         {items.map((job) => (
           <button key={job.id} type="button" className={css.row} data-on={String(job.enabled)} data-selected={String(selectedId === job.id)} onClick={() => { onSelect(job) }}>
             <span className={css.rowTime}>{job.timeHm}</span>
@@ -357,7 +357,7 @@ function DeliveryFields({ step, draft, onChange }: {
   return (
     <section className={css.block}>
       <h3 className={css.blockTitle}><span className={css.step}>{step}</span>从哪发出</h3>
-      <p className={css.blockDesc}>必须选一个发送地址或托管应用。保存后会在消息列表的规则配置里出现同一条规则。</p>
+      <p className={css.blockDesc}>必须选一个发送地址或托管应用。保存后会在侧栏「发送规则」里出现同一条规则。</p>
       <label className={css.field}>
         <span className={css.label}>托管应用</span>
         <select
@@ -416,7 +416,7 @@ async function syncScheduleRule(
   if (place === undefined) return { ok: false, error: '请先选好发给谁，才能写入规则' }
   const listed = await apiListMessageListRules()
   const existing = listed.items.find((rule) => rule.chatName === place.chatName && rule.targetName === place.targetName)
-  const note = '定时任务「' + (draft.name ?? '').trim() + '」'
+  const note = '定时执行「' + (draft.name ?? '').trim() + '」'
   const shared = {
     ...(existing === undefined ? {} : { id: existing.id }),
     chatName: place.chatName,
@@ -441,9 +441,9 @@ function TaskPick({ taskId, tasks, onChange }: {
   return (
     <section className={css.block}>
       <h3 className={css.blockTitle}><span className={css.step}>2</span>触发哪条任务</h3>
-      <p className={css.blockDesc}>到点按这条已完善的任务信息执行，不另写消息。</p>
+      <p className={css.blockDesc}>到点按这条已完善的任务执行，不另写消息。</p>
       <label className={css.field}>
-        <span className={css.label}>任务信息</span>
+        <span className={css.label}>任务</span>
         <select className={css.input} value={String(taskId)} onChange={(e) => { onChange(Number(e.target.value)) }}>
           <option value="0">{tasks.length === 0 ? '还没有已完善的任务' : '选择一条已完善的任务'}</option>
           {tasks.map((task) => <option key={task.id} value={task.id}>{task.name}</option>)}
@@ -507,7 +507,7 @@ export function SchedulePanel(): React.JSX.Element {
 
   return (
     <section className={css.panel}>
-      <PanelHeader title="定时任务" desc="到点写入消息列表。创建时必须选定发送地址或托管应用，并同步成一条消息列表规则。" />
+      <PanelHeader title="定时执行" desc="到点写入发送记录。创建时必须选定发送地址或托管应用，并同步成一条发送规则。" />
       {data?.readError && <div className={kitCss.error} role="alert">{data.readError}</div>}
       <div className={css.board}>
         <JobList items={items} loading={loading} selectedId={draft.id} onSelect={(job) => { setDraft(fromJob(job)); clearNotice(); setError('') }} />
@@ -553,7 +553,7 @@ export function SchedulePanel(): React.JSX.Element {
                   void apiDeleteScheduledJob(id).then((r) => {
                     // 成功与失败都要在界面上说出来：只清 error 的话「删掉了」和「没删掉」
                     // 看起来一模一样（`panel-feedback-matrix.spec.ts` 盯的就是这条）。
-                    if (r.ok) flash('已删除这条定时任务')
+                    if (r.ok) flash('已删除这条定时执行')
                     setError(r.ok ? '' : (r.error ?? '删除失败'))
                     setDraft(EMPTY)
                     void reload()

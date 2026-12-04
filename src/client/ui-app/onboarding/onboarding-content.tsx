@@ -141,8 +141,8 @@ export const FEATURE_GROUPS = [
   },
   {
     name: '任务',
-    desc: '从聊天里提取的待办、到点要做的事、你显式创建的监听任务，以及回复有没有发出去。',
-    items: ['待办日程', '定时任务', '任务信息', '消息列表'],
+    desc: '要亲自做的待办、关键词触发、到点执行，以及发出去的记录和发送规则。',
+    items: ['待办', '触发任务', '定时执行', '发送记录', '发送规则'],
     icon: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M9 11l3 3L22 4" />

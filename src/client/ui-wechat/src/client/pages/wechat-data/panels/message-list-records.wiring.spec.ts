@@ -36,7 +36,7 @@ function aiRecord(patch: Partial<MessageListRecord> = {}): MessageListRecord {
     chatUsername: 'wxid_peer',
     targetUsername: 'wxid_peer',
     webhookUrl: '',
-    error: '未匹配到 Webhook：请先在规则配置中为会话名和触发对象设置地址',
+    error: '未匹配到 Webhook：请先在发送规则中为会话名和触发对象设置地址',
     attempts: 0,
     createdAt: 1_793_262_006_439,
     updatedAt: 1_793_262_011_630,

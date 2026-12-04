@@ -1,13 +1,12 @@
 /**
  * 消息列表：任务首次触发、局域网 Webhook 与手动回复的统一台账。
  *
- * 页面分「消息记录 / 规则配置」两段。记录表包含序号、回复 id、会话名、触发对象、
- * 文本、图片、时间、来源、状态、重发与备注；规则按「会话名 + 触发对象」匹配下游地址。
+ * 记录表在「消息列表」。发送路由在侧栏「规则配置」，不再嵌在本页分段里。
  * 写操作只允许桌面端，手机端保留只读 API，但不把该入口放进手机导航。
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect } from 'react'
 import clsx from 'clsx'
-import { Button, PanelHeader, Segmented } from '../ui/kit.tsx'
+import { Button, PanelHeader } from '../ui/kit.tsx'
 import { desktopAction, desktopActionProps } from '../ui/desktop-only.tsx'
 import { MessageListRecords } from './message-list-records.tsx'
 import { MessageListRules } from './message-list-rules.tsx'
@@ -18,14 +17,28 @@ import { useMessageListData } from './use-message-list-data.ts'
 import {
   findExactRuleForRecord,
   recordHasMatchingRule,
-  type MessageListView,
 } from './message-list-view.ts'
 import type { MessageListRecord } from '@deepseek-ai/dsh-wechat-data/types'
 import css from './message-list.module.css'
 
-export function MessageListPanel(): React.JSX.Element {
+/** 从消息记录跳到规则页时，带上要配置的那一条。规则页挂载后取走。 */
+let queuedRuleRecord: MessageListRecord | null = null
+
+function queueRuleDraft(record: MessageListRecord): void {
+  queuedRuleRecord = record
+}
+
+function takeRuleDraft(): MessageListRecord | null {
+  const record = queuedRuleRecord
+  queuedRuleRecord = null
+  return record
+}
+
+export function MessageListPanel({ mode = 'records', onOpenRules }: {
+  mode?: 'records' | 'rules'
+  onOpenRules?: () => void
+}): React.JSX.Element {
   const canWrite = !desktopAction()
-  const [view, setView] = useState<MessageListView>('records')
   const data = useMessageListData(canWrite)
   const actions = useMessageListActions({
     refreshRecords: data.refreshRecords,
@@ -47,9 +60,19 @@ export function MessageListPanel(): React.JSX.Element {
     [data.rules, data.rulesResolved],
   )
   const configureRecordRule = (record: MessageListRecord): void => {
-    setView('rules')
+    if (onOpenRules) {
+      queueRuleDraft(record)
+      onOpenRules()
+      return
+    }
     actions.openRuleFormForRecord(record, findExactRuleForRecord(data.rules, record))
   }
+  useEffect(() => {
+    if (mode !== 'rules' || !data.rulesResolved) return
+    const record = takeRuleDraft()
+    if (record === null) return
+    actions.openRuleFormForRecord(record, findExactRuleForRecord(data.rules, record))
+  }, [mode, data.rulesResolved, data.rules, actions])
   const noticeClass = actions.notice === null
     ? ''
     : actions.notice.kind === 'ok'
@@ -61,40 +84,30 @@ export function MessageListPanel(): React.JSX.Element {
   return (
     <section className={css.root}>
       <PanelHeader
-        title="消息列表"
+        title={mode === 'rules' ? '发送规则' : '发送记录'}
         actions={(
           <div className={css.headActions}>
             <Button size="sm" variant="outline" onClick={refresh} disabled={refreshing}>
               {refreshing ? '刷新中…' : '刷新'}
             </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!canWrite || view !== 'records'}
-              title={view !== 'records' ? '切回「消息记录」后可手动新增' : undefined}
-              onClick={actions.openRecordForm}
-              {...desktopActionProps()}
-            >
-              手动新增
-            </Button>
+            {mode === 'records' && (
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={!canWrite}
+                onClick={actions.openRecordForm}
+                {...desktopActionProps()}
+              >
+                手动新增
+              </Button>
+            )}
           </div>
         )}
       />
 
-      <div className={css.switchRow}>
-        <Segmented
-          options={[
-            { value: 'records', label: '消息记录 · ' + String(data.recordTotal) },
-            { value: 'rules', label: '规则配置 · ' + String(data.rulesTotal) },
-          ]}
-          value={view}
-          onChange={(value) => { setView(value as MessageListView) }}
-          ariaLabel="消息列表视图"
-        />
-        <span className={css.tinyHint}>
-          {view === 'records' ? '重发优先使用记录里的地址快照' : '精确匹配优先于通配规则'}
-        </span>
-      </div>
+      <p className={css.tinyHint}>
+        {mode === 'records' ? '重发优先使用记录里的地址快照' : '精确匹配优先于通配规则'}
+      </p>
 
       {actions.notice && (
         <div
@@ -107,7 +120,7 @@ export function MessageListPanel(): React.JSX.Element {
         </div>
       )}
 
-      {view === 'records' ? (
+      {mode === 'records' ? (
         <MessageListRecords
           records={data.records}
           total={data.recordTotal}
@@ -140,7 +153,7 @@ export function MessageListPanel(): React.JSX.Element {
           onBatchDelete={actions.batchDelete}
           onProbe={(record) => { void actions.probeRecord(record) }}
           onQueryJob={(record) => { void actions.queryJob(record) }}
-          onConfigureRule={() => { setView('rules') }}
+          onConfigureRule={() => { onOpenRules?.() }}
           onConfigureRecordRule={configureRecordRule}
           regeneratingId={actions.regeneratingId}
           deletingAiReplyId={actions.deletingAiReplyId}
@@ -165,7 +178,7 @@ export function MessageListPanel(): React.JSX.Element {
         />
       )}
 
-      {canWrite && (
+      {canWrite && mode === 'rules' && (
         <MessageListWebhookCard
           info={data.webhookInfo}
           busy={actions.listeningBusy}
@@ -174,28 +187,34 @@ export function MessageListPanel(): React.JSX.Element {
         />
       )}
 
-      <RecordFormDialog
-        form={actions.recordForm}
-        saving={actions.saving}
-        onChange={actions.setRecordForm}
-        onChooseAttachments={() => { void actions.chooseAttachments() }}
-        onRemoveAttachment={actions.removeStagedAttachment}
-        onClose={() => { actions.setRecordForm(null) }}
-        onSubmit={() => { void actions.submitRecord() }}
-      />
-      <RuleFormDialog
-        form={actions.ruleForm}
-        saving={actions.saving}
-        onChange={actions.setRuleForm}
-        onClose={() => { actions.setRuleForm(null) }}
-        onSubmit={() => { void actions.submitRule() }}
-      />
-      <RuleBatchDialog
-        rules={actions.ruleBatch.rules}
-        saving={actions.ruleBatch.saving}
-        onClose={actions.ruleBatch.close}
-        onSubmit={(patch) => { void actions.ruleBatch.submit(patch) }}
-      />
+      {mode === 'records' && (
+        <RecordFormDialog
+          form={actions.recordForm}
+          saving={actions.saving}
+          onChange={actions.setRecordForm}
+          onChooseAttachments={() => { void actions.chooseAttachments() }}
+          onRemoveAttachment={actions.removeStagedAttachment}
+          onClose={() => { actions.setRecordForm(null) }}
+          onSubmit={() => { void actions.submitRecord() }}
+        />
+      )}
+      {mode === 'rules' && (
+        <>
+          <RuleFormDialog
+            form={actions.ruleForm}
+            saving={actions.saving}
+            onChange={actions.setRuleForm}
+            onClose={() => { actions.setRuleForm(null) }}
+            onSubmit={() => { void actions.submitRule() }}
+          />
+          <RuleBatchDialog
+            rules={actions.ruleBatch.rules}
+            saving={actions.ruleBatch.saving}
+            onClose={actions.ruleBatch.close}
+            onSubmit={(patch) => { void actions.ruleBatch.submit(patch) }}
+          />
+        </>
+      )}
     </section>
   )
 }

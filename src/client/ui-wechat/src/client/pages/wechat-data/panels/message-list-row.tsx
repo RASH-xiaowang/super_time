@@ -181,7 +181,7 @@ export function MessageListRow(props: MessageListRowProps): React.JSX.Element {
             title={failedGeneration
               ? '没有正文，重发不会发送任何内容'
               : waitingConfig
-                ? '请先在规则配置中设置会话或全局 Webhook'
+                ? '请先在发送规则中设置会话或全局 Webhook'
                 : queuedSend
                   ? '规则已匹配，会自动按序投递；如需立即重试可手动重发'
                   : downstreamActive

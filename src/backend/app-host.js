@@ -32,6 +32,13 @@ const { APP_DEFINITIONS } = require('./app-registry.js');
 
 const START_TIMEOUT_MS = 25_000;
 const STOP_TIMEOUT_MS = 6_000;
+/**
+ * Super Time 退出时留给 SuperLanguage 的票据时长。
+ *
+ * 平时心跳仍是 10 分钟一张，授权变更能很快生效。退出后管道会关掉，
+ * 所以临走前改发一张长票据，让发送在 Super Time 不在时继续，而不是 15 分钟宽限后停队列。
+ */
+const OFFLINE_LEASE_MS = 30 * 24 * 60 * 60 * 1000;
 const LOG_TAIL_BYTES = 12_000;
 const MAX_INSTANCES_RUNNING = 16;
 /**
@@ -197,12 +204,14 @@ function readToken(ctx, instance) {
  * @param {object} [body] - POST 请求体。
  * @returns {Promise<{ ok: boolean, status?: number, data?: unknown, error?: string }>}
  */
-async function callApi(ctx, instance, method, route, body) {
+async function callApi(ctx, instance, method, route, body, timeoutMs) {
   const port = readPort(ctx, instance);
   const token = readToken(ctx, instance);
   if (port <= 0) return { ok: false, error: '实例尚未就绪（缺少 API 端口）' };
   if (token === '') return { ok: false, error: '实例令牌缺失，请重新部署' };
-  const timeout = Number(ctx.deps.fetchTimeoutMs) > 0 ? Number(ctx.deps.fetchTimeoutMs) : 6_000;
+  const timeout = Number(timeoutMs) > 0
+    ? Number(timeoutMs)
+    : (Number(ctx.deps.fetchTimeoutMs) > 0 ? Number(ctx.deps.fetchTimeoutMs) : 6_000);
   try {
     const response = await fetch('http://' + instanceHost(instance) + ':' + String(port) + route, {
       method,
@@ -392,6 +401,7 @@ async function adoptIfHealthy(ctx, instance) {
     lastError: '',
     ...(typeof data.version === 'string' ? { exeVersion: data.version } : {}),
   });
+  beginHeartbeat(ctx, instance);
   try { ctx.deps.onEvent?.({ type: 'adopt', instanceId: instance.id }); } catch { /* 面板刷新尽力而为 */ }
   return { ok: true, adopted: true, status: await status(ctx, instance.id) };
 }
@@ -440,13 +450,13 @@ function stopTicketPush(ctx, instanceId) {
  * 只需要验签；令牌与私钥都不出主进程。
  * @returns {Promise<{ ok: boolean, error?: string, code?: string }>} 推送结果。
  */
-async function pushTicketOnce(ctx, instance) {
+async function pushTicketOnce(ctx, instance, ttlMs) {
   if (typeof ctx.deps.issueTicket !== 'function') {
     return { ok: false, error: '未配置票据签发器' };
   }
   let built;
   try {
-    built = ctx.deps.issueTicket(instance);
+    built = ctx.deps.issueTicket(instance, ttlMs);
   } catch (e) {
     built = { ok: false, error: e && e.message ? e.message : String(e) };
   }
@@ -473,6 +483,12 @@ async function pushTicketOnce(ctx, instance) {
   return { ok: true };
 }
 
+/** 有签发器才心跳。单测不注入签发器时，探活不应被写成「票据失败」。 */
+function beginHeartbeat(ctx, instance) {
+  if (typeof ctx.deps.issueTicket !== 'function') return;
+  startTicketPush(ctx, instance);
+}
+
 function startTicketPush(ctx, instance) {
   stopTicketPush(ctx, instance.id);
   void pushTicketOnce(ctx, instance).catch(() => undefined);
@@ -495,10 +511,7 @@ const REMOTE_START_FILE = '.start-request';
  */
 async function startRemote(ctx, instance) {
   const adopted = await adoptIfHealthy(ctx, instance);
-  if (adopted !== null) {
-    startTicketPush(ctx, instance);
-    return adopted;
-  }
+  if (adopted !== null) return adopted;
   const dir = instanceDirOf(ctx, instance);
   let queued = false;
   try {
@@ -523,7 +536,7 @@ async function startRemote(ctx, instance) {
     ctx.registry.update(instance.id, { lastError: hint });
     return { ok: false, code: 'REMOTE_START_TIMEOUT', error: hint };
   }
-  startTicketPush(ctx, instance);
+  beginHeartbeat(ctx, instance);
   return { ok: true, remote: true, status: await status(ctx, instance.id) };
 }
 
@@ -540,11 +553,7 @@ async function start(ctx, instanceId) {
     return { ok: false, error: '实例尚未部署，请先点「部署」', code: 'NOT_DEPLOYED' };
   }
   const adopted = await adoptIfHealthy(ctx, instance);
-  if (adopted !== null) {
-    // 接手来的局域网实例同样需要继续推票据（否则到期后停发）。
-    if (instance.mode === 'lan') startTicketPush(ctx, instance);
-    return adopted;
-  }
+  if (adopted !== null) return adopted;
   // 局域网实例的 exe 不在这台机器上：走共享目录请求 + 推送票据。
   if (instance.mode === 'lan') return startRemote(ctx, instance);
   if (ctx.children.size >= MAX_INSTANCES_RUNNING) {
@@ -553,10 +562,13 @@ async function start(ctx, instanceId) {
   const run = (async () => {
     try {
       const spawnChild = ctx.deps.spawnFn || spawn;
+      // detached：脱离 Electron 的作业对象，Super Time 退出后进程还在。
+      // stdio 必须 ignore，否则 Windows 上 detached 仍会跟着父进程一起结束。
       const child = spawnChild(exe, [], {
         cwd: path.dirname(exe),
         windowsHide: true,
         stdio: 'ignore',
+        detached: true,
         env: {
           ...process.env,
           // 明确的实例标识：SuperLanguage 优先用它，其次读 instance.ini。
@@ -564,6 +576,7 @@ async function start(ctx, instanceId) {
           SUPERTIME_BROKER_PIPE: ctx.deps.brokerPipe,
         },
       });
+      if (typeof child.unref === 'function') child.unref();
       ctx.children.set(instanceId, child);
       child.once('exit', (code, signal) => {
         ctx.children.delete(instanceId);
@@ -583,6 +596,7 @@ async function start(ctx, instanceId) {
         lastError: '',
         ...(typeof data.version === 'string' ? { exeVersion: data.version } : {}),
       });
+      beginHeartbeat(ctx, instance);
       return { ok: true, status: await status(ctx, instanceId) };
     } catch (e) {
       return { ok: false, error: '启动失败：' + (e && e.message ? e.message : String(e)) };
@@ -675,9 +689,48 @@ async function remove(ctx, instanceId, options = {}) {
   return { ok: true };
 }
 
+/**
+ * Super Time 启动后接手还在跑的实例，并立刻开始票据心跳。
+ *
+ * 不负责把已停止的实例再拉起来：用户点过「停止」的，保持停止。
+ */
+async function resume(ctx) {
+  let instances = [];
+  try {
+    instances = ctx.registry.list() || [];
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e), attached: [] };
+  }
+  const attached = [];
+  for (const instance of instances) {
+    if (!instance || instance.enabled === false) continue;
+    const adopted = await adoptIfHealthy(ctx, instance);
+    if (adopted !== null) attached.push(instance.id);
+  }
+  return { ok: true, attached };
+}
+
+/**
+ * 退出 Super Time 时放开托管进程，而不是把它停掉。
+ *
+ * 先推一张长票据（管道马上会关），再停心跳定时器、解开子进程引用。
+ * 用户点「停止」仍走 `stop()`，那条路径会真的结束 SuperLanguage。
+ */
 async function dispose(ctx) {
+  if (typeof ctx.deps.issueTicket === 'function') {
+    let instances = [];
+    try { instances = ctx.registry.list() || []; } catch { instances = []; }
+    for (const instance of instances) {
+      if (!instance || instance.enabled === false) continue;
+      if (!(await callApi(ctx, instance, 'GET', '/api/health', undefined, 1500)).ok) continue;
+      await pushTicketOnce(ctx, instance, OFFLINE_LEASE_MS).catch(() => undefined);
+    }
+  }
   for (const id of [...ctx.pushes.keys()]) stopTicketPush(ctx, id);
-  await Promise.all([...ctx.children.keys()].map((id) => stop(ctx, id).catch(() => undefined)));
+  for (const child of ctx.children.values()) {
+    try { if (typeof child.unref === 'function') child.unref(); } catch { /* 已退出 */ }
+  }
+  ctx.children.clear();
 }
 
 /**
@@ -708,6 +761,7 @@ function createAppHost(deps) {
     proxy: (id, action, payload) => proxy(ctx, id, action, payload),
     logs: (id, tailBytes) => logs(ctx, id, tailBytes),
     remove: (id, options) => remove(ctx, id, options),
+    resume: () => resume(ctx),
     dispose: () => dispose(ctx),
     isRunning: (id) => isRunning(ctx, id),
     callApi: (instance, method, route, body) => callApi(ctx, instance, method, route, body),
@@ -725,6 +779,7 @@ function createAppHost(deps) {
 module.exports = {
   START_TIMEOUT_MS,
   STOP_TIMEOUT_MS,
+  OFFLINE_LEASE_MS,
   createAppHost,
   instanceIniText,
   maskToken,

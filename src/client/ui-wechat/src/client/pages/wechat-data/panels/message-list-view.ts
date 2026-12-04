@@ -348,7 +348,7 @@ export const SOURCE_LABEL: Record<MessageListSource, string> = {
   webhook: 'Webhook',
   manual: '手动',
   ai_reply: 'AI回复',
-  schedule: '定时任务',
+  schedule: '定时执行',
 }
 
 export const STATUS_LABEL: Record<MessageListStatus, string> = {
@@ -605,7 +605,7 @@ export const SOURCE_FILTERS: ReadonlyArray<{ value: '' | MessageListSource; labe
   { value: 'webhook', label: 'Webhook' },
   { value: 'manual', label: '手动' },
   { value: 'ai_reply', label: 'AI回复' },
-  { value: 'schedule', label: '定时任务' },
+  { value: 'schedule', label: '定时执行' },
 ]
 
 export function timeText(ts: number): string {

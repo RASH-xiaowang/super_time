@@ -148,7 +148,7 @@ export function TasksPanel({ onOpenChat }: { onOpenChat?: (username: string, loc
   return (
     <div className={kitCss.panelShell}>
       <PanelHeader
-        title="待办日程"
+        title="待办"
         actions={(
           <>
             <Button variant="primary" onClick={() => { void extract() }} disabled={extracting}>

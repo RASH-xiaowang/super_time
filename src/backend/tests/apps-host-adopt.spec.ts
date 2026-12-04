@@ -45,6 +45,8 @@ interface Host {
   start: (id: string) => Promise<{ ok: boolean, adopted?: boolean, error?: string }>
   stop: (id: string) => Promise<{ ok: boolean, adopted?: boolean, already?: boolean }>
   status: (id: string) => Promise<HostStatus>
+  resume: () => Promise<{ ok: boolean, attached: string[] }>
+  dispose: () => Promise<void>
 }
 
 let stateDir = ''
@@ -52,16 +54,20 @@ let sourceExe = ''
 let registry: Registry
 let host: Host
 let spawnCalls: string[]
+let spawnOptions: Array<Record<string, unknown>>
 let fetchCalls: string[]
 
 /** 假 spawn：不真的拉起进程，只记录被调用过。 */
-function fakeSpawn(): unknown {
+function fakeSpawn(_exe: string, _args: string[], options: Record<string, unknown>): unknown {
   spawnCalls.push('spawn')
+  spawnOptions.push(options)
   const child = {
     exitCode: null as number | null,
     killed: false,
+    unrefCount: 0,
     once: () => child,
     kill: () => { child.killed = true },
+    unref: () => { child.unrefCount += 1 },
   }
   return child
 }
@@ -89,6 +95,7 @@ beforeEach(() => {
   stateDir = mkdtempSync(join(tmpdir(), 'supertime-host-adopt-'))
   registry = createAppRegistry({ stateDir, defaultCaps: CAPS, defaultMaxJobsPerHour: 60 })
   spawnCalls = []
+  spawnOptions = []
   fetchCalls = []
   sourceExe = join(stateDir, 'source', 'SuperLanguage.exe')
   mkdirSync(dirname(sourceExe), { recursive: true })
@@ -154,8 +161,65 @@ describe('接手已在运行的实例', () => {
     const instance = prepareInstance()
     const result = await host.start(instance.id)
     expect(spawnCalls.length, '应当尝试拉起一次').toBe(1)
+    expect(spawnOptions[0]?.detached, '必须脱离父进程，关掉 Super Time 后还要继续跑').toBe(true)
+    expect(spawnOptions[0]?.stdio).toBe('ignore')
     expect(result.ok).toBe(false)
     expect(result.error).toContain('超时')
+  })
+
+  it('启动时接手已在跑的实例并立刻推票据，不再 spawn', async () => {
+    const leases: Array<{ url: string, ttl?: number }> = []
+    host = createAppHost({
+      stateDir,
+      registry,
+      brokerPipe: '\\\\.\\pipe\\supertime-app-v1-test',
+      isPackaged: false,
+      repoRoot: stateDir,
+      fetchTimeoutMs: 2000,
+      startTimeoutMs: 400,
+      spawnFn: fakeSpawn,
+      issueTicket: (_instance: unknown, ttl?: number) => {
+        leases.push({ url: 'ticket', ttl })
+        return { ok: true, claimHex: 'aa', mac: 'bb' }
+      },
+    })
+    stubFetch({ healthy: true })
+    const instance = prepareInstance()
+    const resumed = await host.resume()
+    expect(resumed.ok).toBe(true)
+    expect(resumed.attached).toEqual([instance.id])
+    expect(spawnCalls, '已经在跑就不要再拉起一份').toEqual([])
+    expect(fetchCalls.some((url) => url.includes('/api/license/lease')), '启动后要立刻续上票据').toBe(true)
+    expect(leases.some((item) => item.ttl === undefined), '平时心跳仍用默认 10 分钟票据').toBe(true)
+  })
+
+  it('退出时不调用 /api/stop，只给还活着的实例续一张长票据', async () => {
+    const { OFFLINE_LEASE_MS } = require(join(ROOT, 'src', 'backend', 'app-host.js')) as {
+      OFFLINE_LEASE_MS: number
+    }
+    const leases: number[] = []
+    host = createAppHost({
+      stateDir,
+      registry,
+      brokerPipe: '\\\\.\\pipe\\supertime-app-v1-test',
+      isPackaged: false,
+      repoRoot: stateDir,
+      fetchTimeoutMs: 2000,
+      startTimeoutMs: 400,
+      spawnFn: fakeSpawn,
+      issueTicket: (_instance: unknown, ttl?: number) => {
+        if (typeof ttl === 'number') leases.push(ttl)
+        return { ok: true, claimHex: 'aa', mac: 'bb' }
+      },
+    })
+    stubFetch({ healthy: true })
+    prepareInstance()
+    await host.resume()
+    fetchCalls.length = 0
+    await host.dispose()
+    expect(fetchCalls.some((url) => url.includes('/api/stop')), '关掉 Super Time 不能把 SuperLanguage 停掉').toBe(false)
+    expect(fetchCalls.some((url) => url.includes('/api/license/lease'))).toBe(true)
+    expect(leases).toContain(OFFLINE_LEASE_MS)
   })
 
   it('stop 对接手来的实例仍然有效（走 /api/stop）', async () => {

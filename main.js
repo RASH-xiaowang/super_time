@@ -597,9 +597,10 @@ app.whenReady().then(async () => {
      * 跨机托管：局域网实例拿不到本机命名管道，票据由这里签好后 POST 过去。
      * 签发口径与管道模式共用 `ticketGrants`，避免两条路权限各漂各的。
      * @param {object} instance - 注册表里的实例。
+     * @param {number} [ttlMs] - 退出时的离线票据时长；平时心跳不传，仍用 10 分钟。
      * @returns {{ ok: boolean, claimHex?: string, mac?: string, error?: string, code?: string }}
      */
-    issueTicket: (instance) => {
+    issueTicket: (instance, ttlMs) => {
       try {
         const status = licenseService.getLicenseStatus(app.getPath('userData'), APP_VERSION);
         const entitlement = licenseService.getAppEntitlement(status);
@@ -616,7 +617,7 @@ app.whenReady().then(async () => {
           licenseId: status && status.payload ? String(status.payload.licenseId || '') : '',
           ...ticketGrants(entitlement, instance),
           exeSha256: instance.exeSha256,
-          ttlMs: TICKET_TTL_MS,
+          ttlMs: Number(ttlMs) > 0 ? Number(ttlMs) : TICKET_TTL_MS,
         });
         return { ok: true, claimHex: ticket.claimHex, mac: ticket.mac };
       } catch (e) {
@@ -649,6 +650,8 @@ app.whenReady().then(async () => {
   // 有了这两个读数，才知道该不该把更新服务 / 应用托管往后挪。
   bootMark('ipc-ready');
   createWindow();
+  // 窗口出来后再接手：还在跑的 SuperLanguage 立刻续上票据心跳，不必等用户点「启动」。
+  if (appHost) void appHost.resume();
 
   // 安全守卫的端到端探针（仅 SUPERTIME_SECURITY_PROBE=1）：
   // 在**真实渲染进程**里尝试三类被禁行为 —— 新窗口打开 file:/smb:/自定义协议、以及
@@ -747,7 +750,17 @@ app.on('before-quit', (event) => {
   if (!quitReady) {
     event.preventDefault();
     if (backendShutdown === null) {
-      backendShutdown = backendSupervisor.stop();
+      const host = appHost;
+      appHost = null;
+      backendShutdown = (async () => {
+        // 先给还在跑的 SuperLanguage 续上离线票据，再关授权管道。不结束它的进程。
+        if (host) {
+          try { await host.dispose(); } catch { /* 退出时尽力续期 */ }
+        }
+        if (appBroker) { appBroker.stop(); appBroker = null; }
+        appRegistry = null;
+        await backendSupervisor.stop();
+      })();
       void backendShutdown.finally(() => {
         quitReady = true;
         app.quit();
@@ -757,11 +770,6 @@ app.on('before-quit', (event) => {
   // 先置停止标记：kill 会触发 exit 回调，不置标记就会安排一次无意义的重启。
   // 浏览器交接态的卡片窗口先关掉；HTTP 服务由下面那行统一停。
   if (browserHandoff) { browserHandoff.dispose(); browserHandoff = null; }
-  // 被托管应用：先停子进程（会走 /api/stop），再关授权管道。
-  // 不 await：退出路径不能挂住；子进程的 exit 回调会自己清理登记。
-  if (appHost) { void appHost.dispose(); appHost = null; }
-  if (appBroker) { appBroker.stop(); appBroker = null; }
-  appRegistry = null;
   // 远程访问先停：它是唯一**对外**的入口，退出时应当立刻不再接受连接（而不是等进程销毁
   // socket）。stop() 是异步的，这里不 await —— 退出路径上不能挂住，端口随进程一起释放。
   if (remoteAccess) { void remoteAccess.stop(); remoteAccess = null; }

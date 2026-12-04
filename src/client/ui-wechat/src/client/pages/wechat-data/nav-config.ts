@@ -30,7 +30,7 @@ export type WechatTab =
   | 'overview' | 'ask' | 'chats' | 'graph' | 'knowledge' | 'kb' | 'monitor' | 'contacts' | 'portraits' | 'moments'
   | 'favorites' | 'emoticons' | 'files' | 'records' | 'ledger' | 'storage' | 'bizchats'
   | 'servicechats' | 'kefu' | 'annual' | 'period' | 'dailysummary' | 'hook' | 'privacy'
-  | 'revoked' | 'backup' | 'settings' | 'oplog' | 'tasks' | 'taskinfo' | 'schedule' | 'messagelist' | 'groupinsights' | 'health' | 'momentsinsights' | 'privacytrust' | 'assetinsights' | 'officialassets' | 'mediaassets' | 'calls' | 'kbfiles' | 'localtools' | 'apps'
+  | 'revoked' | 'backup' | 'settings' | 'oplog' | 'tasks' | 'taskinfo' | 'schedule' | 'messagelist' | 'msgrules' | 'groupinsights' | 'health' | 'momentsinsights' | 'privacytrust' | 'assetinsights' | 'officialassets' | 'mediaassets' | 'calls' | 'kbfiles' | 'localtools' | 'apps'
 
 export interface NavItem {
   tab: WechatTab
@@ -216,17 +216,19 @@ export const NAV_GROUPS: ReadonlyArray<{ label: string; items: ReadonlyArray<Nav
     label: '任务',
     items: [
       // 待办日程：圆角方块挖空对勾（完成态）
-      { tab: 'tasks', label: '待办日程', icon: filled('<path fill-rule="evenodd" d="M4.8 3.4h14.4A2.4 2.4 0 0 1 21.6 5.8v12.4a2.4 2.4 0 0 1-2.4 2.4H4.8a2.4 2.4 0 0 1-2.4-2.4V5.8a2.4 2.4 0 0 1 2.4-2.4zM9.6 16.8l-4.4-4.4-1.5 1.5 5.9 5.9L21 8.4l-1.5-1.5z"/>') },
+      { tab: 'tasks', label: '待办', icon: filled('<path fill-rule="evenodd" d="M4.8 3.4h14.4A2.4 2.4 0 0 1 21.6 5.8v12.4a2.4 2.4 0 0 1-2.4 2.4H4.8a2.4 2.4 0 0 1-2.4-2.4V5.8a2.4 2.4 0 0 1 2.4-2.4zM9.6 16.8l-4.4-4.4-1.5 1.5 5.9 5.9L21 8.4l-1.5-1.5z"/>') },
       // 任务信息（2026-10-19）：「关键词触发式任务 + 触发记录」的入口，与「待办日程」是两件事——
       // 待办是从聊天文本里**提取**的 TODO；本页的任务是用户**显式创建**、命中关键词后回调的监听任务。
       // 图标：三行清单（触发条件）+ 右侧闪电（触发语义）。清单条与闪电之间留出空隙，
       // 17px 下不会糊成一团；闪电坐标落在 15.5~20.9，不与清单条（x ≤ 12.8）相交。
-      { tab: 'taskinfo', label: '任务信息', icon: filled('<path d="M3.4 6.2h9.4a1.1 1.1 0 0 1 0 2.2H3.4a1.1 1.1 0 0 1 0-2.2zM3.4 11.4h7.2a1.1 1.1 0 0 1 0 2.2H3.4a1.1 1.1 0 0 1 0-2.2zM3.4 16.6h8.4a1.1 1.1 0 0 1 0 2.2H3.4a1.1 1.1 0 0 1 0-2.2z"/><path d="M18.9 3.2l-3.4 6.1h2.4l-1.3 5.3 3.6-6.3h-2.4z"/>') },
+      { tab: 'taskinfo', label: '触发任务', icon: filled('<path d="M3.4 6.2h9.4a1.1 1.1 0 0 1 0 2.2H3.4a1.1 1.1 0 0 1 0-2.2zM3.4 11.4h7.2a1.1 1.1 0 0 1 0 2.2H3.4a1.1 1.1 0 0 1 0-2.2zM3.4 16.6h8.4a1.1 1.1 0 0 1 0 2.2H3.4a1.1 1.1 0 0 1 0-2.2z"/><path d="M18.9 3.2l-3.4 6.1h2.4l-1.3 5.3 3.6-6.3h-2.4z"/>') },
       // 定时任务：圆表盘 + 挖空的时针分针。到点写消息列表，或触发一条已有任务。
-      { tab: 'schedule', label: '定时任务', icon: filled('<path fill-rule="evenodd" d="M12 2.4a9.6 9.6 0 1 0 0 19.2 9.6 9.6 0 0 0 0-19.2zm0 2.2a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8zM11.1 6.6h1.8v5.1l3.4 2-0.9 1.5-4.3-2.6z"/>') },
+      { tab: 'schedule', label: '定时执行', icon: filled('<path fill-rule="evenodd" d="M12 2.4a9.6 9.6 0 1 0 0 19.2 9.6 9.6 0 0 0 0-19.2zm0 2.2a7.4 7.4 0 1 1 0 14.8 7.4 7.4 0 0 1 0-14.8zM11.1 6.6h1.8v5.1l3.4 2-0.9 1.5-4.3-2.6z"/>') },
       // 消息列表：三条已发送消息 + 右侧状态勾。它记录「回复发没发出去」，
       // 与任务信息（配置监听规则）和聊天会话（阅读原始消息）都不是同一件事。
-      { tab: 'messagelist', label: '消息列表', icon: filled('<path d="M5.2 3.2h13.6A2.2 2.2 0 0 1 21 5.4v13.2a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 18.6V5.4a2.2 2.2 0 0 1 2.2-2.2zM6.6 7.2h7.8a1 1 0 0 1 0 2H6.6a1 1 0 0 1 0-2zM6.6 11.2h5.8a1 1 0 0 1 0 2H6.6a1 1 0 0 1 0-2zM6.6 15.2h4.2a1 1 0 0 1 0 2H6.6a1 1 0 0 1 0-2zM17.1 13.1l1.3 1.3 2.4-2.7 1.4 1.2-3.9 4.3-2.6-2.7z"/>') },
+      { tab: 'messagelist', label: '发送记录', icon: filled('<path d="M5.2 3.2h13.6A2.2 2.2 0 0 1 21 5.4v13.2a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 18.6V5.4a2.2 2.2 0 0 1 2.2-2.2zM6.6 7.2h7.8a1 1 0 0 1 0 2H6.6a1 1 0 0 1 0-2zM6.6 11.2h5.8a1 1 0 0 1 0 2H6.6a1 1 0 0 1 0-2zM6.6 15.2h4.2a1 1 0 0 1 0 2H6.6a1 1 0 0 1 0-2zM17.1 13.1l1.3 1.3 2.4-2.7 1.4 1.2-3.9 4.3-2.6-2.7z"/>') },
+      // 规则配置：从消息列表里拆出来的发送路由。两条分叉表示「会话 × 触发对象 → 地址」。
+      { tab: 'msgrules', label: '发送规则', icon: filled('<path d="M6.2 4.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM6.2 15.4a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM17.8 9.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM8.2 7.4l7.2 3.2-7.2 6"/>') },
     ],
   },
   {

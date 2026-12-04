@@ -6,6 +6,7 @@
  *
  * @module query/message-list-webhook-probe
  */
+import { connect as connectTcp } from 'node:net'
 import { getMessageListRecord, getMessageListRule, saveMessageListJobResult } from './message-list-store.ts'
 import { sendRequest } from './rpa/dispatch.ts'
 import {
@@ -35,6 +36,48 @@ export { redactWebhookEndpoint, redactWebhookSecrets, trimText }
 
 export function safeErrorText(value: string, webhookUrl: string): string {
   return redactWebhookSecrets(value, webhookUrl)
+}
+
+/** 只保留主机和端口，避免把 webhook 令牌写进失败原因。 */
+export function webhookHostPort(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl)
+    const port = url.port !== '' ? url.port : (url.protocol === 'https:' ? '443' : '80')
+    return url.hostname + ':' + port
+  } catch {
+    return '发送端'
+  }
+}
+
+/**
+ * 发送前先看端口能不能连上。
+ *
+ * 连不上就还没把请求发出去，不能记成「已发送未确认」——那会让人以为微信里可能已经有这条消息。
+ */
+export function outboundPortOpen(rawUrl: string, timeoutMs = 4000): Promise<boolean> {
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  } catch {
+    return Promise.resolve(false)
+  }
+  const port = Number(url.port !== '' ? url.port : (url.protocol === 'https:' ? 443 : 80))
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return Promise.resolve(false)
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  return new Promise((resolve) => {
+    const socket = connectTcp({ host, port })
+    let settled = false
+    const finish = (open: boolean): void => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve(open)
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once('connect', () => finish(true))
+    socket.once('timeout', () => finish(false))
+    socket.once('error', () => finish(false))
+  })
 }
 
 /** Remote job ids must remain conservative ASCII identifiers. */

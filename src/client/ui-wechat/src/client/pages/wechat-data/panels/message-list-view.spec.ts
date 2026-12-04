@@ -496,11 +496,11 @@ describe('失败文案分层', () => {
   it('无发送地址、未生成正文、未确认与兜底各自分层', () => {
     const noAddress = failedRecord({
       text: '正文',
-      error: '未匹配到 Webhook：请先在规则配置中为会话名和触发对象设置地址',
+      error: '未匹配到 Webhook：请先在发送规则中为会话名和触发对象设置地址',
     })
     expect(messageListFailureCopy(noAddress)).toMatchObject({
       title: '还没有发送地址',
-      detail: '未匹配到 Webhook：请先在规则配置中为会话名和触发对象设置地址',
+      detail: '未匹配到 Webhook：请先在发送规则中为会话名和触发对象设置地址',
       hint: '去配置规则',
     })
 

@@ -1,7 +1,7 @@
 /**
  * 微信数据面板 — 主容器。分组导航见 `nav-config.ts` 的 `NAV_GROUPS`：
  * **6 组**（概览 / 消息 / 联系人 / 资产 / 任务 / 系统），
- * 侧栏可见 **19** 项 + 底栏独立渲染的 `settings` 与「Bug 反馈」入口，可路由页签共 **43**（其余 23 项 `hidden`，
+ * 侧栏可见 **20** 项 + 底栏独立渲染的 `settings` 与「Bug 反馈」入口，可路由页签共 **44**（其余 23 项 `hidden`，
  * 靠「详情 →」或合并组段条进入）。
  *
  * ⚠️ 本段历史上写成「8 组 / 32 页签」，漏了「报告与总结」与「资金」两组。
@@ -360,7 +360,8 @@ function renderTab(
     // 待办从聊天文本里提取 TODO，这里的任务是用户显式创建的监听任务（命中关键词 → 记录 → 回调）。
     case 'taskinfo': return <TaskCenterPanel />
     case 'schedule': return <SchedulePanel />
-    case 'messagelist': return <MessageListPanel />
+    case 'messagelist': return <MessageListPanel mode="records" onOpenRules={() => { onNavigate('msgrules') }} />
+    case 'msgrules': return <MessageListPanel mode="rules" />
     case 'groupinsights':
     case 'monitor': return (
       <MergedSections

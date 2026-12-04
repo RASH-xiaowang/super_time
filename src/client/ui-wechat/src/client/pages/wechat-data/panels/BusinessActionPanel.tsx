@@ -21,7 +21,7 @@ export function BusinessActionPanel({ message }: { message: WechatMessage }): Re
       const summary = snippet?.substring(0, 20) || `${message.typeLabel?.trim() || '微信消息'} #${localId}`
       const result = await apiAddTask({ title: `跟进：${summary}...` })
       if (result.ok) {
-        hold({ localId, createTime, ok: true, text: '已添加到待办日程' })
+        hold({ localId, createTime, ok: true, text: '已添加到待办' })
       } else {
         hold({ localId, createTime, ok: false, text: captureError(result.error) })
       }

@@ -39,9 +39,9 @@ const NEW_SOURCES = [
 ] as const
 
 describe('导航与懒加载：taskinfo 是一个可见入口', () => {
-  it('WechatTab 联合里有 taskinfo，TAB_LABELS 给它「任务信息」', () => {
+  it('WechatTab 联合里有 taskinfo，TAB_LABELS 给它「触发任务」', () => {
     const tab: WechatTab = 'taskinfo'
-    expect(TAB_LABELS[tab]).toBe('任务信息')
+    expect(TAB_LABELS[tab]).toBe('触发任务')
   })
 
   it('「任务」组里有可见的 taskinfo 条目（不是 hidden）', () => {
@@ -49,7 +49,7 @@ describe('导航与懒加载：taskinfo 是一个可见入口', () => {
     expect(group, '「任务」分组不见了（nav-config 改结构时请同步本用例）').toBeDefined()
     const item = group?.items.find((it) => it.tab === 'taskinfo')
     expect(item, '「任务」里没有 taskinfo 条目').toBeDefined()
-    expect(item?.label).toBe('任务信息')
+    expect(item?.label).toBe('触发任务')
     expect(item?.hidden, 'taskinfo 被标成 hidden —— 侧栏就看不到这个入口了').not.toBe(true)
     expect(item?.icon, '图标为空（SVG 会被渲染成空白）').toContain('<path')
   })

@@ -355,9 +355,9 @@ export function TaskPane({
   const empty = !loading && tasks.length === 0 && error === null && readError === null
   const noMatch = tasks.length > 0 && visibleTasks.length === 0 && error === null && readError === null
   return (
-    <section className={css.pane} aria-label="任务信息">
+    <section className={css.pane} aria-label="触发任务">
       <div className={css.paneHd}>
-        <span className={css.paneTitle}>任务信息</span>
+        <span className={css.paneTitle}>触发任务</span>
         {stale && <Badge tone="amber" title="查询失败，当前显示的是本地缓存，可能不是最新">缓存数据</Badge>}
         <SearchInput
           value={search}
@@ -397,11 +397,11 @@ export function TaskPane({
       <div className={css.paneBody}>
         {readError !== null && <ErrorState message={`任务库读取失败（不是「没有任务」）：${readError}`} />}
         {error !== null && <ErrorState message={`任务列表加载失败：${error}`} />}
-        {loading && tasks.length === 0 && <LoadingState variant="compact" label="加载任务信息…" />}
+        {loading && tasks.length === 0 && <LoadingState variant="compact" label="加载触发任务…" />}
         {empty && (
           <EmptyState
             icon="🗂️"
-            title="还没有任务信息"
+            title="还没有任务"
             desc="在聊天会话或聊天信息里点「新建任务」：选一个会话、填几个关键词，命中后就会在这里记一笔并按配置回调。"
           />
         )}

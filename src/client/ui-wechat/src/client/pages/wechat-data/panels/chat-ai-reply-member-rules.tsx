@@ -180,7 +180,7 @@ export function GroupAiReplyMemberRules(props: {
     <section className={css.webhookSection} aria-label="批量开启发送规则">
       <span className={css.sectionTitle}>批量开启发送规则</span>
       <p className={css.hint}>
-        勾选要自动回复的群成员。每人会启用一条「本群 + 该成员」的发送规则，不必再到规则配置里逐个填写。
+        勾选要自动回复的群成员。每人会启用一条「本群 + 该成员」的发送规则，不必再到发送规则里逐个填写。
       </p>
       {loading && <p className={css.hint}>正在读取群成员…</p>}
       {loadError !== '' && <p className={css.hint} role="alert">{loadError}</p>}

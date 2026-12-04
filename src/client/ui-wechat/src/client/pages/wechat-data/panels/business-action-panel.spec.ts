@@ -48,7 +48,7 @@ describe('商机任务捕获', () => {
     expect(addTask).toHaveBeenCalledExactlyOnceWith({ title: '跟进：合成跟进消息...' })
 
     await act(async () => { resolve({ ok: true, id: 1 }); await pending })
-    expect(status()).toBe('已添加到待办日程')
+    expect(status()).toBe('已添加到待办')
     expect(alert()).toBe('')
     expect(button.disabled).toBe(false)
   })
@@ -64,7 +64,7 @@ describe('商机任务捕获', () => {
 
     await act(async () => { button.click() })
     expect(alert()).toBe('')
-    expect(status()).toBe('已添加到待办日程')
+    expect(status()).toBe('已添加到待办')
   })
 
   it('调用异常时显示原因并恢复按钮', async () => {
@@ -97,6 +97,6 @@ describe('商机任务捕获', () => {
 
     await act(async () => { button.click() })
     expect(addTask).toHaveBeenCalledExactlyOnceWith({ title: '跟进：图片 #43...' })
-    expect(status()).toBe('已添加到待办日程')
+    expect(status()).toBe('已添加到待办')
   })
 })

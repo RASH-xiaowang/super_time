@@ -314,12 +314,12 @@ function TaskCreatedPanel({ outcomes, keywords, onClose }: {
       role={failedCount > 0 ? 'alert' : 'status'}
     >
       <div className={css.successTitle}>
-        {failedCount > 0 ? `批量创建完成 · ${String(failedCount)} 个失败` : '已加入任务信息 · 待完善'}
+        {failedCount > 0 ? `批量创建完成 · ${String(failedCount)} 个失败` : '已加入触发任务 · 待完善'}
       </div>
       <p className={css.successDesc}>
         已创建 {okCount} 个独立任务{failedCount > 0 ? `，${String(failedCount)} 个未创建` : ''}。
-        完善触发方式后启用：到「任务信息」里分别点「编辑」，配置 Webhook 地址或八爪鱼 RPA 并标记已完善，
-        命中各自目标的消息时才会投递。消息列表里已按同一会话和触发对象写好规则。
+        完善触发方式后启用：到「触发任务」里分别点「编辑」，配置 Webhook 地址或八爪鱼 RPA 并标记已完善，
+        命中各自目标的消息时才会投递。发送规则里已按同一会话和触发对象写好规则。
       </p>
       <div className={css.resultList}>
         {outcomes.map((item) => (

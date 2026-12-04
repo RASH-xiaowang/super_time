@@ -193,6 +193,29 @@ describe('下游投递：台账、批量与删除', () => {
     expect(gateCalls).toEqual(['task_callback'])
   })
 
+  it('发送端端口连不上时记为失败，不标成已发出未确认', async () => {
+    expect(saveMessageListRule(decrypted, {
+      targetName: '连不上的发送端',
+      webhookUrl: 'http://127.0.0.1:1/reply',
+    }).ok).toBe(true)
+    const inserted = insertMessageListRecord(decrypted, {
+      targetName: '连不上的发送端',
+      text: '这条不该被当成已经发出',
+    })
+    const result = await dispatchMessageListRecord(decrypted, inserted.id ?? 0, {
+      decodeImage: async () => ({ url: '' }),
+      gate: (_feature, _stats, texts) => texts,
+    })
+    expect(result.ok).toBe(false)
+    expect(result.record).toMatchObject({
+      status: 'failed',
+      failureKind: 'send_failed',
+      attempts: 0,
+    })
+    expect(result.error).toContain('127.0.0.1:1')
+    expect(result.error).toContain('请求没有发出')
+  })
+
   it('隐私闸抛错时记录落到 failed，而不是永久停在 dispatching', async () => {
     expect(saveMessageListRule(decrypted, {
       targetName: '闸门对象',

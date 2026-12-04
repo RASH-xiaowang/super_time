@@ -265,13 +265,13 @@ export function TaskCenterView(props: TaskCenterViewProps): React.JSX.Element {
   return (
     <div className={css.root}>
       <PanelHeader
-        title="任务信息"
+        title="触发任务"
         actions={(
           <>
             <Button
               size="sm"
               variant="outline"
-              aria-label="刷新任务信息"
+              aria-label="刷新触发任务"
               aria-busy={refreshBusy}
               onClick={actions.onRefresh}
               disabled={refreshBusy}

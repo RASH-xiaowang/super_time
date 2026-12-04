@@ -104,7 +104,7 @@ function ReadStatus({ snapshot, desktop, replyScope = false }: { snapshot: Snaps
 }
 function Actions({ ops, onGo }: { ops: OverviewOperations; onGo: (tab: string) => void }) {
   const label = ops.desktop && (ops.replies.status === 'unavailable' || ops.replies.status === 'stale') ? '重试读取' : '刷新'
-  return <><button type="button" className={css.panelGo} disabled={!ops.desktop || (ops.replies.status === 'loading' || ops.replies.refreshing === true)} onClick={ops.retry} aria-label={label}>{label}</button>{' '}<button type="button" className={css.panelGo} onClick={() => { onGo('messagelist') }} aria-label="消息列表">消息列表 →</button></>
+  return <><button type="button" className={css.panelGo} disabled={!ops.desktop || (ops.replies.status === 'loading' || ops.replies.refreshing === true)} onClick={ops.retry} aria-label={label}>{label}</button>{' '}<button type="button" className={css.panelGo} onClick={() => { onGo('messagelist') }} aria-label="发送记录">发送记录 →</button></>
 }
 
 export function AiPendingSection({ ops, onGo }: { ops: OverviewOperations; onGo: (tab: string) => void }): React.JSX.Element {

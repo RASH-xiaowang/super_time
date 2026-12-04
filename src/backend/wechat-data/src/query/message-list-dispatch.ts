@@ -41,16 +41,18 @@ import {
 } from './message-list-store-shared.ts'
 import {
   errorText,
+  outboundPortOpen,
   redactWebhookSecrets,
   safeErrorText,
   safeWebhookJobId,
   trimText,
+  webhookHostPort,
 } from './message-list-webhook-probe.ts'
 import type { RetryFetch } from '../net/fetch-retry.ts'
 import type { ChatAiReplyDispatchReason } from './ai-reply/types.ts'
 import type { MessageListBatchResendResult, MessageListDispatchBatchResult, MessageListRecord, MessageListRecordResult, MessageListStatus } from '../types.ts'
 
-export { probeMessageListWebhook, queryMessageListWebhookJob, redactWebhookEndpoint, safeWebhookJobId } from './message-list-webhook-probe.ts'
+export { outboundPortOpen, probeMessageListWebhook, queryMessageListWebhookJob, redactWebhookEndpoint, safeWebhookJobId, webhookHostPort } from './message-list-webhook-probe.ts'
 
 const DISPATCH_LIMIT = 20
 const BATCH_RESEND_LIMIT = 100
@@ -487,7 +489,7 @@ async function dispatchMessageListRecordUnlocked(
   if (webhookUrl === '') {
     const latest = saveMessageListDispatchResult(decryptedDir, existing.id, {
       status: 'pending',
-      error: '未匹配到 Webhook：请先在规则配置中为会话名和触发对象设置地址',
+      error: '未匹配到 Webhook：请先在发送规则中为会话名和触发对象设置地址',
       responseSummary: '',
       webhookUrl: '',
       countAttempt: false,
@@ -572,6 +574,10 @@ async function dispatchMessageListRecordUnlocked(
           `请求体 ${String(bytes)} 字节，超过发送程序 ${String(FEATHER_REQUEST_MAX_BYTES)} 字节上限`,
         )
       }
+    }
+    // 测试注入 fetch 时不探测真实端口。连不上就还没出网，必须记失败而不是「已发出未确认」。
+    if (deps.fetchImpl === undefined && !(await outboundPortOpen(webhookUrl))) {
+      throw new Error('连不上发送端 ' + webhookHostPort(webhookUrl) + '，请求没有发出')
     }
     requestStarted = true
     const response = await sendRequest({
