@@ -115,7 +115,7 @@ export function Drawer({ open, onClose, title, children, footer, width, maxWidth
           // 点它或按 Esc 都不算「点到了抽屉外面」，避免把抽屉一起关掉。
           onInteractOutside={(e) => {
             const t = e.target
-            if (hasHigherModal() || (t instanceof Element && t.closest('[role="alertdialog"]') !== null)) e.preventDefault()
+            if (hasHigherModal() || (t instanceof Element && t.closest('[role="alertdialog"], [data-guide-popover]') !== null)) e.preventDefault()
           }}
           onEscapeKeyDown={(e) => { if (hasHigherModal()) e.preventDefault() }}
         >
@@ -170,7 +170,7 @@ export function Dialog({ open, onClose, title, children, footer, className }: {
           // 点/聚焦落在确认框上时，不算"点到外面"（见 hasHigherModal 的说明）
           onInteractOutside={(e) => {
             const t = e.target
-            if (hasHigherModal() || (t instanceof Element && t.closest('[role="alertdialog"]') !== null)) e.preventDefault()
+            if (hasHigherModal() || (t instanceof Element && t.closest('[role="alertdialog"], [data-guide-popover]') !== null)) e.preventDefault()
           }}
           // 确认框开着时，Esc 归它处理：否则一次 Esc 会把设置弹窗和确认框一起关掉
           onEscapeKeyDown={(e) => { if (hasHigherModal()) e.preventDefault() }}

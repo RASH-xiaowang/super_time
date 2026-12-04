@@ -9,6 +9,9 @@
   background: var(--nm-bg-card, #14181f);
   color: var(--nm-text-1, #e8eef6);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  /* 设置抽屉是模态 Radix Dialog，会把 body 设成 pointer-events: none，
+     只放行抽屉自己。引导画在抽屉之上，但不在抽屉节点里，不写 auto 就看得见、点不了。 */
+  pointer-events: auto;
 }
 
 .picker {
@@ -72,6 +75,11 @@
   background: #1f8f5f;
   border-color: transparent;
   color: #f4fff8;
+}
+
+.actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .guideList {

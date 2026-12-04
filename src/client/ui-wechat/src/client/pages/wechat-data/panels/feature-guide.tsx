@@ -12,6 +12,19 @@ import css from './feature-guide.module.css'
 
 const OPEN_EVENT = 'super-time:feature-guides'
 
+/** 点击留在引导卡片上，不冒泡到 document。模态抽屉会把冒到 document 的点击当成点到外面并关闭。 */
+function keepGuidePointer(event: { stopPropagation: () => void }): void {
+  event.stopPropagation()
+}
+
+function sameRect(prev: GuideRect | null, next: GuideRect): boolean {
+  return prev !== null
+    && prev.top === next.top
+    && prev.left === next.left
+    && prev.width === next.width
+    && prev.height === next.height
+}
+
 export function requestFeatureGuides(): void {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT))
 }
@@ -26,7 +39,16 @@ export function FeatureGuideHost(props: {
   const [box, setBox] = useState<GuideRect | null>(null)
   const guide = guideById(guideId)
   const step = guide?.steps[index]
+  const stepId = step?.id ?? ''
+  const [boxedStep, setBoxedStep] = useState(stepId)
+  if (boxedStep !== stepId) {
+    setBoxedStep(stepId)
+    setBox(null)
+  }
   const done = guide !== undefined && index >= guide.steps.length
+  const liveTarget = step !== undefined && step.target !== '' ? document.querySelector(step.target) : null
+  const targetMissing = !done && step !== undefined && step.target !== '' && liveTarget === null
+  const waitingForTarget = targetMissing && step.waitForTarget === true
 
   useEffect(() => {
     const open = (): void => {
@@ -60,7 +82,8 @@ export function FeatureGuideHost(props: {
       if (!alive) return
       const node = step.target === '' ? null : document.querySelector(step.target)
       if (node === null) {
-        setBox(null)
+        seen = null
+        setBox((prev) => (prev === null ? prev : null))
         return
       }
       if (node !== seen) {
@@ -68,15 +91,19 @@ export function FeatureGuideHost(props: {
         node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       }
       const rect = node.getBoundingClientRect()
-      setBox({ top: rect.top, left: rect.left, width: rect.width, height: rect.height })
+      const next = { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
+      setBox((prev) => (sameRect(prev, next) ? prev : next))
     }
     measure()
     const timer = window.setInterval(measure, 400)
+    const observer = new MutationObserver(measure)
+    observer.observe(document.body, { childList: true, subtree: true })
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', measure, true)
     return () => {
       alive = false
       window.clearInterval(timer)
+      observer.disconnect()
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure, true)
     }
@@ -97,12 +124,11 @@ export function FeatureGuideHost(props: {
         ? '规则是否启用看「发送规则」，有没有发出去看「发送记录」。'
         : step?.body ?? ''}
       kicker={done ? guide.title : String(index + 1) + ' / ' + String(guide.steps.length)}
-      missing={!done && step !== undefined && step.target !== '' && box === null
-        ? (step.missing ?? '这一步的按钮还没出现。')
-        : ''}
+      missing={targetMissing ? (step.missing ?? '这一步的按钮还没出现。') : ''}
       box={done ? null : box}
       canBack={!done && index > 0 || done}
-      primary={done ? '完成' : '下一步'}
+      primary={done ? '完成' : waitingForTarget ? '等待出现' : '下一步'}
+      primaryDisabled={waitingForTarget}
       onBack={() => {
         if (done) {
           setIndex(guide.steps.length - 1)
@@ -117,6 +143,7 @@ export function FeatureGuideHost(props: {
           setGuideId('')
           return
         }
+        if (waitingForTarget) return
         if (step?.tab !== undefined) props.onNavigate(step.tab)
         setIndex((value) => value + 1)
       }}
@@ -148,6 +175,7 @@ function GuidePicker(props: {
       role="dialog"
       aria-label="操作引导"
       style={{ left: place.left, bottom: place.bottom, width: place.width, maxHeight: place.maxHeight }}
+      onPointerDown={keepGuidePointer}
     >
       <p className={css.kicker}>操作引导</p>
       <h2 className={css.title}>选择要跟着做的功能</h2>
@@ -177,6 +205,7 @@ function GuideCard(props: {
   box: GuideRect | null
   canBack: boolean
   primary: string
+  primaryDisabled?: boolean
   onBack: () => void
   onPrimary: () => void
   onClose: () => void
@@ -191,9 +220,11 @@ function GuideCard(props: {
       {props.box !== null && <div className={css.hole} style={holeStyle(props.box)} />}
       <section
         className={css.card}
+        data-guide-popover="feature-guides"
         role="dialog"
         aria-label="操作引导"
         style={{ top: point.top, left: point.left }}
+        onPointerDown={keepGuidePointer}
       >
         <p className={css.kicker}>{props.kicker}</p>
         <h2 className={css.title}>{props.title}</h2>
@@ -202,7 +233,7 @@ function GuideCard(props: {
         <div className={css.actions}>
           {props.canBack && <button type="button" onClick={props.onBack}>上一步</button>}
           <button type="button" onClick={props.onClose}>结束</button>
-          <button type="button" data-primary="true" onClick={props.onPrimary}>{props.primary}</button>
+          <button type="button" data-primary="true" disabled={props.primaryDisabled === true} onClick={props.onPrimary}>{props.primary}</button>
         </div>
       </section>
     </>

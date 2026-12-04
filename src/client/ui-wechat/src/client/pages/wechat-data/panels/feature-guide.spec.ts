@@ -1,6 +1,9 @@
 /**
  * @vitest-environment jsdom
  */
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +31,7 @@ describe('AI 回复操作引导', () => {
     ])
     expect(guide?.steps[10]?.target).toBe('[data-guide="send-rules"]')
     expect(guide?.steps[12]?.target).toBe('[data-guide="send-records"]')
+    expect(guide?.steps[4]?.waitForTarget).toBe(true)
     expect(guide?.steps[7]?.advance).toBe('next')
     expect(guide?.steps[8]?.advance).toBe('next')
     const ids = FEATURE_GUIDES.map((item) => item.id)
@@ -64,12 +68,15 @@ describe('AI 回复操作引导', () => {
 })
 
 describe('操作引导入口', () => {
-  let root: Root
-  let host: HTMLDivElement
+  let root: Root | undefined
+  let host: HTMLDivElement | undefined
 
   afterEach(() => {
-    act(() => { root.unmount() })
-    host.remove()
+    if (root !== undefined) act(() => { root?.unmount() })
+    host?.remove()
+    root = undefined
+    host = undefined
+    document.querySelector('[data-guide="ai-reply-settings"]')?.remove()
   })
 
   it('从侧栏事件打开目录，并在下一步时切到对应页签', () => {
@@ -90,5 +97,45 @@ describe('操作引导入口', () => {
     act(() => { next?.click() })
     expect(onNavigate).toHaveBeenCalledWith('chats')
     expect(host.textContent).toContain('进入会话消息')
+    const card = host?.querySelector('[data-guide-popover="feature-guides"]')
+    expect(card, '步骤卡片要标成引导浮层，抽屉才不会把点击当成点到外面').toBeTruthy()
+  })
+
+  it('打开 AI 回复设置会等到按钮出现后才能继续', async () => {
+    ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    Element.prototype.scrollIntoView = () => undefined
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => {
+      root?.render(createElement(FeatureGuideHost, { onNavigate: () => undefined }))
+    })
+    act(() => { requestFeatureGuides() })
+    const start = [...host.querySelectorAll('button')].find((button) => button.textContent?.includes('开启 AI 回复'))
+    act(() => { start?.click() })
+    for (let i = 0; i < 4; i += 1) {
+      const next = [...host.querySelectorAll('button')].find((button) => button.textContent === '下一步')
+      act(() => { next?.click() })
+    }
+    const waiting = [...host.querySelectorAll('button')].find((button) => button.textContent === '等待出现')
+    expect(waiting, '按钮还没出现时不能点下一步').toBeInstanceOf(HTMLButtonElement)
+    expect((waiting as HTMLButtonElement).disabled).toBe(true)
+    expect(host.textContent).toContain('打开 AI 回复设置')
+
+    const settings = document.createElement('button')
+    settings.setAttribute('data-guide', 'ai-reply-settings')
+    await act(async () => {
+      document.body.append(settings)
+      await new Promise((resolve) => { setTimeout(resolve, 0) })
+    })
+    const next = [...host.querySelectorAll('button')].find((button) => button.textContent === '下一步')
+    expect(next, '按钮出现后才能继续').toBeInstanceOf(HTMLButtonElement)
+    expect((next as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('模态抽屉把 body 禁掉指针时，引导卡片仍声明自己可点', () => {
+    const raw = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'feature-guide.module.css'), 'utf8')
+    const cardRule = /\.picker,\s*\.card\s*\{([\s\S]*?)\}/.exec(raw)?.[1] ?? ''
+    expect(cardRule).toMatch(/pointer-events:\s*auto/)
   })
 })

@@ -23,6 +23,8 @@ export interface GuideStep {
   skipRowTo?: string
   /** click = 点中目标进入下一步；next = 只靠卡片上的「下一步」。 */
   advance: 'click' | 'next'
+  /** 目标还没出现时，「下一步」不能把这一步跳过。 */
+  waitForTarget?: boolean
 }
 
 export interface FeatureGuide {
@@ -79,11 +81,12 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       {
         id: 'open-settings',
         title: '打开 AI 回复设置',
-        body: '点旁边的「AI回复设置」。',
+        body: '等旁边出现「AI回复设置」后再点它。开关刚打开时，这个按钮会晚一拍才出来。',
         target: '[data-guide="ai-reply-settings"]',
-        missing: '设置按钮只有在「AI回复中」时才出现。请先打开开关。',
+        missing: '还没有「AI回复设置」。请先把「AI回复」点成「AI回复中」，这一步会一直等到按钮出现。',
         tab: 'chats',
         advance: 'click',
+        waitForTarget: true,
       },
       {
         id: 'persona',
