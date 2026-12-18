@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Super Time · 把微信聊天记录变成可问答、可行动的本机工作台</title>
-<meta name="description" content="Super Time 是运行在 Windows 上的本地微信数据工作台：混合检索与带引用问答、知识库、原生 OCR、年度与群聊洞察，以及默认关闭、先落记录的 AI 回复。公开可下载版本为 1.7.5。">
+<meta name="description" content="Super Time 是运行在 Windows 上的本地微信数据工作台：混合检索与带引用问答、重新优化的知识库与知识图谱、微信 ClawBot 私聊与入站自动回复、原生 OCR、年度与群聊洞察，以及先落记录的任务投递与出网安全加固。公开可下载版本为 1.7.5。">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Super Time">
 <meta property="og:title" content="Super Time · 把微信聊天记录变成可问答的工作台">
-<meta property="og:description" content="本地解析与存储，不登录微信；AI 与外部投递按需开启。公开可下载版本 1.7.5，支持 Windows 10/11 x64。">
+<meta property="og:description" content="本地解析与存储，不登录微信；AI、ClawBot 与外部投递按需开启。公开可下载版本 1.7.5，支持 Windows 10/11 x64。">
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#06120d">
 <link rel="icon" href="icon.png" type="image/png">
@@ -404,19 +404,20 @@ h1,h2,h3,h4,h5,p,li{overflow-wrap:break-word}
 .pipe-chip{margin-left:auto;font-style:normal;font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;padding:3px 8px;border-radius:999px;background:rgba(85,227,160,.14);color:#9df5c9;border:1px solid rgba(85,227,160,.22);white-space:nowrap}
 .pipe-chip.soft{background:rgba(255,255,255,.07);color:var(--night-ink-2);border-color:rgba(255,255,255,.1)}
 .pipe-arrow{font-family:var(--mono);font-size:10px;letter-spacing:.06em;color:var(--night-ink-3);padding-left:14px}
-.pipe-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pipe-targets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .pipe-target{padding:11px 12px;border-radius:12px;border:1px dashed rgba(255,255,255,.16);background:rgba(255,255,255,.03);min-width:0}
 .pipe-target b{display:block;font-size:12.5px;color:#fff;font-weight:650}
 .pipe-target span{display:block;font-size:11px;color:var(--night-ink-3);margin-top:2px}
-.superlang-card{border-radius:20px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.04);padding:18px}
+.superlang-card,.clawbot-card{border-radius:20px;border:1px solid rgba(255,255,255,.11);background:rgba(255,255,255,.04);padding:18px}
+.clawbot-card{border-color:rgba(85,227,160,.22);background:linear-gradient(155deg,rgba(85,227,160,.09),rgba(255,255,255,.025))}
 .sl-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .sl-kicker{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--jade-bright)}
 .sl-head h3{margin:5px 0 0;font-size:16px;font-weight:680;color:#fff}
 .sl-ver{font-size:10.5px;font-family:var(--mono);letter-spacing:.04em;color:#9df5c9;background:rgba(85,227,160,.1);border:1px solid rgba(85,227,160,.22);border-radius:999px;padding:4px 9px;white-space:nowrap;flex:none}
-.superlang-card p{margin:11px 0 0;font-size:12.8px;line-height:1.72;color:var(--night-ink-2)}
-.sl-caps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:13px}
-.sl-caps span{text-align:center;font-size:11.5px;padding:7px 6px;border-radius:10px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);color:var(--night-ink-2);white-space:nowrap}
-.sl-note{display:block;margin-top:11px;font-size:11px;line-height:1.6;color:var(--night-ink-3)}
+.superlang-card p,.clawbot-card p{margin:11px 0 0;font-size:12.8px;line-height:1.72;color:var(--night-ink-2)}
+.sl-caps,.cb-caps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:13px}
+.sl-caps span,.cb-caps span{text-align:center;font-size:11.5px;padding:7px 6px;border-radius:10px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);color:var(--night-ink-2);white-space:nowrap}
+.sl-note,.cb-note{display:block;margin-top:11px;font-size:11px;line-height:1.6;color:var(--night-ink-3)}
 .auto-note{display:flex;gap:10px;align-items:flex-start;margin:22px 0 0;padding:14px 16px;border-radius:14px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.035);font-size:12px;line-height:1.7;color:var(--night-ink-3)}
 .auto-note svg{width:16px;height:16px;flex:none;margin-top:3px;color:var(--jade-bright);stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
@@ -451,6 +452,7 @@ h1,h2,h3,h4,h5,p,li{overflow-wrap:break-word}
 .case-card[hidden]{display:none}
 .case-card[data-category="team"]{--case-rgb:47,107,240}
 .case-card[data-category="automation"]{--case-rgb:18,148,90}
+.case-card[data-category="clawbot"]{--case-rgb:14,116,144}
 .case-card[data-category="knowledge"]{--case-rgb:180,83,9}
 .case-card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:rgba(var(--case-rgb),.62)}
 .case-card:hover{border-color:rgba(var(--case-rgb),.35);box-shadow:0 26px 50px -36px rgba(var(--case-rgb),.42)}
@@ -523,7 +525,7 @@ h1,h2,h3,h4,h5,p,li{overflow-wrap:break-word}
 .comp-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
 .comp-head h3{margin:0;font-size:19px;font-weight:730;letter-spacing:-.015em;color:var(--ink)}
 .comp-head p{margin:0;font-size:12.5px;color:var(--ink-3)}
-.comp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.comp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .comp-grid article{padding:18px;border-radius:16px;background:rgba(12,23,18,.025);border:1px solid rgba(12,23,18,.06);min-width:0}
 .comp-kicker{font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;color:var(--jade)}
 .comp-grid h4{margin:6px 0 7px;font-size:16px;font-weight:700;color:var(--ink)}
@@ -643,6 +645,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
   .tab .tab-no{display:none}
   .auto-shell{grid-template-columns:minmax(0,1fr)}
   .sol-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .comp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .tech-grid{grid-template-columns:minmax(0,1fr)}
   .tech{grid-template-columns:repeat(3,minmax(0,1fr))}
   .limits{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -712,7 +715,8 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
   .sol-grid{grid-template-columns:minmax(0,1fr)}
   .limits{grid-template-columns:minmax(0,1fr)}
   .comp-grid{grid-template-columns:minmax(0,1fr)}
-  .sl-caps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sl-caps,.cb-caps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pipe-targets{grid-template-columns:repeat(2,minmax(0,1fr))}
   .release-card{border-radius:22px}
   .case-card{padding:20px 17px}
   .case-metrics{grid-template-columns:minmax(0,1fr);gap:6px}
@@ -811,7 +815,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
       <a href="#home" class="active">首页</a>
       <a href="#highlights">亮点</a>
       <a href="#features">能力</a>
-      <a href="#automation">自动回复</a>
+      <a href="#automation">ClawBot</a>
       <a href="#solutions">场景</a>
       <a href="#tech">架构</a>
       <a href="#release">下载</a>
@@ -833,7 +837,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
   <a href="#home">首页</a>
   <a href="#highlights">产品亮点</a>
   <a href="#features">能力全景</a>
-  <a href="#automation">自动回复</a>
+  <a href="#automation">自动回复与 ClawBot</a>
   <a href="#solutions">适用场景</a>
   <a href="#tech">架构与隐私</a>
   <a href="#release">下载</a>
@@ -853,7 +857,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
           <span class="pulse" aria-hidden="true"></span><span>1.7.5 已发布</span><i aria-hidden="true"></i><span>Windows 10/11 x64</span>
         </div>
         <h1>聊天记录不止能翻，<br><span class="grad-bright-txt">还能问、查、办</span></h1>
-        <p class="hero-lead">Super Time 是装在你电脑上的微信数据工作台。把本机会话、联系人、文件、朋友圈与图片文字整理成可搜索、可引用的知识；需要自动回复时，默认关闭、先落记录，再交给你指定的出口。</p>
+        <p class="hero-lead">Super Time 是装在你电脑上的微信数据工作台。把本机会话、文件、知识库与图片文字整理成可搜索、可引用的证据；再用 ClawBot、AI 回复与任务规则把重复动作接回微信——默认关闭、先落记录，出口和权限由你决定。</p>
         <div class="hero-cta">
           <a class="btn btn-bright btn-lg" href="https://github.com/RASH-xiaowang/super_time/releases/download/v1.7.5/Super-Time-Setup-1.7.5.exe" data-download="public-1.7.5">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
@@ -882,8 +886,8 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
           <div><b>带引用问答</b><span>每条结论可回到原消息</span></div>
         </div>
         <div class="float-card f2">
-          <span class="fc-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg></span>
-          <div><b>AI 回复 · 默认关闭</b><span>先写入消息列表，再发送</span></div>
+          <span class="fc-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/></svg></span>
+          <div><b>ClawBot · 私聊自动回复</b><span>扫码绑定 Bot，先落记录再发送</span></div>
         </div>
       </div>
     </div>
@@ -893,9 +897,10 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <li>会话与媒体</li>
         <li>混合检索与问答</li>
         <li>总结与年度回顾</li>
-        <li>知识库与知识图谱</li>
+        <li>知识库、双向链接与知识图谱</li>
         <li>原生 OCR 与语音转写</li>
-        <li>AI 回复与任务</li>
+        <li>ClawBot、AI 回复与任务</li>
+        <li>本机 MCP 服务</li>
         <li>导出与备份</li>
       </ul>
     </div>
@@ -908,22 +913,22 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
     <div class="sec-head rv">
       <div class="sec-eyebrow">WHY SUPER TIME</div>
       <h2>把「翻聊天记录」，<span class="grad-txt">变成「直接拿结果」</span></h2>
-      <p>微信里沉淀着客户、约定、文件与关系，但普通搜索只给你零散片段。Super Time 在本机把这些重新组织：先找得到、问得准，再把重复动作自动化。</p>
+      <p>微信里沉淀着客户、约定、文件与关系，但普通搜索只给你零散片段。Super Time 在本机把这些重新组织：知识库与聊天证据一起检索，ClawBot 把回复与任务接回微信，每一步都可核对、可暂停。</p>
     </div>
     <div class="hl-grid">
       <article class="card hl-card hl-lead rv">
         <div class="hl-top"><span class="hl-no">01</span><span class="hl-kicker">ASK WITH EVIDENCE</span></div>
         <h3>不止搜到关键词，而是直接得到答案</h3>
-        <p>问题先判断意图与范围，再用词法、向量和结构化条件取证，RRF 融合后重排。回答保留稳定引用，可以点回原消息或知识库片段核对，不是一段来历不明的话。</p>
+        <p>问题先判断意图与范围，再用词法、向量和结构化条件取证，融合后重排。知识库按库隔离索引，稀疏与稠密召回经 RRF 融合；回答带稳定引用与证据约束，未支持的高风险值会被扣留并标注，不是一段来历不明的话。</p>
         <div class="ask-demo" aria-hidden="true">
           <div class="ask-bar"><span class="ask-spark">✦</span><span class="ask-q">上个月和客户确认的交付时间是什么时候？</span><span class="ask-send">→</span></div>
           <div class="ask-answer">
             <div class="ask-ans-head"><b>回答摘要</b><span>示例 · 带引用</span></div>
-            <p>根据 3 条相关会话，交付时间约定在月底前分两批完成，具体节点以原消息为准。</p>
+            <p>结合 2 条会话与 1 条知识库片段，交付时间约定在月底前分两批完成，具体节点以原消息为准。</p>
             <div class="ask-cites"><span>引用 1 · 聊天会话</span><span>引用 2 · 聊天会话</span><span>引用 3 · 知识库</span></div>
           </div>
         </div>
-        <div class="tags"><i>SQLite FTS5 / BM25</i><i>向量余弦</i><i>RRF 融合</i><i>引用可回放</i></div>
+        <div class="tags"><i>混合检索 RAG</i><i>按库隔离向量</i><i>RRF 融合</i><i>引用与证据校验</i></div>
       </article>
       <article class="card hl-card hl-side rv" style="--d:70ms">
         <div class="hl-top"><span class="hl-no">02</span><span class="hl-kicker">SEE THE WHOLE PICTURE</span></div>
@@ -931,7 +936,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <p>同一份本机数据，按不同业务域聚合出可核对的时间线、关系与资金脉络。</p>
         <ul class="domain-list">
           <li><span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></span><div><b>年度与周期报告</b><small>按年聚合消息、关系与高光内容，生成可继续编辑的回顾</small></div></li>
-          <li><span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><b>群聊分析与朋友圈洞察</b><small>成员活跃、消息分布、互动与话题视图</small></div></li>
+          <li><span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><div><b>群聊分析与关系图谱</b><small>成员活跃、共同群与备注圈子、互动话题视图</small></div></li>
           <li><span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2"/><path d="M3 7v10a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-3"/><path d="M21 11h-5a2 2 0 0 0 0 4h5z"/></svg></span><div><b>资金往来</b><small>从转账、红包消息整理台账与明细</small></div></li>
           <li><span class="dl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 9h18"/></svg></span><div><b>日历热力与足迹</b><small>按日期与城市查看时间分布</small></div></li>
         </ul>
@@ -944,21 +949,21 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
       </article>
       <article class="card hl-card hl-sm rv" style="--d:70ms">
         <div class="hl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-1.5z"/><path d="M8 7h6M8 11h6"/></svg></div>
-        <h3>资料不再散落各搜各的</h3>
-        <p>知识库按库隔离文件和笔记，支持全文与向量检索；知识图谱呈现同一库里的 wiki 链接与文档实体，不混入通讯录关系。</p>
-        <div class="tags"><i>知识库</i><i>知识图谱</i><i>按库隔离</i></div>
+        <h3>知识库重新优化：按库隔离、双向链接与增量图谱</h3>
+        <p>每个知识库独立配置模型与向量索引，支持 FTS5 + 语义混合检索；笔记可按权重排序并查看反向链接；文档实体增量抽取，内容未变自动跳过，失败保留旧实体，知识图谱只呈现同一库里的链接与实体。</p>
+        <div class="tags"><i>按库隔离向量</i><i>增量实体抽取</i><i>双向链接</i><i>混合检索</i></div>
       </article>
       <article class="card hl-card hl-sm rv" style="--d:140ms">
         <div class="hl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg></div>
-        <h3>新消息变成可查的任务</h3>
-        <p>待办、关键词触发任务、定时执行与消息列表：新消息命中条件后先写记录，再按你配置的 Webhook 或 RPA 通道投递，状态可追溯。</p>
-        <div class="tags"><i>关键词触发</i><i>定时执行</i><i>消息列表</i></div>
+        <h3>新消息与 ClawBot 都变成可查的任务</h3>
+        <p>待办、关键词触发、定时执行与消息列表：支持微信消息、ClawBot 入站与第二种触发方式；命中后先落触发记录，再按 Webhook、RPA 或 ClawBot 通知所有者，分渠道台账只重投失败通道。</p>
+        <div class="tags"><i>ClawBot 入站触发</i><i>分渠道投递</i><i>幂等键</i><i>失败重投</i></div>
       </article>
       <article class="card hl-card hl-sm rv" style="--d:210ms">
-        <div class="hl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg></div>
-        <h3>自动回复，先踩刹车再出发</h3>
-        <p>AI 回复默认关闭、按会话开启；群聊只回 @我，@所有人不算。正文先写入消息列表，再由 Webhook 或 SuperLanguage 发出。</p>
-        <div class="tags"><i>默认关闭</i><i>群聊只回 @我</i><i>先落记录</i></div>
+        <div class="hl-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/></svg></div>
+        <h3>ClawBot：把自动回复接回微信</h3>
+        <p>私聊发送规则可扫码绑定或复用 Bot，命中时优先经 ClawBot 发纯文本；入站可开启 AI 自动回复，支持图片理解与继承 / 指定知识库，全格式交流记录与媒体按需回看。默认关闭、先落记录，可随时暂停或人工接管。</p>
+        <div class="tags"><i>扫码绑定 Bot</i><i>入站 AI 回复</i><i>全格式记录</i><i>先落记录</i></div>
       </article>
     </div>
   </div>
@@ -970,7 +975,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
     <div class="sec-head rv">
       <div class="sec-eyebrow">PRODUCT TOUR</div>
       <h2>五个界面，走完<span class="grad-txt">从查资料到办事情</span></h2>
-      <p>同一台已接上本机微信数据的工作台，覆盖从找回原文到可选行动的完整路径。需要联网的模型与外部投递都有单独入口，不打开就不会发生。</p>
+      <p>同一台已接上本机微信数据的工作台，覆盖从找回原文到可选行动的完整路径。本次升级重点加强了知识库检索与增量图谱，并新增 ClawBot 私聊与入站自动回复；需要联网的模型与外部投递都有单独入口。</p>
     </div>
     <div class="feature-shell rv">
       <div class="tabs" role="tablist" aria-label="核心功能">
@@ -984,15 +989,15 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         </button>
         <button class="tab" role="tab" aria-selected="false" data-pane="p3">
           <svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-1.5z"/><path d="M8 7h6M8 11h6"/></svg>
-          知识库与 OCR<span class="tab-no">03</span>
+          知识库与图谱<span class="tab-no">03</span>
         </button>
         <button class="tab" role="tab" aria-selected="false" data-pane="p4">
           <svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>
-          自动回复<span class="tab-no">04</span>
+          自动回复与 ClawBot<span class="tab-no">04</span>
         </button>
         <button class="tab" role="tab" aria-selected="false" data-pane="p5">
           <svg viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>
-          发送规则<span class="tab-no">05</span>
+          发送规则与投递<span class="tab-no">05</span>
         </button>
       </div>
 
@@ -1009,6 +1014,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
                 <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>会话与媒体</b>：文本、图片、语音、视频、引用、合并转发与公众号推送按类型呈现</span></li>
                 <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>关系与资产</b>：通讯录、客户画像、朋友圈洞察、收藏、文件与存储分析</span></li>
                 <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>只读优先</b>：不需要微信账号密码；自动取密钥通常要求 PC 微信正在运行，也可手动填写</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>本机 MCP 服务</b>：可选开启仅回环监听的 Streamable HTTP 服务与 stdio 桥，在权限档与许可闸门下向本机 AI 客户端开放检索、知识库、笔记与任务</span></li>
               </ul>
             </div>
             <figure class="shot-frame">
@@ -1025,11 +1031,12 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
             <div class="pane-copy">
               <span class="pane-eyebrow">ASK · 问答与总结</span>
               <h3>先找证据，再让模型回答</h3>
-              <p class="desc">问题先经过意图与范围判断，再由词法、语义和结构化检索取证；融合后的证据带稳定引用，可以回到原消息或知识库片段核对。</p>
+              <p class="desc">问题先经过意图与范围判断，再由词法、语义、结构化检索与知识库双路召回取证；融合后的证据带稳定引用与证据约束，可以回到原消息或知识库片段核对，也能让本机 MCP 客户端调用。</p>
               <ul class="flist">
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>混合检索</b>：SQLite FTS5 / BM25、向量余弦与时间 / 实体过滤并行，RRF 融合后重排</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>引用可回放</b>：消息与知识库片段用稳定键定位，结论可回到原始证据查看上下文</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>范围受限</b>：支持微信问答、会话内提问和知识库检索；会话内问答不会自动扩到其它会话</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>混合检索</b>：SQLite FTS5 / BM25、向量余弦与时间 / 实体过滤并行，RRF 融合后重排；知识库同样走稀疏 + 稠密双路召回</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>按库隔离 RAG</b>：每个知识库独立配置模型与向量索引，片段最长 1200 字；自动建索引可取消、单飞并带冷却</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>证据约束与引用</b>：消息与知识库片段用稳定键回放；引用模式扣留无证据支持的高风险值并提示，工具结果按不可信边界隔离</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>范围受限</b>：支持微信问答、会话内提问、知识库检索与本机 MCP；会话内问答不会自动扩到其它会话</span></li>
                 <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>模型可选</b>：可接 OpenAI 兼容接口或本地模型；向量索引、摘要与生成按具体调用使用你配置的服务</span></li>
               </ul>
             </div>
@@ -1039,12 +1046,12 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
                 <div class="mock-q"><span class="mq-spark">✦</span><span>上个月和客户确认的交付节点是什么？</span></div>
                 <div class="mock-answer">
                   <div class="ma-head"><b>回答</b><span>范围：全部会话 · 上个月</span></div>
-                  <p>根据三条相关会话，双方确认月底前分两批交付：第一批已在上月中旬发出，第二批约定月底前完成。</p>
+                  <p>结合聊天会话与知识库片段，双方确认月底前分两批交付：第一批已在上月中旬发出，第二批约定月底前完成。</p>
                   <div class="mock-cites"><span>[1] 聊天会话</span><span>[2] 聊天会话</span><span>[3] 知识库</span></div>
                 </div>
-                <div class="mock-steps"><span>意图与范围</span><i>→</i><span>BM25 + 向量 + 过滤</span><i>→</i><span>RRF 融合</span><i>→</i><span>引用回放</span></div>
+                <div class="mock-steps"><span>意图与范围</span><i>→</i><span>稀疏 + 稠密召回</span><i>→</i><span>RRF + 证据校验</span><i>→</i><span>引用回放</span></div>
               </div>
-              <figcaption>问答与总结界面示意：回答保留稳定引用，可回到原消息或知识库片段核对。</figcaption>
+              <figcaption>问答与总结界面示意：知识库与会话双路召回，回答保留稳定引用与证据约束。</figcaption>
             </figure>
           </div>
         </div>
@@ -1053,24 +1060,26 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <div class="pane" id="p3" role="tabpanel">
           <div class="pane-grid">
             <div class="pane-copy">
-              <span class="pane-eyebrow">KNOWLEDGE · 知识库与 OCR</span>
-              <h3>文件、笔记和图片文字，进入同一套证据链</h3>
-              <p class="desc">知识库按库隔离笔记、文件与知识图谱；聊天图片的微信原生 OCR 与 AI 图片解析是两个独立入口，前者在本机执行，后者只有你点击时才会把图片交给配置好的多模态模型。</p>
+              <span class="pane-eyebrow">KNOWLEDGE · 知识库与知识图谱</span>
+              <h3>知识库重新优化：按库隔离、双向链接与增量图谱</h3>
+              <p class="desc">每个知识库独立管理文件、笔记与图谱，并隔离模型与向量索引；问答不再只是关键词命中，而是稀疏 + 稠密混合召回并回到原文引用。聊天图片的微信原生 OCR 与 AI 图片解析仍是两个独立入口，前者在本机执行，后者只有你点击时才把图片交给多模态模型。</p>
               <ul class="flist">
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>知识库</b>：导入文件后解析、分块，以 FTS5 与向量两路检索；语义索引和文件摘要会使用你配置的模型</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>知识图谱</b>：展示同一知识库内的笔记、wiki 链接、未解析节点和文档实体，不混入通讯录关系</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>微信原生 OCR</b>：点击图片旁「?」调用本机 WeChatOcr 插件，不上传图片；需要兼容的 Windows x64 微信 4.x 与已下载插件</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>AI 图片解析</b>：点击「AI」才会把图片发给当前多模态模型，可提取结构化 JSON；模型必须支持读图，结果需人工核对</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>按库隔离模型与索引</b>：每个库独立配置对话 / 嵌入 / 重排模型与向量索引，自动建索引可取消、单飞并带冷却，跨库不会串数据</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>稀疏 + 稠密混合检索</b>：文件解析分块后，FTS5 关键词与向量余弦两路召回并 RRF 融合；片段上限提升至 1200 字，引用可回放</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>笔记、双向链接与排序</b>：笔记按权重排序，支持 [[wiki 链接]]、反向链接与未解析节点；ClawBot 交流记录中的文本或附件可手动存入知识库</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>增量实体抽取与知识图谱</b>：只处理纳入 RAG 且已解析的文档；内容指纹与模型未变自动跳过，失败保留旧实体；知识图谱只呈现同一库内的笔记、链接与文档实体，不混入通讯录</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>微信原生 OCR 与 AI 图片</b>：点击图片旁「?」走本机 WeChatOcr 插件，不上传；点击「AI」才显式交给多模态模型并可提取结构化 JSON，结果需回到原图核对</span></li>
               </ul>
             </div>
-            <figure class="shot-frame mock-frame" role="img" aria-label="知识库与 OCR 界面示意：按库隔离的文件、知识图谱与微信原生 OCR">
-              <div class="frame-bar"><i></i><i></i><i></i><span>知识库 · 知识图谱</span><em>界面示意</em></div>
+            <figure class="shot-frame mock-frame" role="img" aria-label="知识库与知识图谱界面示意：按库隔离的文件、双向链接、增量实体图谱与微信原生 OCR">
+              <div class="frame-bar"><i></i><i></i><i></i><span>知识库 · 双向链接与实体图谱</span><em>界面示意</em></div>
               <div class="mock-body">
-                <div class="mock-kb-head"><b>产品资料库</b><span>按库隔离 · 文件与笔记</span></div>
+                <div class="mock-kb-head"><b>产品资料库</b><span>按库隔离 · 模型 / 向量索引独立</span></div>
                 <div class="mock-files">
-                  <div class="mock-file"><span class="mf-ico">PDF</span><div><b>报价与交付规范.pdf</b><small>已解析、分块 · 可被检索</small></div><em>FTS5 + 向量</em></div>
-                  <div class="mock-file"><span class="mf-ico doc">MD</span><div><b>常见问题笔记.md</b><small>wiki 链接 → 知识图谱节点</small></div><em>笔记</em></div>
+                  <div class="mock-file"><span class="mf-ico">PDF</span><div><b>报价与交付规范.pdf</b><small>已解析分块 · 增量抽取完成（内容未变跳过）</small></div><em>FTS5 + 向量</em></div>
+                  <div class="mock-file"><span class="mf-ico doc">MD</span><div><b>常见问题笔记.md</b><small>wiki 链接 4 · 反向链接 3 → 知识图谱节点</small></div><em>笔记</em></div>
                 </div>
+                <div class="mock-steps"><span>FTS5 BM25</span><i>+</i><span>向量余弦</span><i>→</i><span>RRF 融合</span><i>→</i><span>证据回放</span></div>
                 <div class="mock-kb-bottom">
                   <div class="mock-graph" aria-hidden="true">
                     <svg viewBox="0 0 180 110" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M40 52 92 26M40 52l52 34M92 26l46 28M92 60l46-6M92 86l46-.0"/><circle cx="40" cy="52" r="11"/><circle cx="92" cy="26" r="9"/><circle cx="92" cy="60" r="8"/><circle cx="92" cy="86" r="7"/><circle cx="138" cy="54" r="10"/></svg>
@@ -1079,11 +1088,11 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
                   <div class="mock-ocr">
                     <span class="mo-tag">微信原生 OCR · 本机</span>
                     <div class="mock-ocr-text">“周五前确认报价单第 2 版”</div>
-                    <small>点击图片旁「?」才识别，不上传；结果回到原图核对。</small>
+                    <small>点击图片旁「?」才识别，不上传；ClawBot 记录也可手动存入知识库。</small>
                   </div>
                 </div>
               </div>
-              <figcaption>知识库与 OCR 界面示意：文件、笔记与知识图谱按库隔离；原生 OCR 在本机执行。</figcaption>
+              <figcaption>知识库与知识图谱界面示意：按库隔离模型与向量索引，稀疏 + 稠密混合检索，笔记双向链接与增量实体图谱；原生 OCR 在本机执行。</figcaption>
             </figure>
           </div>
         </div>
@@ -1092,20 +1101,21 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <div class="pane" id="p4" role="tabpanel">
           <div class="pane-grid">
             <div class="pane-copy">
-              <span class="pane-eyebrow">AI REPLY · 自动回复</span>
-              <h3>可以自动回复，但不替你做主</h3>
-              <p class="desc">在聊天顶部点「AI回复」之后，才会监听这个会话的新消息。生成的正文先写入消息列表，再由你配置的 Webhook 或 SuperLanguage 发出；不打开开关，就不会生成、不会发送。</p>
+              <span class="pane-eyebrow">AI REPLY &amp; CLAWBOT · 自动回复</span>
+              <h3>自动回复与 ClawBot，接回微信但不替你做主</h3>
+              <p class="desc">在聊天顶部点「AI回复」之后才会监听这个会话；ClawBot 私聊发送规则可扫码绑定或复用 Bot，命中时优先经 ClawBot 发纯文本，入站消息按设置自动回复。所有正文先写入消息列表，再由 Webhook、SuperLanguage 或 ClawBot 发出；默认关闭，可随时暂停或人工接管。</p>
               <ul class="flist">
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>默认关闭</b>：按会话手动开启；单聊与群聊都可开启，未开启的会话绝不自动回复</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>群聊只回 @我</b>：只有点名了本机账号的消息才触发回复，@所有人 不算，其它消息只作为上下文</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>先落记录</b>：正文先写入消息列表 / 发送记录，不直接发出；闲聊自动拆短句，步骤、名单、地址与文章整段保留</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>出口可控</b>：保存 Webhook 规则，或在应用托管里部署随安装包附带的 SuperLanguage 发送</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>默认关闭</b>：按会话手动开启；ClawBot 入站自动回复也有独立开关，未开启的会话绝不自动回复</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>群聊只回 @我</b>：只有点名了本机账号的消息才触发回复，@所有人 不算，其它消息只作为上下文；群任务可经 ClawBot 私聊通知所有者</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>ClawBot 入站 AI 回复</b>：继承或单独指定知识库，可选图片理解；有界并发、失败退避与未消费窗口扫描，暂停或人工接管随时介入</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>先落记录</b>：正文先写入消息列表 / 发送记录，不直接发出；闲聊自动拆短句，步骤、名单、地址与文章整段保留，分渠道台账只重投失败通道</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>出口可控</b>：Webhook、应用托管里的 SuperLanguage 或 ClawBot 私聊；全格式交流记录按需回看文本 / 图片 / 语音 / 文件 / 视频 / 引用 / 工具调用，媒体另存本机</span></li>
               </ul>
             </div>
             <figure class="shot-frame">
               <div class="frame-bar"><i></i><i></i><i></i><span>发送记录</span><em>真实界面</em></div>
               <img src="ui/send-records.png" alt="Super Time 发送记录真实界面" width="1259" height="720">
-              <figcaption>发送记录：每一条准备发出或已经发出的内容都留下记录。</figcaption>
+              <figcaption>发送记录：AI 回复、ClawBot 与任务投递先落记录，失败通道可单独重投。</figcaption>
             </figure>
           </div>
         </div>
@@ -1114,20 +1124,21 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <div class="pane" id="p5" role="tabpanel">
           <div class="pane-grid">
             <div class="pane-copy">
-              <span class="pane-eyebrow">SEND RULES · 发送规则</span>
+              <span class="pane-eyebrow">SEND RULES · 发送规则与投递</span>
               <h3>把回复发往哪里，写成可检查的规则</h3>
-              <p class="desc">每条规则对应会话与触发对象：可以选择你配置的 Webhook，或应用托管里的 SuperLanguage 实例；投递状态、失败原因与重发都在本机留痕。</p>
+              <p class="desc">每条规则对应会话与触发对象：可选择你的 Webhook、应用托管里的 SuperLanguage 实例，或为私聊规则绑定 ClawBot；会话类型标签（私聊 / 群聊 / 通用）与分段筛选帮你快速定位。投递状态、失败原因与重发都在本机留痕。</p>
               <ul class="flist">
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>规则清晰</b>：按会话与对象配置发送目标，支持 Webhook 或托管实例</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>规则清晰</b>：按会话与对象配置目标，显示私聊 / 群聊 / 通用标签，支持分段筛选与批量操作</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>ClawBot 私聊优先</b>：私聊规则可扫码绑定或复用 Bot，命中时优先经 ClawBot 发纯文本，原 Webhook 保留用于解绑后恢复</span></li>
                 <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>应用托管</b>：随 1.7.5 分发的 SuperLanguage 需先在应用托管中部署；实例数、每小时上限与能力可单独收窄</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>状态可查</b>：记录生成、附件、投递状态与可读错误，失败可按规则重投</span></li>
-                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>受理 ≠ 送达</b>：HTTP 2xx 或 queued 只表示下游受理，仍需等待下游终态</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>分渠道投递台账</b>：多通道任一成功即不重复投递，只重投失败通道；Webhook 带幂等键，结果不确定时可标记待人工确认</span></li>
+                <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span><b>状态可查</b>：记录生成、附件、投递状态与可读错误；HTTP 2xx 或 queued 只表示下游受理，不等于微信已送达</span></li>
               </ul>
             </div>
             <figure class="shot-frame">
               <div class="frame-bar"><i></i><i></i><i></i><span>发送规则</span><em>真实界面</em></div>
               <img src="ui/send-rules.png" alt="Super Time 发送规则真实界面" width="1259" height="720">
-              <figcaption>发送规则：为会话选择 Webhook 或托管实例。</figcaption>
+              <figcaption>发送规则：为会话选择 Webhook、SuperLanguage 或绑定 ClawBot。</figcaption>
             </figure>
           </div>
         </div>
@@ -1140,45 +1151,50 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
 <section class="sec sec-dark automation" id="automation">
   <div class="wrap">
     <div class="sec-head center on-dark rv">
-      <div class="sec-eyebrow">SAFE AUTOMATION</div>
-      <h2>自动回复可以很强，<span class="grad-bright-txt">但必须先「踩刹车」</span></h2>
-      <p>Super Time 的 AI 回复不是群发外挂。它默认关闭、按会话开启，先写记录再发送；每一步都留痕，出口由你指定。</p>
+      <div class="sec-eyebrow">SAFE AUTOMATION · CLAWBOT</div>
+      <h2>自动回复与 ClawBot 可以很强，<span class="grad-bright-txt">但必须先「踩刹车」</span></h2>
+      <p>Super Time 的 AI 回复与 ClawBot 不是群发外挂。它们默认关闭、按会话或 Bot 开启，先写记录再发送；入站可绑定知识库，暂停与人工接管随时有效，出口由你指定。</p>
     </div>
     <div class="auto-shell">
       <div class="auto-steps rv">
         <div class="step">
           <span class="step-no">01</span>
-          <div><h3>按会话开启</h3><p>在聊天顶部点「AI回复」才会监听这个会话的新消息；不打开开关，不生成也不发送。</p></div>
+          <div><h3>按会话与 Bot 开启</h3><p>在聊天顶部点「AI回复」才会监听这个会话；ClawBot 入站自动回复也有独立开关，不打开就不生成、不发送。</p></div>
         </div>
         <div class="step">
           <span class="step-no">02</span>
-          <div><h3>群聊只回 @我</h3><p>群聊只处理结构化 @ 列表里点名你的消息，@所有人 不算；其它消息只作为上下文。</p></div>
+          <div><h3>群聊只回 @我，任务通知走所有者</h3><p>群聊只处理结构化 @ 列表里点名你的消息，@所有人 不算；群任务可经 ClawBot 私聊通知所有者，普通群记录仍被拒绝。</p></div>
         </div>
         <div class="step">
           <span class="step-no">03</span>
-          <div><h3>先写入消息列表</h3><p>生成正文先落记录，不直接发出去；闲聊自动拆短句，步骤、名单、地址与文章整段保留。</p></div>
+          <div><h3>先写入消息列表与投递台账</h3><p>生成正文先落记录，不直接发出去；分渠道台账只重投失败通道，Webhook 附带幂等键，结果不确定可转待人工确认。</p></div>
         </div>
         <div class="step">
           <span class="step-no">04</span>
-          <div><h3>再交给指定出口</h3><p>通过 Webhook 或应用托管里的 SuperLanguage 发出；实例数、每小时上限与能力可以单独收窄。</p></div>
+          <div><h3>再交给指定出口</h3><p>通过 Webhook、应用托管里的 SuperLanguage，或私聊规则优先绑定的 ClawBot 发出；ClawBot 入站支持图片理解与知识库，可随时暂停或人工接管。</p></div>
+        </div>
+        <div class="step">
+          <span class="step-no">05</span>
+          <div><h3>ClawBot 入站与全格式记录</h3><p>扫码绑定或复用 Bot 后，可按设置对入站消息自动回复或转人工；文本、图片、语音、文件、视频、引用与工具调用在本机留档，媒体按需取回另存。</p></div>
         </div>
         <div class="auto-sum">
           <span class="as-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg></span>
-          <div><b>默认关闭 · 先落记录 · 出口自选</b><small>不打开就不会生成、不会发送；开启后每一步都能在本机记录里回查。</small></div>
+          <div><b>默认关闭 · 先落记录 · 渠道可收窄</b><small>不打开就不会生成、不会发送；ClawBot 支持暂停与人工接管，开启后每一步都能在本机记录里回查。</small></div>
         </div>
       </div>
       <div class="auto-right rv" style="--d:120ms">
         <div class="board-card">
-          <div class="board-head"><span>回复流水线</span><em>工作方式示意</em></div>
+          <div class="board-head"><span>回复与 ClawBot 投递流水线</span><em>工作方式示意</em></div>
           <div class="pipe">
             <div class="pipe-msg"><span class="msg-who">客户</span><p>这份报价周五前能确认吗？</p></div>
             <div class="pipe-row"><span class="pipe-dot on"></span><b>AI 回复中</b><small>仅当前会话 · 默认关闭</small><em class="pipe-chip">已开启</em></div>
             <div class="pipe-arrow">↓ 生成正文</div>
-            <div class="pipe-row"><span class="pipe-dot"></span><b>消息列表</b><small>先写入发送记录，不直接发出</small><em class="pipe-chip soft">先落记录</em></div>
+            <div class="pipe-row"><span class="pipe-dot"></span><b>消息列表</b><small>先写入发送记录与分渠道台账</small><em class="pipe-chip soft">先落记录</em></div>
             <div class="pipe-arrow">↓ 按规则投递</div>
             <div class="pipe-targets">
               <div class="pipe-target"><b>Webhook</b><span>你配置的回调地址</span></div>
               <div class="pipe-target"><b>SuperLanguage</b><span>应用托管本地发送端</span></div>
+              <div class="pipe-target"><b>ClawBot</b><span>私聊优先 · 群任务通知</span></div>
             </div>
           </div>
         </div>
@@ -1191,11 +1207,20 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
           <div class="sl-caps"><span>会话搜索</span><span>文本发送</span><span>附件发送</span><span>群成员 @</span></div>
           <small class="sl-note">需要先开放「应用托管实例」功能位；实例数可设为跟随席位数。</small>
         </div>
+        <div class="clawbot-card">
+          <div class="sl-head">
+            <div><span class="sl-kicker">CLAWBOT · ILINK 3.0</span><h3>微信 ClawBot 私聊助手</h3></div>
+            <span class="sl-ver">扫码绑定 · 默认关闭</span>
+          </div>
+          <p>在发送规则中为私聊会话扫码绑定或复用已有 Bot；命中规则时优先经 ClawBot 发送纯文本回复，原 Webhook 保留用于解绑后恢复。入站消息按设置自动回复，支持图片理解与继承 / 指定知识库，可随时暂停或人工接管。</p>
+          <div class="cb-caps"><span>私聊文本优先</span><span>入站 AI 回复</span><span>可选图片理解</span><span>全格式交流记录</span></div>
+          <small class="cb-note">需微信侧 ClawBot / iLink 可用；交流记录支持文本、图片、语音、文件、视频、引用与工具调用，媒体按需下载并另存到本机。</small>
+        </div>
       </div>
     </div>
     <p class="auto-note rv">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 4 3.4 6.6 8 8 4.6-1.4 8-4 8-8V7z"/><path d="m9 12 2 2 4-4"/></svg>
-      <span>自动回复依赖你配置的模型与出口；HTTP 2xx 或 queued 不等于对方已读，受理 ≠ 送达。请遵守平台规则与数据授权，不用于骚扰或违规群发。</span>
+      <span>自动回复依赖你配置的模型与出口；ClawBot 依赖微信侧 iLink 能力与已绑定 Bot。HTTP 2xx 或 queued 不等于对方已读，受理 ≠ 送达；AI 输出需人工核对。请遵守平台规则与数据授权，不用于骚扰或违规群发。</span>
     </p>
   </div>
 </section>
@@ -1235,11 +1260,11 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <div class="sol-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.6A8 8 0 1 1 21 12z"/><path d="M9 11h6M9 14h4"/></svg></div>
         <div class="sol-kicker">SERVICE &amp; OPS</div>
         <h3>客服与社群运营</h3>
-        <p>高意向消息别靠盯屏，也别让机器人乱回：只在指定会话触发，群聊只回 @我。</p>
+        <p>高意向消息别靠盯屏，也别让机器人乱回：只在指定会话或 ClawBot 入站触发，群聊只回 @我；回复可带知识库与暂停 / 人工接管。</p>
         <ul class="sol-list">
-          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>关键词触发任务</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>AI 回复先落记录</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>Webhook 与托管实例投递</span></li>
+          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>ClawBot 私聊优先回复</span></li>
+          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>入站 AI 回复与人工接管</span></li>
+          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>分渠道台账与失败通道重投</span></li>
         </ul>
       </article>
       <article class="card sol rv" style="--d:210ms">
@@ -1249,8 +1274,8 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <p>换人接手或阶段复盘时，把需求、修改意见和承诺连同证据一起交接。</p>
         <ul class="sol-list">
           <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>跨会话需求检索</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>知识库沉淀项目资料</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>备份与导出本地归档</span></li>
+          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>知识库混合检索与双向链接</span></li>
+          <li><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg><span>增量实体图谱与本地备份</span></li>
         </ul>
       </article>
     </div>
@@ -1262,7 +1287,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
   <div class="wrap">
     <div class="sec-head rv">
       <div class="sec-eyebrow">SCENARIOS</div>
-      <h2>四条可以自己走完的路径</h2>
+      <h2>五条可以自己走完的路径</h2>
       <p>展开后能看到适用对象、前提、做法和做不到的地方。这些是场景说明，不是客户案例。</p>
     </div>
     <div class="case-toolbar rv">
@@ -1272,8 +1297,9 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <button class="case-filter" type="button" data-filter="team" aria-pressed="false">项目复盘</button>
         <button class="case-filter" type="button" data-filter="automation" aria-pressed="false">消息自动化</button>
         <button class="case-filter" type="button" data-filter="knowledge" aria-pressed="false">资料整理</button>
+        <button class="case-filter" type="button" data-filter="clawbot" aria-pressed="false">ClawBot 接入</button>
       </div>
-      <span class="case-count" id="scenarioCount"><b>4</b> 个场景示例</span>
+      <span class="case-count" id="scenarioCount"><b>5</b> 个场景示例</span>
     </div>
     <div class="case-grid" id="scenarioGrid">
       <p class="case-fallback">请启用 JavaScript 查看可筛选、可展开的使用场景示例。</p>
@@ -1295,11 +1321,11 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         <div class="arch-top"><span>SYSTEM LAYERS</span><span>本机运行 · 受控出网</span></div>
         <div class="lrow"><div class="k">UI LAYER</div><div class="v"><span>React 18</span><span>TypeScript</span><span>Vite</span><span>ECharts</span><span>深浅双主题</span></div></div>
         <div class="lrow"><div class="k">QUERY</div><div class="v"><span>会话 / 记录</span><span>朋友圈</span><span>媒体资产</span><span>台账</span><span>地图足迹</span><span>年度报告</span></div></div>
-        <div class="lrow"><div class="k">RETRIEVAL</div><div class="v"><span>意图路由</span><span>查询改写</span><span>BM25</span><span>向量余弦</span><span>结构化过滤</span><span>RRF 融合</span><span>交叉重排</span><span>上下文压缩</span></div></div>
-        <div class="lrow"><div class="k">AUTOMATION</div><div class="v"><span>关键词触发</span><span>Webhook</span><span>8 个触发适配器</span><span>消息列表</span><span>失败重投</span></div></div>
+        <div class="lrow"><div class="k">RETRIEVAL</div><div class="v"><span>意图路由</span><span>查询改写</span><span>BM25</span><span>向量余弦</span><span>结构化过滤</span><span>RRF 融合</span><span>交叉重排</span><span>按库隔离索引</span><span>证据校验</span><span>上下文压缩</span></div></div>
+        <div class="lrow"><div class="k">AUTOMATION</div><div class="v"><span>关键词触发</span><span>ClawBot 入站</span><span>第二种触发方式</span><span>Webhook</span><span>8 个触发适配器</span><span>分渠道台账</span><span>幂等键</span><span>失败重投</span></div></div>
         <div class="lrow"><div class="k">NATIVE</div><div class="v"><span>WeChatOcr</span><span>whisper.cpp</span><span>WASM 解密</span><span>koffi 原生桥</span></div></div>
-        <div class="lrow"><div class="k">DATA</div><div class="v"><span>SQLite FTS5</span><span>本地向量库</span><span>按域作用域</span><span>备份与导出</span></div></div>
-        <div class="lrow"><div class="k">TRUST</div><div class="v"><span>隐私闸脱敏</span><span>出网清单</span><span>许可闸门</span><span>操作日志</span><span>局域网访问默认关闭</span></div></div>
+        <div class="lrow"><div class="k">DATA</div><div class="v"><span>SQLite FTS5</span><span>按库隔离向量</span><span>增量实体</span><span>按域作用域</span><span>备份与导出</span></div></div>
+        <div class="lrow"><div class="k">TRUST</div><div class="v"><span>隐私闸脱敏</span><span>脱敏失败阻断</span><span>凭据 AES-GCM 加密</span><span>出网清单</span><span>许可闸门</span><span>操作日志</span><span>远程受限仅桌面端</span></div></div>
       </div>
       <div class="trust-col rv" style="--d:100ms">
         <div class="trust-grid">
@@ -1311,17 +1337,17 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
           <div class="val">
             <div class="val-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></div>
             <h4>AI 由你开关</h4>
-            <p>只有启用 AI 并配置模型时，相关片段才发送到你指定的模型端点；不配置就不调用。</p>
+            <p>只有启用 AI 并配置模型时，相关片段才发送到你指定的模型端点；隐私闸在读取设置或脱敏失败时阻断出网，脱敏规则 v2 会自动脱敏并记入审计。</p>
           </div>
           <div class="val">
             <div class="val-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
             <h4>不登录微信</h4>
-            <p>不需要账号密码，不修改原始微信数据，也不连接微信服务器同步聊天记录。</p>
+            <p>不需要账号密码，不修改原始微信数据，也不连接微信服务器同步聊天记录；配置读写、历史清理与远程受限能力仅在桌面端执行。</p>
           </div>
           <div class="val">
             <div class="val-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 2.6 4 5.7 4 9s-1.2 6.4-4 9c-2.8-2.6-4-5.7-4-9s1.2-6.4 4-9z"/></svg></div>
             <h4>出网透明</h4>
-            <p>模型、远程媒体、更新检查、Webhook 与 RPA 投递各有出网点，逐条列在隐私声明里。</p>
+            <p>模型、ClawBot iLink、远程媒体、更新检查、Webhook 与 RPA 投递各有出网点，逐条列在隐私声明里；凭据加密落库。</p>
           </div>
           <div class="val">
             <div class="val-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/></svg></div>
@@ -1334,16 +1360,16 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
             <p>MIT 许可；代码、部署文档、API 参考与隐私声明都在 GitHub 公开可查。</p>
           </div>
         </div>
-        <p class="net-note"><b>本地优先 ≠ 全程离线</b>：使用 AI、下载模型、检查更新、加载远程媒体或投递 Webhook / RPA 时都会出网；应用没有全局出网开关，逐条清单写在隐私声明，彻底断网请依赖系统防火墙或断开网络。</p>
+        <p class="net-note"><b>本地优先 ≠ 全程离线</b>：使用 AI、下载模型、检查更新、加载远程媒体、ClawBot 入站 / 媒体或投递 Webhook / RPA 时都会出网；应用没有全局出网开关，逐条清单写在隐私声明，彻底断网请依赖系统防火墙或断开网络。</p>
       </div>
     </div>
     <div class="tech rv">
       <div><b>Electron 44</b><span>主进程 / preload 沙箱</span></div>
       <div><b>React 18 + Vite 5</b><span>界面与热更新</span></div>
-      <div><b>SQLite FTS5</b><span>本地全文索引</span></div>
+      <div><b>SQLite FTS5</b><span>本地全文索引 + 按库隔离向量</span></div>
       <div><b>whisper.cpp + OCR</b><span>离线语音转写 / 微信原生 OCR</span></div>
       <div><b>WASM + koffi</b><span>媒体解密 / 原生进程调用</span></div>
-      <div><b>Webhook + RPA</b><span>8 个触发适配器 · 描述符驱动</span></div>
+      <div><b>Webhook · RPA · ClawBot</b><span>触发通道 · 分渠道投递台账</span></div>
     </div>
   </div>
 </section>
@@ -1370,7 +1396,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
       <div class="limit rv" style="--d:120ms">
         <div class="limit-top"><span class="limit-no">03</span><span class="limit-tag">NETWORK</span></div>
         <h3>本地优先 ≠ 全程离线</h3>
-        <p>AI 问答、向量索引、模型下载、更新检查、远程媒体、Webhook 与 RPA 投递都有出网点；应用没有全局出网开关，彻底断网请使用系统防火墙或断开网络。</p>
+        <p>AI 问答、向量索引、模型下载、更新检查、远程媒体、ClawBot iLink 入站 / 媒体、Webhook 与 RPA 投递都有出网点；应用没有全局出网开关，彻底断网请使用系统防火墙或断开网络。</p>
       </div>
       <div class="limit rv" style="--d:180ms">
         <div class="limit-top"><span class="limit-no">04</span><span class="limit-tag">FIRST RUN</span></div>
@@ -1380,13 +1406,13 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
       <div class="limit rv" style="--d:240ms">
         <div class="limit-top"><span class="limit-no">05</span><span class="limit-tag">THIRD PARTY</span></div>
         <h3>第三方与实验性能力</h3>
-        <p>SuperLanguage 随 1.7.5 安装包分发，需在应用托管中部署；部分 RPA 厂商通道仍为实验性接入；OCR 需要兼容插件；AI 输出需人工核对。</p>
+        <p>SuperLanguage 随 1.7.5 安装包分发，需在应用托管中部署；ClawBot 依赖微信侧 ClawBot / iLink 可用性与扫码绑定；部分 RPA 厂商通道仍为实验性接入；OCR 需要兼容插件；AI 输出需人工核对。</p>
       </div>
     </div>
     <div class="companions rv" id="companions">
       <div class="comp-head">
         <h3>仓库里的配套工具</h3>
-        <p>都在同一仓库 apps/ 目录；SuperLanguage 随 1.7.5 安装包附带，授权签发台单独部署。</p>
+        <p>SuperLanguage 在同一仓库 apps/ 目录；随 1.7.5 安装包附带，授权签发台单独部署；本机 MCP 服务随安装包提供 stdio 桥。</p>
       </div>
       <div class="comp-grid">
         <article>
@@ -1398,6 +1424,11 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
           <span class="comp-kicker">LICENSE TOOL</span>
           <h4>授权签发台</h4>
           <p>面向签发侧的 Win32 桌面工具，用于许可证签发；不随最终用户安装包分发，私钥不应放进仓库或安装目录。</p>
+        </article>
+        <article>
+          <span class="comp-kicker">MCP SERVICE</span>
+          <h4>本机 MCP 服务</h4>
+          <p>默认关闭、仅绑定 127.0.0.1 的 Streamable HTTP 服务与零依赖 stdio 桥；在权限档与许可闸门下向本机 AI 客户端开放只读检索、知识库、笔记与任务工具。</p>
         </article>
       </div>
     </div>
@@ -1466,7 +1497,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
       <div class="faq-side rv">
         <div class="sec-eyebrow">FAQ</div>
         <h2>你可能想问</h2>
-        <p>下载、隐私、模型、自动回复与首次启动的常见问题。更完整的说明见仓库文档。</p>
+        <p>下载、隐私、模型、ClawBot、知识库、自动回复与首次启动的常见问题。更完整的说明见仓库文档。</p>
         <a href="https://github.com/RASH-xiaowang/super_time/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">阅读隐私声明与出网清单<svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
         <a href="https://github.com/RASH-xiaowang/super_time/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener">部署与许可证文档<svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
       </div>
@@ -1477,7 +1508,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         </div>
         <div class="q rv">
           <button type="button" aria-expanded="false">我的聊天数据会被上传到云端吗？<span class="mk" aria-hidden="true"></span></button>
-          <div class="ans"><p>Super Time 没有接收你数据的中转服务器；本机导入的数据、全文索引与派生库存储在本机。但应用不是全程离线：使用 AI 问答、向量索引、文件摘要或 AI 图片解析时，内容会发给你配置的模型端点；模型下载、更新检查、远程媒体、Webhook 与 RPA 投递也各有出网点。应用没有全局出网开关，逐条清单见隐私声明；要彻底断网，请使用系统防火墙或直接断开网络。</p></div>
+          <div class="ans"><p>Super Time 没有接收你数据的中转服务器；本机导入的数据、全文索引与派生库存储在本机。但应用不是全程离线：使用 AI 问答、向量索引、文件摘要、知识库实体抽取或 AI 图片解析时，内容会发给你配置的模型端点；ClawBot 入站自动回复与媒体取回会经腾讯 iLink / CDN，模型下载、更新检查、远程媒体、Webhook 与 RPA 投递也各有出网点。应用没有全局出网开关，逐条清单见隐私声明；要彻底断网，请使用系统防火墙或直接断开网络。</p></div>
         </div>
         <div class="q rv">
           <button type="button" aria-expanded="false">需要提供微信账号或密码吗？<span class="mk" aria-hidden="true"></span></button>
@@ -1485,7 +1516,15 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         </div>
         <div class="q rv">
           <button type="button" aria-expanded="false">AI 自动回复会不会自己乱发消息？<span class="mk" aria-hidden="true"></span></button>
-          <div class="ans"><p>默认不会。AI 回复默认关闭，只在你点开「AI回复」的会话生效；群聊只回复结构化 @ 列表里点名你的消息，@所有人 不算。生成的正文先写入消息列表 / 发送记录，再由你配置的 Webhook 或 SuperLanguage 发出；不配置下游就不会离开本机。任何自动发送都应遵守平台规则与对方意愿，请勿用于骚扰或违规群发。</p></div>
+          <div class="ans"><p>默认不会。AI 回复默认关闭，只在你点开「AI回复」的会话生效；ClawBot 入站自动回复也有独立开关且默认关闭，可按设置继承或指定知识库与图片理解，支持暂停、人工接管与失败退避。群聊只回复结构化 @ 列表里点名你的消息，@所有人 不算；群任务可经 ClawBot 私聊通知所有者。生成的正文先写入消息列表 / 发送记录，再按投递台账由 Webhook、SuperLanguage 或 ClawBot 发出，分渠道台账只重投失败通道。任何自动发送都应遵守平台规则与对方意愿，请勿用于骚扰或违规群发。</p></div>
+        </div>
+        <div class="q rv">
+          <button type="button" aria-expanded="false">ClawBot 是什么？怎样绑定与自动回复？<span class="mk" aria-hidden="true"></span></button>
+          <div class="ans"><p>ClawBot 是内置的微信 iLink 3.0 私聊通道：在发送规则里为私聊会话扫码绑定或复用已有 Bot，命中规则时优先经 ClawBot 发送纯文本回复，原 Webhook 保留用于解绑后恢复。也可在 ClawBot 设置中单独开启入站 AI 自动回复（默认关闭），选择是否理解图片，以及继承或单独指定知识库；支持暂停、人工接管与失败退避。打开全格式交流记录抽屉可以回查文本、图片、语音、文件、视频、引用与工具调用，媒体按需下载并另存到本机。该能力需微信侧 ClawBot / iLink 可用并完成扫码绑定。</p></div>
+        </div>
+        <div class="q rv">
+          <button type="button" aria-expanded="false">知识库与知识图谱优化了哪些地方？<span class="mk" aria-hidden="true"></span></button>
+          <div class="ans"><p>每个知识库独立配置对话 / 嵌入 / 重排模型与向量索引，支持 FTS5 关键词 + 向量余弦的稀疏与稠密混合检索（RRF 融合），片段上限提升至 1200 字；自动建立向量索引可取消、单飞并带冷却。笔记支持按权重排序、[[wiki 链接]]、反向链接与未解析节点；文档实体按内容指纹与模型增量抽取，内容未变自动跳过，失败保留旧实体。知识图谱只呈现当前库的笔记、链接与文档实体，不混入通讯录关系；ClawBot 交流记录中的文本或附件也可手动存入知识库。</p></div>
         </div>
         <div class="q rv">
           <button type="button" aria-expanded="false">AI 问答可以用哪家的模型？<span class="mk" aria-hidden="true"></span></button>
@@ -1497,7 +1536,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
         </div>
         <div class="q rv">
           <button type="button" aria-expanded="false">任务中心会把哪些内容发到外部？<span class="mk" aria-hidden="true"></span></button>
-          <div class="ans"><p>只有你显式创建、配置并启用任务后，命中关键词的新消息才会触发投递。Webhook 会发送触发记录，并可按配置附带图片；RPA 只发送你在「附加参数」中显式配置的内容，图片类来源需要单独选择。部分厂商属于实验性接入。出网主机、请求字段与凭据用途列在隐私声明中，失败记录保留在本机供检查。</p></div>
+          <div class="ans"><p>只有你显式创建、配置并启用任务后，命中关键词的新消息（或 ClawBot 入站 / 第二种触发方式）才会触发投递。Webhook 会发送触发记录并可按配置附带图片，带幂等键；RPA 只发送你在「附加参数」中显式配置的内容，图片类来源需要单独选择；群任务可经 ClawBot 私聊通知所有者。分渠道投递台账只重投失败通道，结果不确定可标记待人工确认。部分厂商属于实验性接入；出网主机、请求字段与凭据用途列在隐私声明中，失败记录保留在本机供检查。</p></div>
         </div>
         <div class="q rv">
           <button type="button" aria-expanded="false">微信原生 OCR 和图片旁的 AI 入口有什么区别？<span class="mk" aria-hidden="true"></span></button>
@@ -1521,7 +1560,7 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
   <div class="wrap">
     <div class="cta-card rv">
       <h2>把微信里的信息，<span class="grad-bright-txt">变成你的工作台</span></h2>
-      <p>下载公开版 1.7.5，在 Windows 10/11 x64 上接入本机微信数据。先看清自己的数据，再决定是否打开 AI 与外部投递。</p>
+      <p>下载公开版 1.7.5，在 Windows 10/11 x64 上接入本机微信数据。先看清自己的数据，再打开知识库混合检索、ClawBot 与外部投递。</p>
       <div class="cta-actions">
         <a class="btn btn-bright btn-lg" href="https://github.com/RASH-xiaowang/super_time/releases/download/v1.7.5/Super-Time-Setup-1.7.5.exe" data-download="public-1.7.5">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
@@ -1547,14 +1586,14 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
           </span>
           <span class="brand-txt"><b>Super<em>Time</em></b><i>WECHAT WORKBENCH</i></span>
         </a>
-        <p>面向 Windows 10/11 x64 与微信 4.x 的本机数据工作台：会话检索、带引用问答、知识库、原生 OCR、洞察与消息触发。公开可下载版本为 1.7.5，AI 与外部投递为可选配置。</p>
+        <p>面向 Windows 10/11 x64 与微信 4.x 的本机数据工作台：会话检索、带引用问答、知识库混合检索与双向链接图谱、ClawBot 私聊与自动回复、原生 OCR、洞察与消息触发。公开可下载版本为 1.7.5，AI 与外部投递为可选配置。</p>
       </div>
       <div>
         <h5>产品</h5>
         <ul>
           <li><a href="#highlights">产品亮点</a></li>
           <li><a href="#features">能力全景</a></li>
-          <li><a href="#automation">自动回复</a></li>
+          <li><a href="#automation">自动回复与 ClawBot</a></li>
           <li><a href="#solutions">适用场景</a></li>
           <li><a href="#scenarios">场景示例</a></li>
           <li><a href="#faq">常见问题</a></li>
@@ -1604,14 +1643,14 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
     "category": "personal",
     "categoryLabel": "个人回顾",
     "title": "跨年查找旧约定时，先找到原文再下结论",
-    "summary": "把分散在会话、时间和人物线索里的历史消息重新组织，用带引用的问答回到原始上下文。",
+    "summary": "把分散在会话、时间和人物线索里的历史消息重新组织，用混合检索与带引用的问答回到原始上下文；确认过的资料可沉淀到知识库。",
     "audience": "个人用户 / 数据本人",
     "prerequisites": "Windows 10/11 x64 · PC 微信 4.x · 对本机数据拥有合法访问权",
     "problem": "旧约定、交付节点和付款信息散落在多年聊天里；关键词搜索只能命中片段，很难确认上下文。",
     "capabilities": [
-      "跨会话检索",
+      "跨会话混合检索",
       "引用回原文",
-      "年度回顾"
+      "知识库联动"
     ],
     "approach": [
       "完成隐私同意、许可证与本机数据目录配置，建立全文索引；需要语义检索时再配置向量索引。",
@@ -1645,43 +1684,64 @@ footer{background:#050f0b;color:var(--night-ink-2);padding:clamp(44px,5vw,64px) 
     "order": 3,
     "category": "automation",
     "categoryLabel": "消息自动化",
-    "title": "用新消息触发 Webhook 或 RPA 流程",
-    "summary": "把指定会话中命中的新消息变成可追溯的触发记录，再交给已有下游系统处理。",
+    "title": "用新消息或 ClawBot 触发 Webhook / RPA / 通知",
+    "summary": "把指定会话命中的新消息、ClawBot 入站或第二种触发方式变成可追溯记录，再交给已有下游系统或群任务通知。",
     "audience": "已有下游系统的运营、销售或客服团队",
     "prerequisites": "可用的 Webhook 或厂商账号 / 凭据 · 任务配置 · 部分 RPA 需对应权益",
-    "problem": "订单、售后或高意向咨询混在消息流里；人工转抄容易遗漏，失败后也缺少可查记录。",
+    "problem": "订单、售后或高意向咨询混在消息流里；人工转抄容易遗漏，ClawBot 入站与群任务通知也容易漏看，失败后缺少可查记录。",
     "capabilities": [
-      "仅监听新消息",
-      "8 个触发通道",
-      "状态与失败重投"
+      "微信 / ClawBot 双源触发",
+      "8 个触发通道 + ClawBot",
+      "分渠道台账与幂等键"
     ],
     "approach": [
-      "在任务信息中选择会话或群成员、关键词、触发方式与显式附加参数。",
-      "任务完善后，只检查启用之后的新消息；命中时先写触发记录，再向所选下游投递。",
-      "在触发记录与消息列表中检查状态，失败时由你决定是否重新投递。"
+      "在任务信息中选择会话或群成员、关键词、触发方式（含 ClawBot 入站与第二种触发方式）与显式附加参数。",
+      "任务完善后，只检查启用之后的新消息；命中时先写触发记录，再向所选下游投递，多通道任一成功不重复。",
+      "分渠道投递台账只重投失败通道，Webhook 带幂等键；结果不确定可标记待人工确认，并保留任务删除前的触发历史。"
     ],
-    "boundary": "HTTP 2xx、queued 或 running 不等于微信已送达；阿里云、来也、实在与八爪鱼 MCP 为实验性接入。"
+    "boundary": "HTTP 2xx、queued 或 running 不等于微信已送达；群任务 ClawBot 通知走所有者私聊，普通群聊记录仍被拒绝；阿里云、来也、实在与八爪鱼 MCP 为实验性接入。"
   },
   {
     "order": 4,
     "category": "knowledge",
     "categoryLabel": "资料整理",
-    "title": "把文件与聊天图片整理成可检索、可核对的资料",
-    "summary": "知识库负责文档与笔记，微信原生 OCR 负责本机图片文字，AI 图片入口负责可选的字段提取。",
-    "audience": "需要整理文档、截图与聊天图片的个人或小型团队",
-    "prerequisites": "本机文件与兼容的微信 4.x OCR 插件 · AI 图片解析需配置多模态模型",
-    "problem": "资料散落在文件、笔记和图片里；普通搜索找不到跨来源内容，证件或票据图片还需要手工抄录。",
+    "title": "把文件、笔记与聊天图片整理成可检索的知识库",
+    "summary": "每个知识库独立模型与向量索引，支持稀疏 + 稠密混合检索、笔记双向链接与增量实体图谱；OCR 负责本机图片文字，AI 图片入口负责显式字段提取。",
+    "audience": "需要整理文档、笔记、项目资料与聊天图片的个人或小型团队",
+    "prerequisites": "本机文件 · 兼容的微信 4.x OCR 插件 · 混合检索 / AI 图片解析需配置向量或多模态模型",
+    "problem": "资料散落在文件、笔记和图片里；普通搜索找不到跨来源内容，图谱混入通讯录，实体重抽浪费且难核对。",
     "capabilities": [
-      "知识库全文 / 向量检索",
-      "微信原生 OCR",
-      "AI 图片字段提取"
+      "按库隔离混合检索",
+      "双向链接与增量实体图谱",
+      "原生 OCR 与 AI 图片"
     ],
     "approach": [
-      "在知识库中导入文件，解析分块后按库检索；需要语义检索时再配置 embedding。",
-      "对聊天图片点 ?，由微信 WeChatOcr 插件在本机识别文字，不调用云端识图。",
-      "需要结构化字段时点 AI，把图片交给当前多模态模型，并在得到结果后人工核对。"
+      "在知识库中导入文件并按库配置模型，解析分块后启用稀疏 + 稠密混合检索与增量实体抽取。",
+      "用 [[wiki 链接]] 与反向链接维护笔记，在知识图谱里只查看当前库的笔记与文档实体；ClawBot 记录可手动存入。",
+      "对聊天图片点 ? 由 WeChatOcr 在本机识别；需要结构化字段时点 AI 显式交给多模态模型并人工核对。"
     ],
-    "boundary": "OCR 不上传但需要微信插件兼容；AI 图片入口会向模型端点发送图片；识别与模型输出都不能替代原件核验。"
+    "boundary": "OCR 不上传但需要微信插件兼容；AI 图片入口与向量化会按配置出网；图谱实体与模型输出都不能替代原件核验。"
+  },
+  {
+    "order": 5,
+    "category": "clawbot",
+    "categoryLabel": "ClawBot 接入",
+    "title": "用 ClawBot 承接私聊回复与任务通知",
+    "summary": "把 ClawBot 作为微信内的对话入口：私聊规则命中时优先经 Bot 发送，入站消息按设置自动回复或暂停转人工。",
+    "audience": "使用 PC 微信 4.x 并已开通 ClawBot 的个人或运营人员",
+    "prerequisites": "Windows 10/11 x64 · 微信 ClawBot / iLink 可用 · 扫码绑定或复用已有 Bot · 按需配置模型与知识库",
+    "problem": "客户与 Bot 的对话散落在私聊里；人工回复不及时、上下文与图片记录难以回查，群任务结果也容易漏看。",
+    "capabilities": [
+      "私聊优先经 Bot 发送",
+      "入站 AI 回复与图片理解",
+      "全格式交流记录"
+    ],
+    "approach": [
+      "在发送规则里为私聊会话扫码绑定或复用 ClawBot，并把该规则设为优先经 ClawBot 发送纯文本回复。",
+      "在 ClawBot 设置中按需开启入站 AI 自动回复，选择是否理解图片，以及继承或单独指定知识库；暂停或人工接管可随时介入。",
+      "打开全格式交流记录抽屉回查文本、图片、语音、文件、视频、引用与工具调用，媒体按需取回并另存到本机。"
+    ],
+    "boundary": "ClawBot 依赖微信侧能力与扫码绑定的 Bot 会话；自动回复仍需自行开启并遵守平台规则；媒体按需取回，模型与知识库调用会按配置出网。"
   }
 ]
 </script>
